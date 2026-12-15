@@ -1,0 +1,81 @@
+;; regress: modes=o1,noa64
+;; Live checks pinning all rigid-cancellation contradictions in the linear vector-length solver
+;; alongside consistent caller-symbolic systems.
+
+;; Writes `src` to a unique temp file, runs `./build/alien` with `extra` flags, unlinks it, and returns `(rc . out)`.
+(def- run-alien ((tag str) (src str) (extra (list str))) -> (pair i64 str) (!io !fs !exec)
+  (let* ((p (cat "/tmp/alien_t21c_rc_" tag "_" (str (sys-time-ns)) ".aln"))
+         (_w (write-file p src))
+         (cmd (append (list "./build/alien" "--compiler" "./build/alien-compiler" "--no-macro-cache")
+                (append extra (list "--file" p))))
+         (r (sys-exec cmd ""))
+         (_u (sys-unlink p)))
+    (cons (car r) (cat (cadr r) (nth 2 r)))))
+
+;; True when `src` fails `--check-only` with `needle`.
+(def- rej-p ((tag str) (src str) (needle str)) -> bool (!io !fs !exec)
+  (let ((r (run-alien tag src (list "--check-only"))))
+    (and (not (fx= (car r) 0)) (fx>= (string-find (cdr r) needle 0) 0))))
+
+;; True when `src` compiles and runs with `--run main` printing `want`.
+(def- ok-p ((tag str) (src str) (want str)) -> bool (!io !fs !exec)
+  (let ((r (run-alien tag src (list "--run" "main"))))
+    (and (fx= (car r) 0) (fx>= (string-find (cdr r) want 0) 0))))
+
+;; Entry point pinning all rigid-cancellation contradictions and a consistent caller-symbolic case.
+(def main () -> (list bool) (!io !fs !exec)
+  (let* ((c-rr1
+           (cat "(def (f n m) ((u1 (i64-vec n)) (u2 (i64-vec m)) (a (i64-vec (+ n m))) (b (i64-vec (+ n m)))) -> i64\n"
+             "  (+ (i64-vec-len a) (i64-vec-len b)))\n"
+             "(def (caller r) (u1 u2 (v1 (i64-vec r)) (v2 (i64-vec (+ r 1)))) -> i64 (f u1 u2 v1 v2))\n"
+             "(def main () -> i64 (caller (i64-vec-make 1 0) (i64-vec-make 1 0) (i64-vec-make 2 0) (i64-vec-make 3 0)))\n"))
+         (c-negm
+           (cat "(def (f n m) ((u1 (i64-vec n)) (u2 (i64-vec m)) (a (i64-vec (+ n m))) (b (i64-vec (+ n (* 2 m))))) -> i64\n"
+             "  (+ (i64-vec-len a) (i64-vec-len b)))\n"
+             "(def (caller r) (u1 u2 (vr (i64-vec r)) (vm1 (i64-vec (- r 1)))) -> i64 (f u1 u2 vr vm1))\n"
+             "(def main () -> i64 (caller (i64-vec-make 1 0) (i64-vec-make 1 0) (i64-vec-make 2 0) (i64-vec-make 1 0)))\n"))
+         (c-par1
+           (cat "(def (f n m) ((u1 (i64-vec n)) (u2 (i64-vec m)) (a (i64-vec (+ (* 2 n) (* 2 m))))) -> i64 (i64-vec-len a))\n"
+             "(def (caller r) (u1 u2 (v1 (i64-vec (+ (* 2 r) 1)))) -> i64 (f u1 u2 v1))\n"
+             "(def main () -> i64 (caller (i64-vec-make 1 0) (i64-vec-make 1 0) (i64-vec-make 3 0)))\n"))
+         (c-par2
+           (cat "(def (f n m) ((u1 (i64-vec n)) (u2 (i64-vec m)) (a (i64-vec (+ n m))) (b (i64-vec (+ n (* 3 m))))) -> i64\n"
+             "  (+ (i64-vec-len a) (i64-vec-len b)))\n"
+             "(def (caller r) (u1 u2 (vr (i64-vec r)) (v1 (i64-vec (* 2 r))) (v2 (i64-vec (+ (* 2 r) 1)))) -> i64 (f u1 u2 v1 v2))\n"
+             "(def main () -> i64 (caller (i64-vec-make 1 0) (i64-vec-make 1 0) (i64-vec-make 1 0) (i64-vec-make 2 0) (i64-vec-make 3 0)))\n"))
+         (c-par3
+           (cat "(def (f n m) ((u1 (i64-vec n)) (u2 (i64-vec m)) (a (i64-vec (+ n m))) (b (i64-vec (+ n m)))) -> i64\n"
+             "  (+ (i64-vec-len a) (i64-vec-len b)))\n"
+             "(def (caller r s) (u1 u2 (vr (i64-vec r)) (vs (i64-vec s)) (v1 (i64-vec (+ (* 2 r) 1))) (v2 (i64-vec (* 2 s)))) -> i64 (f u1 u2 v1 v2))\n"
+             "(def main () -> i64 (caller (i64-vec-make 1 0) (i64-vec-make 1 0) (i64-vec-make 1 0) (i64-vec-make 1 0) (i64-vec-make 3 0) (i64-vec-make 2 0)))\n"))
+         (c-rs
+           (cat "(def (f n m) ((u1 (i64-vec n)) (u2 (i64-vec m)) (a (i64-vec (+ n m))) (b (i64-vec (+ n m)))) -> i64\n"
+             "  (+ (i64-vec-len a) (i64-vec-len b)))\n"
+             "(def (caller r s) (u1 u2 (vr (i64-vec r)) (vs (i64-vec s)) (v1 (i64-vec (+ r s))) (v2 (i64-vec (+ s r 1)))) -> i64 (f u1 u2 v1 v2))\n"
+             "(def main () -> i64 (caller (i64-vec-make 1 0) (i64-vec-make 1 0) (i64-vec-make 1 0) (i64-vec-make 1 0) (i64-vec-make 2 0) (i64-vec-make 3 0)))\n"))
+         (c-rpiv
+           (cat "(def (f n m p q) ((u1 (i64-vec n)) (u2 (i64-vec m)) (u3 (i64-vec p)) (u4 (i64-vec q))\n"
+             "  (a (i64-vec (+ n m))) (b (i64-vec (+ n m))) (c (i64-vec (+ p q))) (d (i64-vec (+ p q)))) -> i64\n"
+             "  (+ (i64-vec-len a) (i64-vec-len c)))\n"
+             "(def (caller r s) (u1 u2 u3 u4 (vr (i64-vec r)) (vs (i64-vec s)) (vs1 (i64-vec (+ s 1)))) -> i64 (f u1 u2 u3 u4 vr vs vr vs1))\n"
+             "(def main () -> i64 (caller (i64-vec-make 1 0) (i64-vec-make 1 0) (i64-vec-make 1 0) (i64-vec-make 1 0) (i64-vec-make 2 0) (i64-vec-make 2 0) (i64-vec-make 3 0)))\n"))
+         (c-bsub
+           (cat "(def (f n m k) ((u1 (i64-vec n)) (u2 (i64-vec m)) (u3 (i64-vec k))\n"
+             "  (a (i64-vec (+ n m))) (b (i64-vec (+ n (* 2 m)))) (c (i64-vec (+ k m)))) -> i64 (i64-vec-len a))\n"
+             "(def (caller r) (u1 u2 u3 (vr (i64-vec r)) (vr2 (i64-vec (+ r 2)))) -> i64 (f u1 u2 u3 vr vr2 (i64-vec-make 1 0)))\n"
+             "(def main () -> i64 (caller (i64-vec-make 1 0) (i64-vec-make 1 0) (i64-vec-make 1 0) (i64-vec-make 3 0) (i64-vec-make 5 0)))\n"))
+         (c-ok
+           (cat "(def (f n m) ((u1 (i64-vec n)) (u2 (i64-vec m)) (a (i64-vec (+ n m))) (b (i64-vec (+ n (* 2 m))))) -> i64\n"
+             "  (+ (i64-vec-len a) (i64-vec-len b)))\n"
+             "(def (caller r) (u1 u2 (v1 (i64-vec r)) (v2 (i64-vec (+ r 2)))) -> i64 (f u1 u2 v1 v2))\n"
+             "(def main () -> i64 (caller (i64-vec-make 3 0) (i64-vec-make 2 0) (i64-vec-make 5 0) (i64-vec-make 7 0)))\n")))
+    (list
+      (rej-p "rr1" c-rr1 "length mismatch")
+      (rej-p "negm" c-negm "may be negative")
+      (rej-p "par1" c-par1 "length mismatch")
+      (rej-p "par2" c-par2 "length mismatch")
+      (rej-p "par3" c-par3 "length mismatch")
+      (rej-p "rs" c-rs "length mismatch")
+      (rej-p "rpiv" c-rpiv "length mismatch")
+      (rej-p "bsub" c-bsub "may be negative")
+      (ok-p "ok" c-ok "12"))))

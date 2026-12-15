@@ -22,9 +22,560 @@
       ((xa-gtyp-or-p d) (xa-gtyp-chk-fn-eff-list hn (nth 1 d) state subst))
       (t t))))
 
+;; True when fold step AST `f0` is an inline `lambda` or branch-tail lambda whose refined body should be re-checked
+;; directly against each iteration's accumulator type.
+(def- xa-gtyp-fold-lam-p (f0)
+  (and (pairp f0)
+    (or (and (symbolp (car f0)) (equal (str (car f0)) "lambda"))
+        (xa-gtyp-tail-lambda-p (list f0)))))
+
+;; True when `f0` is an inline `lambda` whose first (accumulator) parameter carries no explicit type annotation.
+(def- xa-gtyp-fold-lam-untyped-acc-p (f0)
+  (and (pairp f0) (symbolp (car f0)) (equal (str (car f0)) "lambda")
+       (pairp (cdr f0)) (pairp (nth 1 f0)) (symbolp (car (nth 1 f0)))))
+
+;; Adds every binder name in `xs` (lambda params or `mv-let` vars, skipping `&rest`) into bound-name set `bnd`.
+(def- xa-gtyp-fold-fv-add-bnds (xs bnd)
+  (if (null (pairp xs))
+    bnd
+    (let* ((p (car xs))
+           (v (if (xa-rest-marker-p p) nil (xa-chk-binder-name p))))
+      (xa-gtyp-fold-fv-add-bnds (cdr xs)
+        (if (and (symbolp v) (not (null v))) (xa-avl-put (str v) t bnd) bnd)))))
+
+;; Pushes every element of `xs` paired with `tag` onto worklist `stk`.
+(def- xa-gtyp-fold-push-pair (xs tag stk)
+  (if (null (pairp xs)) stk (xa-gtyp-fold-push-pair (cdr xs) tag (cons (cons (car xs) tag) stk))))
+
+;; Schedules `let`/`let*` binding RHS forms and body expressions on free-variable worklist `stk`.
+(def- xa-gtyp-fold-fv-let (bnds body seq-p bnd nbnd stk)
+  (if (null (pairp bnds))
+    (xa-gtyp-fold-push-pair body nbnd stk)
+    (let* ((b (car bnds))
+           (stk1 (if (and (pairp b) (pairp (cdr b))) (cons (cons (nth 1 b) (if seq-p nbnd bnd)) stk) stk))
+           (v (if (pairp b) (xa-mac-bnd-var b) nil)))
+      (xa-gtyp-fold-fv-let (cdr bnds) body seq-p bnd
+        (if (and (symbolp v) (not (null v))) (xa-avl-put (str v) t nbnd) nbnd) stk1))))
+
+;; Pushes the body expressions of every `case` clause onto free-variable worklist `stk`.
+(def- xa-gtyp-fold-fv-case (cls bnd stk)
+  (if (null (pairp cls))
+    stk
+    (let ((cl (car cls)))
+      (xa-gtyp-fold-fv-case (cdr cls) bnd
+        (if (and (pairp cl) (pairp (cdr cl))) (xa-gtyp-fold-push-pair (cdr cl) bnd stk) stk)))))
+
+;; Records free local variable `vn` (if present in `lex`) and follows up to `steps` immutable alias targets in `vt`.
+(def- xa-gtyp-fold-fv-add (vn vt lex fvs fvl steps)
+  (if (or (<= steps 0) (null (xa-sb-has-p vn lex)) (xa-sb-has-p vn fvs))
+    (cons fvs fvl)
+    (let* ((fvs1 (xa-avl-put vn t fvs))
+           (fvl1 (cons vn fvl))
+           (ah (if (null vt) nil (xa-avl-get (cat " ?al:" vn) vt))))
+      (if (and (not (null ah)) (pairp (cdr ah)) (stringp (car (cdr ah))))
+        (xa-gtyp-fold-fv-add (car (cdr ah)) vt lex fvs1 fvl1 (- steps 1))
+        (cons fvs1 fvl1)))))
+
+;; Explicit-stack scanner collecting free lexical variable names of a fold expression in deterministic order,
+;; tracking `lambda`/`let`/`let*`/`mv-let` shadowing and skipping `quote`; returns `(t . names)` or `nil`.
+(def- xa-gtyp-fold-fv-scan (stk lex vt fvs fvl n)
+  (cond
+    ((null stk) (cons t (reverse fvl)))
+    ((> n 4096) nil)
+    (t
+     (let* ((it (car stk)) (x (car it)) (bnd (cdr it)) (rem (cdr stk)) (n1 (+ n 1)))
+       (cond
+         ((and (symbolp x) (not (null x)) (not (eq x t)))
+          (let ((nm (str x)))
+            (if (and (not (null bnd)) (xa-sb-has-p nm bnd))
+              (xa-gtyp-fold-fv-scan rem lex vt fvs fvl n1)
+              (let ((ad (xa-gtyp-fold-fv-add nm vt lex fvs fvl 8)))
+                (xa-gtyp-fold-fv-scan rem lex vt (car ad) (cdr ad) n1)))))
+         ((not (pairp x)) (xa-gtyp-fold-fv-scan rem lex vt fvs fvl n1))
+         ((and (symbolp (car x)) (not (null (car x))) (xa-asm-proper-list-p x))
+          (let ((hs (str (car x))) (args (cdr x)))
+            (cond
+              ((equal hs "quote") (xa-gtyp-fold-fv-scan rem lex vt fvs fvl n1))
+              ((and (equal hs "lambda") (pairp args))
+               (let ((lh (xa-parse-lambda-hdr args)))
+                 (xa-gtyp-fold-fv-scan
+                   (xa-gtyp-fold-push-pair (nth 4 lh) (xa-gtyp-fold-fv-add-bnds (nth 0 lh) bnd) rem)
+                   lex vt fvs fvl n1)))
+              ((and (or (equal hs "let") (equal hs "let*")) (pairp args))
+               (xa-gtyp-fold-fv-scan (xa-gtyp-fold-fv-let (car args) (cdr args) (equal hs "let*") bnd bnd rem)
+                 lex vt fvs fvl n1))
+              ((and (equal hs "mv-let") (pairp args) (pairp (cdr args)))
+               (xa-gtyp-fold-fv-scan
+                 (cons (cons (nth 1 args) bnd)
+                   (xa-gtyp-fold-push-pair (cdr (cdr args)) (xa-gtyp-fold-fv-add-bnds (car args) bnd) rem))
+                 lex vt fvs fvl n1))
+              ((and (equal hs "case") (pairp args))
+               (xa-gtyp-fold-fv-scan (cons (cons (car args) bnd) (xa-gtyp-fold-fv-case (cdr args) bnd rem))
+                 lex vt fvs fvl n1))
+              ((xa-str-in hs "if" "cond" "progn" "with-arena" "and" "or" "values" "future"
+                 "catch-return" "return-val" "__xa_uniq" "__xa_while" "__xa_vec_lit" "__xa_setq")
+               (xa-gtyp-fold-fv-scan (xa-gtyp-fold-push-pair args bnd rem) lex vt fvs fvl n1))
+              (t (xa-gtyp-fold-fv-scan (xa-gtyp-fold-push-pair x bnd rem) lex vt fvs fvl n1)))))
+         (t (xa-gtyp-fold-fv-scan (cons (cons (car x) bnd) (cons (cons (cdr x) bnd) rem)) lex vt fvs fvl n1)))))))
+
+;; Builds a resolved environment snapshot for free variable names `ks`, returning `(t . snap)` or `nil` if any
+;; free variable holds a `("poly" ...)` local scheme (whose instantiation mutates `" ?efftp-refs"`).
+(def- xa-gtyp-fold-build-snap (ks lex vt subst acc)
+  (if (null ks)
+    (cons t (reverse acc))
+    (let* ((vn (car ks)) (bh (xa-avl-get vn lex)) (tv0 (if (null bh) nil (cdr bh))))
+      (if (and (pairp tv0) (equal (car tv0) "poly"))
+        nil
+        (let* ((tv (xa-gtyp-resolve-eval tv0 subst nil))
+               (vf0 (if (null vt) nil (xa-avl-get vn vt)))
+               (vf (if (or (null vf0) (null (cdr vf0))) nil (xa-gtyp-resolve-list (cdr vf0) subst nil)))
+               (le0 (if (null vt) nil (xa-avl-get (cat " ?le:" vn) vt)))
+               (le (if (or (null le0) (null (cdr le0))) nil (xa-vlu-deref-len (cdr le0) subst)))
+               (ah0 (if (null vt) nil (xa-avl-get (cat " ?al:" vn) vt)))
+               (ah (if (null ah0) nil (cdr ah0)))
+               (ver (if (and (pairp ah) (stringp (car ah)) (not (null vt)))
+                      (let ((vh (xa-avl-get (cat " ?ver:" (car ah)) vt))) (if (null vh) 0 (cdr vh)))
+                      nil)))
+          (xa-gtyp-fold-build-snap (cdr ks) lex vt subst (cons (list vn tv vf le ah ver) acc)))))))
+
+;; Collects all distinct open non-rigid `("uv" uid)` ids in `stk`, returning `(t . uids)` or `nil` on rigid/overflow.
+(def- xa-gtyp-fold-collect-uvs (stk subst seen acc n)
+  (cond
+    ((null stk) (cons t (reverse acc)))
+    ((> n 4096) nil)
+    (t
+     (let ((x (car stk)) (rem (cdr stk)) (n1 (+ n 1)))
+       (cond
+         ((not (pairp x)) (xa-gtyp-fold-collect-uvs rem subst seen acc n1))
+         ((and (equal (car x) "uv") (pairp (cdr x)))
+          (let* ((uid (nth 1 x)) (uk (xa-gtyp-uv-key uid)))
+            (cond
+              ((xa-gtyp-rigid-key-p uk subst) nil)
+              ((xa-sb-has-p uk seen) (xa-gtyp-fold-collect-uvs rem subst seen acc n1))
+              (t (xa-gtyp-fold-collect-uvs rem subst (xa-avl-put uk t seen) (cons uid acc) n1)))))
+         (t (xa-gtyp-fold-collect-uvs (cons (car x) (cons (cdr x) rem)) subst seen acc n1)))))))
+
+;; True when every UV id in `uids` is still unbound in `subst`.
+(def- xa-gtyp-fold-uvs-untouched-p (uids subst)
+  (cond
+    ((null uids) t)
+    ((not (null (xa-avl-get (xa-gtyp-uv-key (car uids)) subst))) nil)
+    (t (xa-gtyp-fold-uvs-untouched-p (cdr uids) subst))))
+
+;; True when `stk` contains any `("uv" uid)` (if `min-gid < 0`) or any `uid >= min-gid` (or exceeds 4096 nodes).
+(def- xa-gtyp-fold-has-uv-ge-p (stk min-gid n)
+  (cond
+    ((null stk) nil)
+    ((> n 4096) t)
+    (t
+     (let ((x (car stk)) (rem (cdr stk)) (n1 (+ n 1)))
+       (cond
+         ((not (pairp x)) (xa-gtyp-fold-has-uv-ge-p rem min-gid n1))
+         ((and (equal (car x) "uv") (pairp (cdr x)))
+          (let ((uid (nth 1 x)))
+            (if (or (< min-gid 0) (not (numberp uid)) (>= uid min-gid)) t
+              (xa-gtyp-fold-has-uv-ge-p rem min-gid n1))))
+         (t (xa-gtyp-fold-has-uv-ge-p (cons (car x) (cons (cdr x) rem)) min-gid n1)))))))
+
+;; Explicit-stack alpha-renamer replacing each distinct `("uv" uid)` in an env snapshot with `"#0"`, `"#1"`, ...
+(def- xa-gtyp-fold-norm-eval (x uvm idx kstk)
+  (cond
+    ((not (pairp x)) (xa-gtyp-fold-norm-cont x uvm idx kstk))
+    ((and (equal (car x) "uv") (pairp (cdr x)))
+     (let* ((uk (xa-gtyp-uv-key (nth 1 x))) (hit (xa-avl-get uk uvm)))
+       (if (not (null hit))
+         (xa-gtyp-fold-norm-cont (cdr hit) uvm idx kstk)
+         (let ((nv (list "uv" (cat "#" (str idx)))))
+           (xa-gtyp-fold-norm-cont nv (xa-avl-put uk nv uvm) (+ idx 1) kstk)))))
+    (t (xa-gtyp-fold-norm-eval (car x) uvm idx (cons (cons 0 (cdr x)) kstk)))))
+
+;; Continuation dispatcher for `xa-gtyp-fold-norm-eval`.
+(def- xa-gtyp-fold-norm-cont (val uvm idx kstk)
+  (if (null kstk) val
+    (let ((fr (car kstk)) (rem (cdr kstk)))
+      (if (equal (car fr) 0)
+        (xa-gtyp-fold-norm-eval (cdr fr) uvm idx (cons (cons 1 val) rem))
+        (xa-gtyp-fold-norm-cont (cons (cdr fr) val) uvm idx rem)))))
+
+;; Looks up `(key-str, key-sexp)` in `" ?fmemo"`, returning `(key-sexp . res)` on exact structural match or `nil`.
+(def- xa-gtyp-fold-memo-lookup (key-str key-sexp memo)
+  (if (null memo) nil
+    (let ((bh (xa-avl-get key-str memo)))
+      (if (null bh) nil (assoc key-sexp (cdr bh))))))
+
+;; Prepares per-function fold memoization for an unshadowed `map-fold` (3 args) or `pfold` (4 args) with an inline
+;; or branch-tail lambda step: returns `('hit . res)`, `('miss . kstk-frame)`, or `nil` when uncacheable.
+(def xa-gtyp-fold-memo-prep (hn args expr env state dyn)
+  (let* ((f0 (if (or (equal hn "map-fold") (equal hn "__xa_b_map-fold")) (nth 0 args) (nth 1 args)))
+         (subst (car dyn)))
+    (if (or (not (xa-gtyp-fold-lam-p f0)) (not (null (vec-ref state 8)))
+            (not (null (get subst " ?vltx"))) (not (null (get subst " ?vlrec")))
+            (not (null (get subst " ?probe"))))
+      nil
+      (let* ((lex (car env)) (vt (cdr env))
+             (fvr (xa-gtyp-fold-fv-scan (list (cons expr nil)) lex vt nil nil 0))
+             (snr (if (null fvr) nil (xa-gtyp-fold-build-snap (cdr fvr) lex vt subst nil)))
+             (uvr (if (null snr) nil (xa-gtyp-fold-collect-uvs (list (cdr snr)) subst nil nil 0))))
+        (if (null uvr)
+          nil
+          (let* ((snap (cdr snr)) (in-uvs (cdr uvr)) (strict-p (vec-ref state 10))
+                 (memo (get subst " ?fmemo")) (ex-key (list 'ex expr snap strict-p))
+                 (ex-str (xa-std-format-sexp ex-key))
+                 (h1 (xa-gtyp-fold-memo-lookup ex-str ex-key memo)))
+            (cond
+              ((not (null h1)) (cons 'hit (cdr h1)))
+              ((null in-uvs)
+               (cons 'miss (vec 16 ex-str ex-key nil nil (cdr dyn) nil (get subst " ?rigid") env)))
+              (t
+               (let* ((al-key (list 'al expr (xa-gtyp-fold-norm-eval snap nil 0 nil) strict-p))
+                      (al-str (xa-std-format-sexp al-key))
+                      (h2 (xa-gtyp-fold-memo-lookup al-str al-key memo)))
+                 (if (not (null h2))
+                   (cons 'hit (cdr h2))
+                   (cons 'miss (vec 16 ex-str ex-key al-str al-key (cdr dyn) in-uvs (get subst " ?rigid") env))))))))))))
+
+;; Stores a completed fold's resolved result in `" ?fmemo"` when no input UV was bound or rigidified and no fresh
+;; UV escaped into the result, preserving `" ?efftp-refs"` in the same persistent substitution.
+(def xa-gtyp-fold-memo-store (val fr dyn)
+  (let* ((subst (car dyn))
+         (entry-gid (vec-ref fr 5))
+         (in-uvs (vec-ref fr 6))
+         (rigid0 (vec-ref fr 7)))
+    (if (or (not (null (get subst " ?vltx")))
+            (not (equal (get subst " ?rigid") rigid0))
+            (not (xa-gtyp-fold-uvs-untouched-p in-uvs subst)))
+      dyn
+      (let ((res (xa-gtyp-resolve-eval val subst nil)))
+        (if (xa-gtyp-fold-has-uv-ge-p (list res) entry-gid 0)
+          dyn
+          (let* ((use-al (and (pairp in-uvs) (null (xa-gtyp-fold-has-uv-ge-p (list res) -1 0))))
+                 (kstr (if use-al (vec-ref fr 3) (vec-ref fr 1)))
+                 (ksexp (if use-al (vec-ref fr 4) (vec-ref fr 2)))
+                 (memo0 (get subst " ?fmemo"))
+                 (bh (if (null memo0) nil (xa-avl-get kstr memo0)))
+                 (bkt1 (cons (cons ksexp res) (if (null bh) nil (cdr bh))))
+                 (subst1 (xa-avl-put " ?fmemo" (xa-avl-put kstr bkt1 memo0) subst)))
+            (cons subst1 (cdr dyn))))))))
+
+;; Evaluates one fold-step check `f(tcur, extra...) -> tret`, re-checking inline or branch-tail lambdas directly
+;; and treating an unbound fresh result variable (from a diverging body) as bottom.
+(def- xa-gtyp-fold-step-once (hn f0 fval tcur extra env state dyn)
+  (let* ((gid (cdr dyn))
+         (uret (list "uv" gid))
+         (fexp (list "fn" (cons tcur extra) uret))
+         (dyn0 (cons (car dyn) (+ gid 1)))
+         (dyn1 (if (xa-gtyp-fold-lam-p f0)
+                 (xa-gtyp-refine-lambda-args hn (list f0) (list fval) (list fexp) env state dyn0)
+                 (xa-gtyp-chk-arg-pairs hn (list fval) (list fexp) state dyn0)))
+         (rraw (xa-gtyp-resolve-eval uret (car dyn1) nil))
+         (tret (if (and (pairp rraw) (equal (car rraw) "uv") (equal (nth 1 rraw) gid))
+                 "__err__"
+                 rraw)))
+    (cons tret dyn1)))
+
+;; Collects element types from every proper list or pair-spine member in `ms`, returning `(t . elems)` when every
+;; member is `"nil"`, bottom, `(list E)`, or a proper `(pair ...)` spine and at least one element exists, else `nil`.
+(def- xa-gtyp-fold-list-elems (ms state subst acc has-pair)
+  (if (null ms)
+    (if (and has-pair (pairp acc)) (cons t (reverse acc)) nil)
+    (let ((d (xa-gtyp-deref (car ms) subst)))
+      (cond
+        ((or (equal d "nil") (equal d "__err__"))
+         (xa-gtyp-fold-list-elems (cdr ms) state subst acc has-pair))
+        ((and (pairp d) (equal (car d) "g") (equal (nth 1 d) "list") (equal (xa-list-len (nth 2 d)) 1))
+         (xa-gtyp-fold-list-elems (cdr ms) state subst (cons (car (nth 2 d)) acc) t))
+        ((and (pairp d) (equal (car d) "g") (equal (nth 1 d) "pair") (equal (xa-list-len (nth 2 d)) 2))
+         (let ((es (xa-gtyp-pair-elems d state subst)))
+           (if (null es)
+             nil
+             (xa-gtyp-fold-list-elems (cdr ms) state subst (xa-rev-prepend es acc) t))))
+        (t nil)))))
+
+;; True when step result `tw` is inductively closed under list or non-empty-list candidate `w`.
+(def- xa-gtyp-fold-list-closed-p (tw w state dyn)
+  (let* ((sub (car dyn)) (dtw (xa-gtyp-deref tw sub)) (allow-nil (equal (nth 1 w) "list")) (ew (car (nth 2 w))))
+    (cond
+      ((or (equal dtw "__err__") (equal dtw w)) t)
+      ((equal dtw "nil") allow-nil)
+      ((and (pairp dtw) (equal (car dtw) "g") (equal (nth 1 dtw) "list") (equal (xa-list-len (nth 2 dtw)) 1))
+       (and allow-nil (xa-gtyp-fold-sub-p (car (nth 2 dtw)) ew dyn)))
+      ((and (pairp dtw) (equal (car dtw) "g") (equal (nth 1 dtw) "pair") (equal (xa-list-len (nth 2 dtw)) 2))
+       (let ((es (xa-gtyp-pair-elems dtw state sub)))
+         (and (pairp es) (xa-gtyp-fold-sub-loop (xa-gtyp-fold-push-pair es ew nil) dyn 0))))
+      (t nil))))
+
+;; Pushes variance-checked argument pairs of two same-head immutable `"g"` types onto `stk`, returning `(t . stk')`
+;; or `nil` when any position is `'strict` (genuinely invariant, e.g. `(pid M)` or invariant user nominals).
+(def- xa-gtyp-fold-sub-args (name mode idx as bs sub stk)
+  (if (null as)
+    (cons t stk)
+    (let ((m (xa-gtyp-inv-mode-at name mode idx sub)))
+      (cond
+        ((eq m 'strict) nil)
+        ((eq m 'contra)
+         (xa-gtyp-fold-sub-args name mode (+ idx 1) (cdr as) (cdr bs) sub (cons (cons (car bs) (car as)) stk)))
+        (t
+         (xa-gtyp-fold-sub-args name mode (+ idx 1) (cdr as) (cdr bs) sub (cons (cons (car as) (car bs)) stk)))))))
+
+;; Explicit-stack worker proving `tw` is soundly contained in candidate invariant `dw` without letting gradual `any`
+;; holes satisfy concrete slots or erasing negative effect obligations into `any`.
+(def- xa-gtyp-fold-sub-loop (stk dyn n)
+  (cond
+    ((null stk) t)
+    ((> n 256) nil)
+    (t
+     (let* ((pr (car stk)) (rem (cdr stk)) (tw (car pr)) (dw (cdr pr))
+            (sub (car dyn)) (dtw (xa-gtyp-deref tw sub)) (ddw (xa-gtyp-deref dw sub)) (n1 (+ n 1)))
+       (cond
+         ((equal dtw "__err__") (xa-gtyp-fold-sub-loop rem dyn n1))
+         ((null ddw) (if (null (xa-gtyp-eff-claim-neg-p tw sub)) (xa-gtyp-fold-sub-loop rem dyn n1) nil))
+         ((null dtw) nil)
+         ((equal dtw ddw) (xa-gtyp-fold-sub-loop rem dyn n1))
+         ((and (pairp dtw) (equal (car dtw) "u"))
+          (xa-gtyp-fold-sub-loop (cons (cons (nth 1 dtw) ddw) (cons (cons (nth 2 dtw) ddw) rem)) dyn n1))
+         ((xa-gtyp-or-p dtw) (xa-gtyp-fold-sub-loop (xa-gtyp-fold-push-pair (nth 1 dtw) ddw rem) dyn n1))
+         ((and (pairp ddw) (equal (car ddw) "?"))
+          (cond
+            ((equal dtw "nil") (xa-gtyp-fold-sub-loop rem dyn n1))
+            ((and (pairp dtw) (equal (car dtw) "?"))
+             (xa-gtyp-fold-sub-loop (cons (cons (nth 1 dtw) (nth 1 ddw)) rem) dyn n1))
+            (t (xa-gtyp-fold-sub-loop (cons (cons dtw (nth 1 ddw)) rem) dyn n1))))
+         ((and (pairp dtw) (pairp ddw) (equal (car dtw) "g") (equal (car ddw) "g")
+               (equal (nth 1 dtw) (nth 1 ddw)) (not (xa-gtrec-name-p (nth 1 ddw)))
+               (equal (xa-list-len (nth 2 dtw)) (xa-list-len (nth 2 ddw))))
+          (let ((ar (xa-gtyp-fold-sub-args (nth 1 ddw) (xa-gtyp-inv-mode (nth 1 ddw)) 0 (nth 2 dtw) (nth 2 ddw) sub rem)))
+            (cond
+              ((not (null ar)) (xa-gtyp-fold-sub-loop (cdr ar) dyn n1))
+              ((and (null (xa-mty-holes-p (list dtw) sub 0)) (car (xa-gtyp-unify-one dtw ddw dyn)))
+               (xa-gtyp-fold-sub-loop rem dyn n1))
+              (t nil))))
+         ((and (null (xa-mty-holes-p (list dtw) sub 0)) (car (xa-gtyp-unify-one dtw ddw dyn)))
+          (xa-gtyp-fold-sub-loop rem dyn n1))
+         (t nil))))))
+
+;; True when fold step return `tw` is soundly contained in candidate invariant `dw`.
+(def- xa-gtyp-fold-sub-p (tw dw dyn)
+  (xa-gtyp-fold-sub-loop (list (cons tw dw)) dyn 0))
+
+;; Left-folds `xa-gtyp-join2-strict` over non-empty type list `ms` to compute their branch-join widening.
+(def- xa-gtyp-fold-join-ms (ms cur dyn strict-p)
+  (if (null ms)
+    (cons cur dyn)
+    (let ((jr (xa-gtyp-join2-strict cur (car ms) dyn strict-p)))
+      (xa-gtyp-fold-join-ms (cdr ms) (car jr) (cdr jr) strict-p))))
+
+;; Combines non-converging fold accumulator `nacc` with widen-step result `tw`, preserving negative obligations and
+;; closed unions.
+(def- xa-gtyp-fold-combine-widen (nacc tw dyn strict-p)
+  (cond
+    ((or (equal tw "__err__") (equal tw nacc)) (cons nacc dyn))
+    ((or (null tw) (xa-gtyp-ea-p tw) (xa-gtyp-ja-p tw))
+     (xa-gtyp-strict-fold-acc-join nacc tw dyn strict-p))
+    (t (cons (list "u" nacc tw) dyn))))
+
+;; Attempts inductive list/pair-spine widening for a non-converging fold whose iterates are all proper lists/pairs;
+;; returns `((t . w) . dyn')` when verified closed under one step, or `((nil . tw-or-nil) . dyn')` on fallback.
+(def- xa-gtyp-fold-try-list-widen (hn f0 fval tinit ms extra env state dyn)
+  (let* ((all-ms (if (or (null tinit) (equal tinit "__err__")) ms (cons tinit ms)))
+         (le (xa-gtyp-fold-list-elems all-ms state (car dyn) nil nil)))
+    (if (null le)
+      (cons (cons nil nil) dyn)
+      (let* ((strict-p (vec-ref state 10))
+             (jr (xa-gtyp-join-list (cdr le) dyn strict-p))
+             (jt (car jr))
+             (dyn1 (cdr jr))
+             (sub1 (car dyn1))
+             (el (if (or (null jt) (equal jt "__het__") (xa-gtyp-ja-p jt))
+                   (if (or strict-p (xa-gtyp-any-typed-pid-p (cdr le) sub1)
+                           (xa-gtyp-any-neg-p (cdr le) sub1) (xa-gtyp-type-has-eff-p (cdr le)))
+                     (xa-gtyp-mk-or-in (xa-gtyp-resolve-list (cdr le) sub1 nil) sub1)
+                     nil)
+                   jt))
+             (dtinit (xa-gtyp-deref tinit sub1))
+             (w (if (or (equal dtinit "nil")
+                        (and (pairp dtinit) (equal (car dtinit) "g") (equal (nth 1 dtinit) "list")))
+                  (list "g" "list" (list el))
+                  (list "g" "pair" (list el (list "g" "list" (list el))))))
+             (wr (xa-gtyp-fold-step-once hn f0 fval w extra env state dyn1))
+             (tw (car wr))
+             (dyn2 (cdr wr)))
+        (if (xa-gtyp-fold-list-closed-p tw w state dyn2)
+          (cons (cons t w) dyn2)
+          (cons (cons nil tw) dyn2))))))
+
+;; Raises a clean fold-convergence diagnostic when an unannotated `--strict-types` fold accumulator cannot converge.
+(def- xa-gtyp-fold-strict-nonconv-err (hn state)
+  (error
+    (cat "Type error in "
+      (cat (vec-ref state 0)
+        (cat ": "
+          (cat hn
+            " accumulator type did not converge under --strict-types (annotate the accumulator parameter)"))))))
+
+;; Joins a list of fold accumulator types with gradual `any` (`nil`), yielding `nil` when none owes a negative
+;; effect obligation or an obligation-preserving union via `xa-gtyp-join2-strict` otherwise.
+(def- xa-gtyp-fold-widen-any-loop (ts cur dyn)
+  (if (null ts)
+    (cons cur dyn)
+    (let ((r (xa-gtyp-join2-strict cur (car ts) dyn nil)))
+      (xa-gtyp-fold-widen-any-loop (cdr ts) (car r) (cdr r)))))
+
+;; Widens a non-converging or heterogeneous-join fold result to gradual `any` while preserving every negative
+;; effect obligation in `ts`, tagged `'wide` so the outer fold does not collapse `any` back to concrete `tinit`.
+(def- xa-gtyp-fold-widen-any (ts dyn)
+  (let ((r (xa-gtyp-fold-widen-any-loop ts nil dyn)))
+    (cons (cons 'wide (car r)) (cdr r))))
+
+;; Under `--strict-types`, promotes a join-any `("ja" ms)` (when `ms` is a concrete member list, not `'over`)
+;; to its closed union when every member resolves cleanly; otherwise returns `t0` unchanged.
+(def- xa-gtyp-fold-promote-ja (t0 sub strict-p)
+  (if (and strict-p (xa-gtyp-ja-p t0) (pairp (nth 1 t0)))
+    (let ((u (xa-gtyp-mk-or-in (xa-gtyp-resolve-list (nth 1 t0) sub nil) sub)))
+      (if (and (not (null u)) (null (xa-gtyp-ea-p u)) (null (xa-gtyp-ja-p u)))
+        u
+        t0))
+    t0))
+
+;; Fail-closed widening fallback when neither list nor branch-join widening closed: in non-strict mode always
+;; re-checks the fold body once against gradual `any` (`nil`) and widens the result to `any` (preserving negative
+;; effect obligations); in `--strict-types` tries a verified closed union of seen iterates or raises a clean error.
+(def- xa-gtyp-fold-widen-fallback (hn f0 fval tinit nacc extra env state dyn)
+  (let ((strict-p (vec-ref state 10)))
+    (if (null strict-p)
+      (let ((wr (xa-gtyp-fold-step-once hn f0 fval nil extra env state dyn)))
+        (xa-gtyp-fold-widen-any (list tinit nacc (car wr)) (cdr wr)))
+      (let* ((ms (xa-gtyp-u-members (list nacc) nil))
+             (all-ms (if (or (null tinit) (equal tinit "__err__")) ms (cons tinit ms)))
+             (sub (car dyn))
+             (uall (xa-gtyp-mk-or-in (xa-gtyp-resolve-list all-ms sub nil) sub)))
+        (if (or (null uall) (xa-gtyp-ea-p uall) (xa-gtyp-ja-p uall)
+                (not (null (xa-mty-holes-p (list uall) sub 0))))
+          (xa-gtyp-fold-strict-nonconv-err hn state)
+          (let* ((wr (xa-gtyp-fold-step-once hn f0 fval uall extra env state dyn))
+                 (dyn1 (cdr wr))
+                 (tw (xa-gtyp-fold-promote-ja (car wr) (car dyn1) t)))
+            (if (xa-gtyp-fold-sub-p tw uall dyn1)
+              (cons uall dyn1)
+              (xa-gtyp-fold-strict-nonconv-err hn state))))))))
+
+;; Widens a non-converging fold after local `rounds` iterations: tries verified proper-list widening first, then
+;; verified branch-join widening `dw` (requiring `f(dw) <: dw`), and fails closed via `xa-gtyp-fold-widen-fallback`.
+(def- xa-gtyp-fold-widen (hn f0 fval tinit nacc extra env state dyn)
+  (let* ((strict-p (vec-ref state 10))
+         (ms (xa-gtyp-u-members (list nacc) nil))
+         (lw (xa-gtyp-fold-try-list-widen hn f0 fval tinit ms extra env state dyn))
+         (lhit (car lw))
+         (dyn0 (cdr lw)))
+    (if (car lhit)
+      (cons (cdr lhit) dyn0)
+      (let* ((cr0 (if (null (cdr lhit))
+                    (cons nacc dyn0)
+                    (xa-gtyp-fold-combine-widen nacc (cdr lhit) dyn0 strict-p)))
+             (nacc1 (car cr0))
+             (dyn1 (cdr cr0))
+             (ms1 (xa-gtyp-u-members (list nacc1) nil))
+             (wj (xa-gtyp-fold-join-ms (cdr ms1) (car ms1) dyn1 strict-p))
+             (w0 (car wj))
+             (dyn2 (cdr wj))
+             (dw (xa-gtyp-deref w0 (car dyn2))))
+        (if (and (not (null dw)) (null (xa-gtyp-ea-p w0)) (null (xa-gtyp-ja-p w0)))
+          (let* ((wr (xa-gtyp-fold-step-once hn f0 fval dw extra env state dyn2))
+                 (tw (car wr))
+                 (dyn3 (cdr wr)))
+            (if (xa-gtyp-fold-sub-p tw dw dyn3)
+              (xa-gtyp-fold-combine-widen nacc1 tw dyn3 strict-p)
+              (let ((cr1 (xa-gtyp-fold-combine-widen nacc1 tw dyn3 strict-p)))
+                (xa-gtyp-fold-widen-fallback hn f0 fval tinit (car cr1) extra env state (cdr cr1)))))
+          (xa-gtyp-fold-widen-fallback hn f0 fval tinit nacc1 extra env state dyn2))))))
+
+;; Recovers the refined step-1 return type when pre-refinement `any`/`ja`/`ea` or a nested hole clobbered `uret`
+;; on an inline lambda, runs `xa-gtyp-fold-step-fix` with a per-fold local step bound, and joins `tinit` with the
+;; closed result (unless widening explicitly returned a `'wide` fail-closed `any` result).
+(def- xa-gtyp-fold-close-acc (hn f0 fval tinit tret extra env state dyn)
+  (let* ((s1 (if (and (not (null tinit)) (not (equal tinit "__err__"))
+                      (xa-gtyp-fold-lam-p f0)
+                      (or (null tret) (xa-gtyp-ja-p tret) (xa-gtyp-ea-p tret)
+                          (not (null (xa-mty-holes-p (list tret) (car dyn) 0)))))
+               (xa-gtyp-fold-step-once hn f0 fval tinit extra env state dyn)
+               (cons tret dyn)))
+         (t1 (car s1))
+         (dyn1 (cdr s1))
+         (fr (if (and (not (null t1)) (not (equal t1 "__err__")) (equal t1 tinit))
+               (cons t1 dyn1)
+               (xa-gtyp-fold-step-fix hn f0 fval tinit t1 t1 extra 3 env state dyn1)))
+         (ft (car fr))
+         (dyn2 (cdr fr)))
+    (if (and (pairp ft) (eq (car ft) 'wide))
+      (cons (cdr ft) dyn2)
+      (xa-gtyp-strict-fold-acc-join tinit ft dyn2 (vec-ref state 10)))))
+
+;; Classifies the next fold-step accumulator type `tcur`: `'stop` when diverging or already checked at `any`,
+;; `'check-any` / `'check-ja` to verify one gradual `any` step when concrete `tinit` widened to `any`/`ja`,
+;; `'nonconv` under `--strict-types` when an unannotated lambda widens to `any`, or `(t . step-type)` for a step.
+(def- xa-gtyp-fold-step-arg (f0 tinit tcur state dyn)
+  (let ((strict-p (vec-ref state 10)))
+    (cond
+      ((equal tcur "__err__") 'stop)
+      ((null tcur)
+       (cond
+         ((null tinit) 'stop)
+         ((and strict-p (xa-gtyp-fold-lam-untyped-acc-p f0)) 'nonconv)
+         (t 'check-any)))
+      ((xa-gtyp-ea-p tcur)
+       (cond
+         ((and strict-p (xa-gtyp-fold-lam-untyped-acc-p f0)) 'nonconv)
+         ((null tinit) 'stop)
+         (t 'check-any)))
+      ((xa-gtyp-ja-p tcur)
+       (if (null strict-p)
+         (if (null tinit) 'stop 'check-ja)
+         (let ((u (if (pairp (nth 1 tcur))
+                    (xa-gtyp-mk-or-in (xa-gtyp-resolve-list (nth 1 tcur) (car dyn) nil) (car dyn))
+                    nil)))
+           (cond
+             ((and (not (null u)) (null (xa-gtyp-ea-p u)) (null (xa-gtyp-ja-p u)))
+              (cons t u))
+             ((xa-gtyp-fold-lam-untyped-acc-p f0) 'nonconv)
+             ((null tinit) 'stop)
+             (t 'check-ja)))))
+      (t (cons t tcur)))))
+
+;; Iterates fold-step checking to a sound accumulator fixed point using a per-fold local `rounds` bound (never
+;; failing open on cross-fold fuel starvation) and failing closed through `xa-gtyp-fold-widen` when non-converging.
+(def- xa-gtyp-fold-step-fix (hn f0 fval tinit tcur acc extra rounds env state dyn)
+  (let* ((strict-p (vec-ref state 10))
+         (acc0 (xa-gtyp-fold-promote-ja acc (car dyn) strict-p))
+         (sa (xa-gtyp-fold-step-arg f0 tinit tcur state dyn)))
+    (cond
+      ((eq sa 'stop) (cons acc0 dyn))
+      ((eq sa 'nonconv) (xa-gtyp-fold-strict-nonconv-err hn state))
+      ((eq sa 'check-any)
+       (let* ((wr (xa-gtyp-fold-step-once hn f0 fval nil extra env state dyn))
+              (r1 (xa-gtyp-strict-fold-acc-join acc0 (car wr) (cdr wr) strict-p)))
+         (xa-gtyp-strict-fold-acc-join (car r1) nil (cdr r1) strict-p)))
+      ((eq sa 'check-ja)
+       (let ((wr (xa-gtyp-fold-step-once hn f0 fval nil extra env state dyn)))
+         (xa-gtyp-fold-widen-any (list tinit acc0 (car wr)) (cdr wr))))
+      (t
+       (let* ((step-t (cdr sa))
+              (sr (xa-gtyp-fold-step-once hn f0 fval step-t extra env state dyn))
+              (dyn1 (cdr sr))
+              (tret2 (xa-gtyp-fold-promote-ja (car sr) (car dyn1) strict-p)))
+         (if (or (equal tret2 "__err__") (equal tret2 step-t) (equal tret2 acc0)
+                 (and (null (xa-mty-holes-p (list acc0) (car dyn1) 0))
+                      (xa-gtyp-fold-sub-p tret2 acc0 dyn1)))
+           (cons acc0 dyn1)
+           (let* ((jr (xa-gtyp-strict-fold-acc-join acc0 tret2 dyn1 strict-p))
+                  (nacc (xa-gtyp-fold-promote-ja (car jr) (car (cdr jr)) strict-p))
+                  (dyn2 (cdr jr)))
+             (cond
+               ((equal nacc acc0) (cons acc0 dyn2))
+               ((<= rounds 1) (xa-gtyp-fold-widen hn f0 fval tinit nacc extra env state dyn2))
+               (t (xa-gtyp-fold-step-fix hn f0 fval tinit tret2 nacc extra (- rounds 1) env state dyn2))))))))))
+
 ;; Type-checks `(map-fold fn init m)`: unifies `m`'s key/value types into `fn`'s `(acc k v)` parameters,
-;; enforces callback effect bounds and `--strict-types` pid/record soundness, checks the second fold step with
-;; `fn`'s return type, and joins `init` with it via `xa-gtyp-strict-fold-acc-join`.
+;; enforces callback effect bounds and `--strict-types` pid/record soundness, iterates accumulator closure
+;; to a fixed point via `xa-gtyp-fold-step-fix`, and joins `init` with it via `xa-gtyp-strict-fold-acc-join`.
 (def- xa-gtyp-apply-map-fold (hn args_orig arg_vals env state dyn)
   (let* ((gid (cdr dyn))
          (uk (list "uv" gid))
@@ -85,20 +636,9 @@
          (_efok (xa-gtyp-chk-fn-eff-val hn ft state (car dyn3)))
          (tinit (xa-gtyp-own-uv-or-nil (xa-gtyp-resolve-eval uacc (car dyn3) nil) (+ gid 2)))
          (tret (xa-gtyp-own-uv-or-nil (xa-gtyp-resolve-eval uret (car dyn3) nil) (+ gid 3)))
-         (dyn4
-           (if (and (not (null tret)) (not (equal tret "__err__")))
-             (let* ((gid4 (cdr dyn3))
-                    (uret2 (list "uv" gid4))
-                    (rk (xa-gtyp-resolve-eval uk (car dyn3) nil))
-                    (rv (xa-gtyp-resolve-eval uv (car dyn3) nil))
-                    (fexp2 (list "fn" (list tret rk rv) uret2))
-                    (f0 (nth 0 args_orig))
-                    (dyn4a (cons (car dyn3) (+ gid4 1))))
-               (if (and (pairp f0) (symbolp (car f0)) (equal (str (car f0)) "lambda"))
-                 (xa-gtyp-refine-lambda-args hn (list f0) (list (nth 0 arg_vals)) (list fexp2) env state dyn4a)
-                 (xa-gtyp-chk-arg-pairs hn (list (nth 0 arg_vals)) (list fexp2) state dyn4a)))
-             dyn3)))
-    (xa-gtyp-strict-fold-acc-join tinit tret dyn4 (vec-ref state 10))))
+         (rk (xa-gtyp-resolve-eval uk (car dyn3) nil))
+         (rv (xa-gtyp-resolve-eval uv (car dyn3) nil)))
+    (xa-gtyp-fold-close-acc hn (nth 0 args_orig) (nth 0 arg_vals) tinit tret (list rk rv) env state dyn3)))
 
 ;; Type inference and checking for higher-order builtins (`funcall`, `apply`, `spawn`, `xa-try`, `pmap-vec`, `pmap`,
 ;; `pfold`, `map-fold`); returns `nil` if unhandled. `apply` and `spawn` route through `xa-gtyp-eval-apply-like` in
@@ -189,21 +729,11 @@
             (tinit (xa-gtyp-own-uv-or-nil tinit0 (+ gid 2)))
             (tret0 (xa-gtyp-resolve-eval uret (car dyn3) nil))
             (tret (xa-gtyp-own-uv-or-nil tret0 (+ gid 3)))
-            (dyn4
-              (if (and (not (null tret)) (not (equal tret "__err__")))
-                (let* ((gid4 (cdr dyn3))
-                       (uret2 (list "uv" gid4))
-                       (cexp2 (list "fn" (list tret (xa-gtyp-resolve-eval ub (car dyn3) nil)) uret2))
-                       (c0 (nth 1 args_orig))
-                       (dyn4a (cons (car dyn3) (+ gid4 1))))
-                  (if (and (pairp c0) (symbolp (car c0)) (equal (str (car c0)) "lambda"))
-                    (xa-gtyp-refine-lambda-args hn (list c0) (list (nth 1 arg_vals)) (list cexp2) env state dyn4a)
-                    (xa-gtyp-chk-arg-pairs hn (list (nth 1 arg_vals)) (list cexp2) state dyn4a)))
-                dyn3)))
+            (rb (xa-gtyp-resolve-eval ub (car dyn3) nil)))
        ;; An empty collection makes `pfold` return the initial value unchanged and every fold step returns the
        ;; combiner's result, so an unknown side never lets the other side's definite effect claim stand, nor drops
        ;; the negative effect obligation it owes, nor erases typed `(pid M)` protocols under `--strict-types`.
-       (xa-gtyp-strict-fold-acc-join tinit tret dyn4 (vec-ref state 10))))
+       (xa-gtyp-fold-close-acc hn (nth 1 args_orig) (nth 1 arg_vals) tinit tret (list rb) env state dyn3)))
     (t nil)))
 
 ;; Refuses an element-less heterogeneous collection `tc` owing an effect obligation (slot 3), or outside

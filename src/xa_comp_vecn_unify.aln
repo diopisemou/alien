@@ -470,8 +470,138 @@
                     (list tag (if (null s1) l1 s1) (if (null s2) l2 s2)))))))
             (t (xa-vlu-solve-pass (cdr eqs) subst facts (cons eq0 rem) prog))))))))
 
+;; Euclidean greatest common divisor of non-negative integers `a` and `b` for coefficient-bounded elimination.
+(def- xa-vlu-gcd (a b)
+  (if (equal b 0) a (xa-vlu-gcd b (mod a b))))
+
+;; Single-pass Diophantine/orthant impossibility check over `ts`: computes `gcd(|c_i|)` and all-pos/all-neg flags.
+(def- xa-vlu-row-imp-loop (c0 ts g pos neg)
+  (if (null ts)
+    (or (and (> g 1) (null (xa-vlu-div-exact c0 g))) (and (> c0 0) pos) (and (< c0 0) neg))
+    (let* ((c (cdr (car ts))) (ac (if (< c 0) (- 0 c) c)))
+      (xa-vlu-row-imp-loop c0 (cdr ts) (xa-vlu-gcd g ac) (and pos (> c 0)) (and neg (< c 0))))))
+
+;; True when `c0 + sum(c_i * x_i) = 0` has no non-negative integer solution for any flex/rigid length values.
+(def- xa-vlu-row-impossible-p (c0 ts)
+  (if (null ts) (not (equal c0 0)) (xa-vlu-row-imp-loop c0 ts 0 t t)))
+
+;; Looks up the coefficient of variable key `uk` in a work-form term list, returning `0` when absent.
+(def- xa-vlu-term-coeff (ts uk)
+  (cond
+    ((null ts) 0)
+    ((equal (xa-vlin-key (car (car ts))) uk) (cdr (car ts)))
+    (t (xa-vlu-term-coeff (cdr ts) uk))))
+
+;; True when at least one row in `rows` has a non-zero coefficient for variable key `uk`.
+(def- xa-vlu-any-row-has-p (rows uk)
+  (cond
+    ((null rows) nil)
+    ((not (equal (xa-vlu-term-coeff (nth 1 (nth 0 (car rows))) uk) 0)) t)
+    (t (xa-vlu-any-row-has-p (cdr rows) uk))))
+
+;; Returns the first `(var . coeff)` in `ts` whose variable key appears in `rest`, or `nil`.
+(def- xa-vlu-pick-shared-term (ts rest)
+  (cond
+    ((null ts) nil)
+    ((xa-vlu-any-row-has-p rest (xa-vlin-key (car (car ts)))) (car ts))
+    (t (xa-vlu-pick-shared-term (cdr ts) rest))))
+
+;; One consistency-only rigid-free 1-variable pass: resolves rigid-free 0/1-var rows, rejects universally
+;; impossible rows, and accumulates normalized `(diff e1 e2)` work rows for surviving equations in one pass.
+(def- xa-vlu-elim-rf-pass (eqs subst facts rem rows prog)
+  (if (null eqs)
+    (list 'pass subst (reverse rem) (reverse rows) prog)
+    (let* ((eq0 (car eqs)) (l1 (nth 0 eq0)) (l2 (nth 1 eq0))
+           (w1 (xa-vlu-subst-work l1 subst)) (w2 (xa-vlu-subst-work l2 subst))
+           (diff (if (and w1 w2) (xa-vlin-work-add w1 (xa-vlin-work-scale w2 -1)) nil)))
+      (if (null diff)
+        (list 'budget l1 l2)
+        (let* ((sp (xa-vlu-split-flex (nth 1 diff) nil nil)) (fl (car sp)) (rg (cdr sp)) (c0 (car diff))
+               (s1 (xa-vlin-work-slot w1)) (s2 (xa-vlin-work-slot w2))
+               (e1 (if (null s1) l1 s1)) (e2 (if (null s2) l2 s2)))
+          (cond
+            ((and (null fl) (null rg))
+             (if (equal c0 0) (xa-vlu-elim-rf-pass (cdr eqs) subst facts rem rows prog) (list 'mismatch e1 e2)))
+            ((and (pairp fl) (null (cdr fl)) (null rg))
+             (let* ((sr (xa-vlu-solve-one-var c0 (car (car fl)) (cdr (car fl)) nil facts)) (tag (car sr)))
+               (cond
+                 ((eq tag 'bind)
+                  (xa-vlu-elim-rf-pass (cdr eqs) (xa-vecn-bind-len (nth 1 sr) (nth 2 sr) subst) facts rem rows t))
+                 ((eq tag 'neg) sr)
+                 (t (list tag e1 e2)))))
+            ((xa-vlu-row-impossible-p c0 (nth 1 diff)) (list 'mismatch e1 e2))
+            (t (xa-vlu-elim-rf-pass (cdr eqs) subst facts (cons eq0 rem) (cons (list diff e1 e2) rows) prog))))))))
+
+;; Repeats `xa-vlu-elim-rf-pass` to a fixed point, returning `(ok subst rem rows)` or an error tuple.
+(def- xa-vlu-elim-rf-fix (eqs subst facts)
+  (let ((pr (xa-vlu-elim-rf-pass eqs subst facts nil nil nil)))
+    (cond
+      ((not (eq (car pr) 'pass)) pr)
+      ((or (null (nth 2 pr)) (null (nth 4 pr)))
+       (list 'ok (nth 1 pr) (nth 2 pr) (nth 3 pr)))
+      (t (xa-vlu-elim-rf-fix (nth 2 pr) (nth 1 pr) facts)))))
+
+;; Eliminates pivot `(uk, a)` from row `r0` across `rows`, drawing inconsistency and negative-solution conclusions
+;; only from rows whose caller-symbolic (rigid) part is empty (or universally impossible over all non-negative ints),
+;; and keeping rigid-bearing rows so later steps can pivot on their rigid variables.
+(def- xa-vlu-elim-pivot (diff0 uk a rows subst facts acc)
+  (if (null rows)
+    (cons 'rows (reverse acc))
+    (let* ((rj (car rows)) (diffj (nth 0 rj)) (b (xa-vlu-term-coeff (nth 1 diffj) uk)))
+      (if (equal b 0)
+        (xa-vlu-elim-pivot diff0 uk a (cdr rows) subst facts (cons rj acc))
+        (let* ((g (xa-vlu-gcd (if (< a 0) (- 0 a) a) (if (< b 0) (- 0 b) b)))
+               (ej (xa-vlin-work-add (xa-vlin-work-scale diffj (/ a g)) (xa-vlin-work-scale diff0 (- 0 (/ b g))))))
+          (if (null ej)
+            (xa-vlu-elim-pivot diff0 uk a (cdr rows) subst facts acc)
+            (let* ((sp (xa-vlu-split-flex (nth 1 ej) nil nil)) (fl (car sp)) (rg (cdr sp)) (c0 (car ej)))
+              (cond
+                ((and (null fl) (null rg))
+                 (if (equal c0 0) (xa-vlu-elim-pivot diff0 uk a (cdr rows) subst facts acc)
+                   (list 'mismatch (nth 1 rj) (nth 2 rj))))
+                ((and (pairp fl) (null (cdr fl)) (null rg))
+                 (let* ((sr (xa-vlu-solve-one-var c0 (car (car fl)) (cdr (car fl)) nil facts)) (tag (car sr)))
+                   (cond
+                     ((eq tag 'bind) (list 'bound (xa-vecn-bind-len (nth 1 sr) (nth 2 sr) subst)))
+                     ((eq tag 'neg) sr)
+                     ((eq tag 'mismatch) (list 'mismatch (nth 1 rj) (nth 2 rj)))
+                     (t (xa-vlu-elim-pivot diff0 uk a (cdr rows) subst facts acc)))))
+                ((xa-vlu-row-impossible-p c0 (nth 1 ej)) (list 'mismatch (nth 1 rj) (nth 2 rj)))
+                (t (xa-vlu-elim-pivot diff0 uk a (cdr rows) subst facts (cons (list ej (nth 1 rj) (nth 2 rj)) acc)))))))))))
+
+;; Bounded Gaussian elimination pass over remaining work rows, pivoting on shared flexible variables first and
+;; falling back to caller-symbolic (rigid) variables when a row has no shared flexible variable left.
+(def- xa-vlu-elim-rows (rows subst facts depth)
+  (if (or (null rows) (null (cdr rows)) (<= depth 0))
+    (list 'ok)
+    (let* ((r0 (car rows)) (diff0 (nth 0 r0))
+           (sp0 (xa-vlu-split-flex (nth 1 diff0) nil nil)) (fl0 (car sp0)) (rg0 (cdr sp0)))
+      (if (and (null fl0) (null rg0))
+        (if (equal (car diff0) 0) (xa-vlu-elim-rows (cdr rows) subst facts (- depth 1))
+          (list 'mismatch (nth 1 r0) (nth 2 r0)))
+        (let* ((fp (xa-vlu-pick-shared-term fl0 (cdr rows)))
+               (piv (if (not (null fp)) fp (xa-vlu-pick-shared-term rg0 (cdr rows)))))
+          (if (null piv)
+            (xa-vlu-elim-rows (cdr rows) subst facts (- depth 1))
+            (let ((pr (xa-vlu-elim-pivot diff0 (xa-vlin-key (car piv)) (cdr piv) (cdr rows) subst facts nil)))
+              (if (eq (car pr) 'rows) (xa-vlu-elim-rows (cdr pr) subst facts (- depth 1)) pr))))))))
+
+;; Consistency check over all remaining multi-variable equations (including caller-symbolic ones): detects linear
+;; contradictions, Diophantine/parity impossibilities, and derived negative roots even when gradual args absorbed vars.
+(def- xa-vlu-elim-chk (rem subst facts budget)
+  (if (or (<= budget 0) (null rem))
+    (list 'ok)
+    (let ((r1 (xa-vlu-elim-rf-fix rem subst facts)))
+      (if (not (eq (car r1) 'ok))
+        r1
+        (let ((s1 (nth 1 r1)) (rem1 (nth 2 r1)) (rows1 (nth 3 r1)))
+          (if (or (null rows1) (null (cdr rows1)))
+            (list 'ok)
+            (let ((er (xa-vlu-elim-rows rows1 s1 facts 16)))
+              (if (eq (car er) 'bound) (xa-vlu-elim-chk rem1 (nth 1 er) facts (- budget 1)) er))))))))
+
 ;; Repeats one-variable elimination to a fixed point, returning `(ok subst rem)` or an error tuple.
-(def xa-vlu-solve-fix (eqs subst facts)
+(def- xa-vlu-solve-fix-core (eqs subst facts)
   (let ((pr (xa-vlu-solve-pass eqs subst facts nil nil)))
     (if (not (eq (car pr) 'pass))
       pr
@@ -480,7 +610,16 @@
             (prog (nth 3 pr)))
         (if (or (null rem) (null prog))
           (list 'ok s1 rem)
-          (xa-vlu-solve-fix rem s1 facts))))))
+          (xa-vlu-solve-fix-core rem s1 facts))))))
+
+;; Runs one-variable elimination to a fixed point and verifies Gaussian/Diophantine consistency of all remaining
+;; multi-variable equations (including caller-symbolic rigid cancellation), returning `(ok subst rem)` or an error tuple.
+(def xa-vlu-solve-fix (eqs subst facts)
+  (let ((res (xa-vlu-solve-fix-core eqs subst facts)))
+    (if (and (eq (car res) 'ok) (pairp (nth 2 res)))
+      (let ((ec (xa-vlu-elim-chk (nth 2 res) (nth 1 res) facts 8)))
+        (if (eq (car ec) 'ok) res ec))
+      res)))
 
 ;; Tests whether any flexible variable in `fl` was touched by a gradual argument in `absorbed`.
 (def xa-vlu-any-absorbed-p (fl absorbed)
