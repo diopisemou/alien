@@ -470,8 +470,107 @@
                     (list tag (if (null s1) l1 s1) (if (null s2) l2 s2)))))))
             (t (xa-vlu-solve-pass (cdr eqs) subst facts (cons eq0 rem) prog))))))))
 
+;; Euclidean greatest common divisor of non-negative integers `a` and `b` for coefficient-bounded elimination.
+(def- xa-vlu-gcd (a b)
+  (if (equal b 0) a (xa-vlu-gcd b (mod a b))))
+
+;; Looks up the coefficient of variable key `uk` in a work-form term list, returning `0` when absent.
+(def- xa-vlu-term-coeff (ts uk)
+  (cond
+    ((null ts) 0)
+    ((equal (xa-vlin-key (car (car ts))) uk) (cdr (car ts)))
+    (t (xa-vlu-term-coeff (cdr ts) uk))))
+
+;; Converts a remaining equation list into normalized `(diff l1 l2)` work rows under `subst`.
+(def- xa-vlu-elim-build-rows (rem subst acc)
+  (if (null rem)
+    (cons 'ok (reverse acc))
+    (let* ((eq0 (car rem))
+           (l1 (nth 0 eq0))
+           (l2 (nth 1 eq0))
+           (w1 (xa-vlu-subst-work l1 subst))
+           (w2 (xa-vlu-subst-work l2 subst))
+           (diff (if (and w1 w2) (xa-vlin-work-add w1 (xa-vlin-work-scale w2 -1)) nil)))
+      (if (null diff)
+        (list 'budget l1 l2)
+        (let ((s1 (xa-vlin-work-slot w1))
+              (s2 (xa-vlin-work-slot w2)))
+          (xa-vlu-elim-build-rows (cdr rem) subst
+            (cons (list diff (if (null s1) l1 s1) (if (null s2) l2 s2)) acc)))))))
+
+;; Eliminates pivot `(uk, a)` from row `r0` across `rows`, rejecting 0-var contradictions and negative/non-integer
+;; 1-var derivations and reporting `'bound` when a fresh 1-var solution is derived for back-substitution.
+(def- xa-vlu-elim-pivot (diff0 uk a rows subst facts acc)
+  (if (null rows)
+    (cons 'rows (reverse acc))
+    (let* ((rj (car rows))
+           (diffj (nth 0 rj))
+           (b (xa-vlu-term-coeff (nth 1 diffj) uk)))
+      (if (equal b 0)
+        (xa-vlu-elim-pivot diff0 uk a (cdr rows) subst facts (cons rj acc))
+        (let* ((aa (if (< a 0) (- 0 a) a))
+               (ab (if (< b 0) (- 0 b) b))
+               (g (xa-vlu-gcd aa ab))
+               (sa (/ a g))
+               (sb (/ b g))
+               (ej (xa-vlin-work-add (xa-vlin-work-scale diffj sa) (xa-vlin-work-scale diff0 (- 0 sb)))))
+          (if (null ej)
+            (xa-vlu-elim-pivot diff0 uk a (cdr rows) subst facts acc)
+            (let* ((sp (xa-vlu-split-flex (nth 1 ej) nil nil))
+                   (fl (car sp))
+                   (rg (cdr sp))
+                   (c0 (car ej)))
+              (cond
+                ((null fl)
+                 (if (and (equal c0 0) (null rg))
+                   (xa-vlu-elim-pivot diff0 uk a (cdr rows) subst facts acc)
+                   (list 'mismatch (nth 1 rj) (nth 2 rj))))
+                ((null (cdr fl))
+                 (let* ((sr (xa-vlu-solve-one-var c0 (car (car fl)) (cdr (car fl)) rg facts))
+                        (tag (car sr)))
+                   (cond
+                     ((eq tag 'bind) (list 'bound (xa-vecn-bind-len (nth 1 sr) (nth 2 sr) subst)))
+                     ((eq tag 'neg) sr)
+                     ((eq tag 'mismatch) (list 'mismatch (nth 1 rj) (nth 2 rj)))
+                     (t (xa-vlu-elim-pivot diff0 uk a (cdr rows) subst facts acc)))))
+                (t (xa-vlu-elim-pivot diff0 uk a (cdr rows) subst facts (cons (list ej (nth 1 rj) (nth 2 rj)) acc)))))))))))
+
+;; Bounded Gaussian elimination pass over multi-variable work rows to detect hidden contradictions and negative roots.
+(def- xa-vlu-elim-rows (rows subst facts depth)
+  (if (or (null rows) (null (cdr rows)) (<= depth 0))
+    (list 'ok)
+    (let* ((r0 (car rows))
+           (diff0 (nth 0 r0))
+           (sp0 (xa-vlu-split-flex (nth 1 diff0) nil nil))
+           (fl0 (car sp0)))
+      (if (null fl0)
+        (if (and (equal (car diff0) 0) (null (cdr sp0)))
+          (xa-vlu-elim-rows (cdr rows) subst facts (- depth 1))
+          (list 'mismatch (nth 1 r0) (nth 2 r0)))
+        (let* ((piv (car fl0))
+               (pr (xa-vlu-elim-pivot diff0 (xa-vlin-key (car piv)) (cdr piv) (cdr rows) subst facts nil)))
+          (if (eq (car pr) 'rows)
+            (xa-vlu-elim-rows (cdr pr) subst facts (- depth 1))
+            pr))))))
+
+;; Consistency check for `>= 2` remaining multi-variable equations: detects linear contradictions, non-divisible
+;; combinations, and negative solutions even when gradual arguments absorbed variables.
+(def- xa-vlu-elim-chk (rem subst facts budget)
+  (if (or (<= budget 0) (null rem) (null (cdr rem)))
+    (list 'ok)
+    (let ((br (xa-vlu-elim-build-rows rem subst nil)))
+      (if (not (eq (car br) 'ok))
+        br
+        (let ((er (xa-vlu-elim-rows (cdr br) subst facts 8)))
+          (if (eq (car er) 'bound)
+            (let ((r2 (xa-vlu-solve-fix-core rem (nth 1 er) facts)))
+              (if (not (eq (car r2) 'ok))
+                r2
+                (xa-vlu-elim-chk (nth 2 r2) (nth 1 r2) facts (- budget 1))))
+            er))))))
+
 ;; Repeats one-variable elimination to a fixed point, returning `(ok subst rem)` or an error tuple.
-(def xa-vlu-solve-fix (eqs subst facts)
+(def- xa-vlu-solve-fix-core (eqs subst facts)
   (let ((pr (xa-vlu-solve-pass eqs subst facts nil nil)))
     (if (not (eq (car pr) 'pass))
       pr
@@ -480,7 +579,30 @@
             (prog (nth 3 pr)))
         (if (or (null rem) (null prog))
           (list 'ok s1 rem)
-          (xa-vlu-solve-fix rem s1 facts))))))
+          (xa-vlu-solve-fix-core rem s1 facts))))))
+
+;; Keeps only equations from `eqs` whose substituted difference under `subst` contains no rigid (caller-symbolic)
+;; length terms, so Gaussian consistency checking does not reject caller-symbolic systems whose lengths hold at runtime.
+(def- xa-vlu-elim-rigid-free (eqs subst acc)
+  (if (null eqs)
+    (reverse acc)
+    (let* ((eq0 (car eqs))
+           (w1 (xa-vlu-subst-work (nth 0 eq0) subst))
+           (w2 (xa-vlu-subst-work (nth 1 eq0) subst))
+           (diff (if (and w1 w2) (xa-vlin-work-add w1 (xa-vlin-work-scale w2 -1)) nil)))
+      (if (and (not (null diff)) (null (cdr (xa-vlu-split-flex (nth 1 diff) nil nil))))
+        (xa-vlu-elim-rigid-free (cdr eqs) subst (cons eq0 acc))
+        (xa-vlu-elim-rigid-free (cdr eqs) subst acc)))))
+
+;; Runs one-variable elimination to a fixed point and verifies pairwise/Gaussian consistency of any
+;; remaining rigid-free multi-variable equations, returning `(ok subst rem)` or an error tuple.
+(def xa-vlu-solve-fix (eqs subst facts)
+  (let ((res (xa-vlu-solve-fix-core eqs subst facts)))
+    (if (and (eq (car res) 'ok) (pairp (nth 2 res)) (pairp (cdr (nth 2 res))))
+      (let* ((rf (xa-vlu-elim-rigid-free (nth 2 res) (nth 1 res) nil))
+             (ec (xa-vlu-elim-chk rf (nth 1 res) facts 8)))
+        (if (eq (car ec) 'ok) res ec))
+      res)))
 
 ;; Tests whether any flexible variable in `fl` was touched by a gradual argument in `absorbed`.
 (def xa-vlu-any-absorbed-p (fl absorbed)

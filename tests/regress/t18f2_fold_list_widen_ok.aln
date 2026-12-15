@@ -1,0 +1,66 @@
+;; regress: modes=o1,o2,gc64k,a64
+;; List-building map-fold/pfold widen to proper list types accepted by car/cdr, and depth-8 nested fold towers stay fast.
+
+;; Default-mode map-fold list accumulator narrowed by pairp and accessed with car.
+(def run-car ((m (map sym i64))) -> i64
+  (let ((r (map-fold (lambda (a k v) (cons v a)) nil m)))
+    (if (pairp r) (fx+ 1 (car r)) 0)))
+
+;; Default-mode map-fold list accumulator accessed with both car and (car (cdr r)).
+(def run-both ((m (map sym i64))) -> i64
+  (let ((r (map-fold (lambda (a k v) (cons v a)) nil m)))
+    (if (pairp r) (fx+ (car r) (car (cdr r))) 0)))
+
+;; Pair-seeded list-building pfold accessed directly with car and (car (cdr r)).
+(def run-pfold ((xs (vec i64))) -> i64 (!actors)
+  (let ((r (pfold (lambda (x) x) (lambda (a b) (cons b a)) (cons 10 nil) xs)))
+    (fx+ (car r) (car (cdr r)))))
+
+;; Depth-8 nested map-fold (cons v a) tower verifying shared fold fuel bounds compile time linearly.
+(def run-tower ((m (map sym i64)))
+  (map-fold
+    (lambda (a1 k1 v1)
+      (cons
+        (map-fold
+          (lambda (a2 k2 v2)
+            (cons
+              (map-fold
+                (lambda (a3 k3 v3)
+                  (cons
+                    (map-fold
+                      (lambda (a4 k4 v4)
+                        (cons
+                          (map-fold
+                            (lambda (a5 k5 v5)
+                              (cons
+                                (map-fold
+                                  (lambda (a6 k6 v6)
+                                    (cons
+                                      (map-fold
+                                        (lambda (a7 k7 v7)
+                                          (cons
+                                            (map-fold (lambda (a8 k8 v8) (cons v8 a8)) nil m)
+                                            a7))
+                                        nil m)
+                                      a6))
+                                  nil m)
+                                a5))
+                            nil m)
+                          a4))
+                      nil m)
+                    a3))
+                nil m)
+              a2))
+          nil m)
+        a1))
+    nil m))
+
+;; Entry point returning deterministic sum across car, (car (cdr r)), pfold, and depth-8 tower.
+(def main () -> i64 (!actors)
+  (let* ((m1 (map ':a 2))
+         (m2 (map ':a 1 ':b 2))
+         (r1 (run-car m1))
+         (r2 (run-both m2))
+         (r3 (run-pfold (vec 5)))
+         (tw (run-tower m1)))
+    (fx+ r1 (fx+ r2 (fx+ r3 (if (pairp tw) 1 0))))))

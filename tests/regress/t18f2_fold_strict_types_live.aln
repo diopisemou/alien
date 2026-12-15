@@ -1,0 +1,70 @@
+;; regress: modes=o1,noa64
+;; Live --strict-types checks for context-typed fold lambdas (list widening, pair-seeded folds, pfold)
+;; and true type-error reporting on unsound growing/shrinking folds without bogus untyped-lambda errors.
+
+;; Writes `src` to a unique temp file, runs `./build/alien` with `extra` flags, unlinks it, and returns `(rc . out)`.
+(def- run-alien ((tag str) (src str) (extra (list str))) -> (pair i64 str) (!io !fs !exec)
+  (let* ((p (cat "/tmp/alien_t18f2_fst_" tag "_" (str (sys-time-ns)) ".aln"))
+         (_w (write-file p src))
+         (cmd (append (list "./build/alien" "--compiler" "./build/alien-compiler" "--no-macro-cache")
+                (append extra (list "--file" p))))
+         (r (sys-exec cmd ""))
+         (_u (sys-unlink p)))
+    (cons (car r) (cat (cadr r) (nth 2 r)))))
+
+;; True when `src` compiles and runs under `--strict-types` and prints `want`.
+(def- strict-ok-p ((tag str) (src str) (want str)) -> bool (!io !fs !exec)
+  (let ((r (run-alien tag src (list "--strict-types" "--run" "main"))))
+    (and (fx= (car r) 0) (fx>= (string-find (cdr r) want 0) 0))))
+
+;; True when `src` fails `--strict-types --check-only` with `needle` and without `forbid`.
+(def- strict-rej-p ((tag str) (src str) (needle str) (forbid str)) -> bool (!io !fs !exec)
+  (let ((r (run-alien tag src (list "--strict-types" "--check-only"))))
+    (and (not (fx= (car r) 0))
+         (fx>= (string-find (cdr r) needle 0) 0)
+         (or (equal forbid "") (fx< (string-find (cdr r) forbid 0) 0)))))
+
+;; Entry point running all --strict-types fold widening and soundness checks.
+(def main () -> (list bool) (!io !fs !exec)
+  (let* ((sum-def "(def sum-list ((xs (list i64))) -> i64 (if (pairp xs) (fx+ (car xs) (sum-list (cdr xs))) 0))\n")
+         (mf-list
+           (cat sum-def
+             "(def run ((m (map sym i64))) -> i64 (sum-list (map-fold (lambda (a k v) (cons v a)) nil m)))\n"
+             "(def main () -> i64 (run (map ':a 1 ':b 2)))\n"))
+         (mf-pair
+           (cat sum-def
+             "(def run ((m (map sym i64))) -> i64 (sum-list (map-fold (lambda (a k v) (cons v a)) (cons 10 nil) m)))\n"
+             "(def main () -> i64 (run (map ':a 1 ':b 2)))\n"))
+         (pf-list
+           (cat sum-def
+             "(def main () -> i64 (!actors) (sum-list (pfold (lambda (x) x) (lambda (a b) (cons b a)) nil (vec 1 2))))\n"))
+         (pf-grow
+           (cat "(struct (Wrap a) (v a))\n"
+             "(def main () -> i64 (!actors)\n"
+             "  (let* ((xs (vec 1 2))\n"
+             "         (r (pfold (lambda (x) x) (lambda (acc v) (make-Wrap acc)) 42 xs)))\n"
+             "    (if (Wrap-p r) (+ (Wrap-v r) 1) r)))\n"))
+         (mf-shrink
+           (cat "(struct (Wrap a) (v a))\n"
+             "(def main () -> (Wrap i64)\n"
+             "  (let* ((m (map ':a 1 ':b 2))\n"
+             "         (r (map-fold (lambda (acc k v) (Wrap-v acc)) (make-Wrap (make-Wrap 42)) m)))\n"
+             "    (Wrap-v r)))\n"))
+         (step5-bad
+           (cat "(def run ((m (map sym i64))) -> i64\n"
+             "  (let ((r (map-fold (lambda (a k v) (if (pairp (cdr (cdr (cdr a)))) (cons \"oops\" a) (cons v a))) nil m)))\n"
+             "    (if (pairp r) (fx+ 1 (car r)) 0)))\n"
+             "(def main () -> i64 (run (map ':a 1 ':b 2)))\n"))
+         (het-cond
+           (cat "(def run ((m (map sym i64))) -> i64\n"
+             "  (let ((_r (map-fold (lambda (a k v) (cond ((fixnump a) \"s\") ((stringp a) (vec 1)) (t 3.14))) 0 m)))\n"
+             "    7))\n"
+             "(def main () -> i64 (run (map ':a 1 ':b 2)))\n")))
+    (list
+      (strict-ok-p "mflist" mf-list "3")
+      (strict-ok-p "mfpair" mf-pair "13")
+      (strict-ok-p "pflist" pf-list "3")
+      (strict-rej-p "pfgrow" pf-grow "argument to + expected numeric" "untyped lambda parameter")
+      (strict-rej-p "mfshrink" mf-shrink "argument to wrap-v expected (wrap ?), got i64" "untyped lambda parameter")
+      (strict-rej-p "step5" step5-bad "Type error" "untyped lambda parameter")
+      (strict-ok-p "hetcond" het-cond "7"))))
