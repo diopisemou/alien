@@ -400,9 +400,37 @@
        (xa-ref-wr-recv-name (cdr c1) (+ depth 1)))
       ((and (symbolp (car c1)) (pairp (cdr c1))
             (xa-str-in (xa-ref-low (car c1)) "vec-set" "vec-push" "vec-append" "put" "map-put" "pvec-set" "pvec-push"
-              "map-merge" "del" "map-remove" "at" "vec-ref" "pvec-ref" "get" "map-get" "car" "first" "cdr" "rest"))
+              "map-merge" "del" "map-del" "vec-take" "vec-drop" "vec-sub" "vec-tail" "reverse"
+              "at" "vec-ref" "vec-get-or" "pvec-ref" "pvec-get-or" "get" "get-or" "map-get" "map-get-or"
+              "car" "first" "list-head-or" "cdr" "rest"))
        (xa-ref-wr-recv-name (nth 1 c1) (+ depth 1)))
+      ((and (symbolp (car c1)) (equal (xa-ref-low (car c1)) "nth") (pairp (cdr c1)) (pairp (cdr (cdr c1))))
+       (xa-ref-wr-recv-name (nth 2 c1) (+ depth 1)))
+      ((and (symbolp (car c1)) (equal (xa-ref-low (car c1)) "with-arena") (pairp (cdr c1)))
+       (xa-ref-wr-recv-name (xa-ref-wr-last (cdr c1)) (+ depth 1)))
       (t c1))))
+
+;; Returns the last element of a non-empty proper list `xs` without allocating a reversed copy.
+(def- xa-ref-wr-last (xs)
+  (if (null (pairp (cdr xs))) (car xs) (xa-ref-wr-last (cdr xs))))
+
+;; True when `e` is literal `nil` or a direct error/trap call that never produces a container/record value.
+(def- xa-ref-wr-nil-p (e)
+  (or (null e)
+      (and (pairp e) (symbolp (car e)) (not (null (car e)))
+           (xa-str-in (xa-ref-low (car e)) "error" "__xa_b_error" "__xa_contract_fail"))))
+
+;; Joins two resolved branch types `t1` and `t2`, keeping a type only when both agree (directly or after `(? ...)` / alias unwrapping).
+(def- xa-ref-wr-join-ty (t1 t2 cx)
+  (cond
+    ((or (null t1) (null t2)) nil)
+    ((equal t1 t2) t1)
+    (t
+     (let ((p1 (xa-ref-wr-parts t1 (nth 0 cx) (nth 1 cx) (nth 2 cx)))
+           (p2 (xa-ref-wr-parts t2 (nth 0 cx) (nth 1 cx) (nth 2 cx))))
+       (if (and (not (null p1)) (equal p1 p2))
+         (if (and (pairp t1) (xa-rec-sym-is-p (car t1) "?")) t2 t1)
+         nil)))))
 
 ;; Unwraps an unshadowed `(funcall fn args...)` call into `(fn args...)`, leaving every other form unchanged.
 (def xa-ref-wr-unfuncall (e env)
@@ -412,86 +440,191 @@
     (cdr e)
     e))
 
+;; Collects non-bottom `(expr . arm-env)` pairs for `or` (0), `cond` (1), `case` (2), or `match` (3).
+(def- xa-ref-wr-arms (xs env mode acc)
+  (if (null (pairp xs))
+    (reverse acc)
+    (let* ((x (car xs))
+           (ok (or (equal mode 0) (and (pairp x) (xa-asm-proper-list-p x) (or (equal mode 1) (pairp (cdr x))))))
+           (e (cond ((null ok) nil) ((equal mode 0) x) ((pairp (cdr x)) (xa-ref-wr-last (cdr x))) (t (car x))))
+           (aenv (if (and ok (equal mode 3)) (xa-ref-wr-env-shadow (list (car x)) env) env)))
+      (xa-ref-wr-arms (cdr xs) env mode (if (or (null ok) (xa-ref-wr-nil-p e)) acc (cons (cons e aenv) acc))))))
+
+;; Advances through `let`/`let*`/`par-let`/`if-some` bindings inside `xa-ref-wr-etype-go` using the shared step budget.
+(def- xa-ref-wr-etype-bnds (bs body oenv cenv is-star cx depth budget kstk)
+  (cond
+    ((<= budget 0) (xa-ref-wr-etype-ret nil oenv cx 0 kstk))
+    ((null (pairp bs))
+     (if (pairp body)
+       (xa-ref-wr-etype-go (xa-ref-wr-last body) cenv cx depth budget kstk)
+       (xa-ref-wr-etype-ret nil cenv cx budget kstk)))
+    (t
+     (let ((b (car bs)) (rem (cdr bs)))
+       (if (and (pairp b) (symbolp (car b)) (pairp (cdr b)) (null (cdr (cdr b))))
+         (xa-ref-wr-etype-go (nth 1 b) (if is-star cenv oenv) cx depth budget
+           (cons (list 'let-bnds (car b) rem body oenv cenv is-star depth) kstk))
+         (xa-ref-wr-etype-bnds rem body oenv (xa-ref-wr-env-add cenv (xa-ref-wr-bnd b t)) is-star cx depth budget kstk))))))
+
+;; Handles control-flow and binding special forms for `xa-ref-wr-etype-go`, returning via CPS with shared `budget`.
+(def- xa-ref-wr-etype-cf (hs call n env cx nd b1 kstk)
+  (let ((arms
+          (cond
+            ((and (equal hs "if") (or (equal n 3) (equal n 4)))
+             (xa-ref-wr-arms (if (equal n 4) (list (nth 2 call) (nth 3 call)) (list (nth 2 call))) env 0 nil))
+            ((and (equal hs "or") (>= n 2)) (xa-ref-wr-arms (cdr call) env 0 nil))
+            ((and (equal hs "cond") (>= n 2)) (xa-ref-wr-arms (cdr call) env 1 nil))
+            ((and (xa-str-in hs "case" "match") (>= n 3))
+             (xa-ref-wr-arms (cdr (cdr call)) env (if (equal hs "match") 3 2) nil))
+            ((and (xa-str-in hs "if-match" "when-match") (>= n 4))
+             (let* ((penv (xa-ref-wr-env-shadow (list (nth 1 call)) env))
+                    (rest (cdr (cdr (cdr call))))
+                    (is-if (equal hs "if-match"))
+                    (thn (if is-if (car rest) (xa-ref-wr-last rest)))
+                    (els (if (and is-if (pairp (cdr rest))) (nth 1 rest) nil))
+                    (a1 (if (xa-ref-wr-nil-p els) nil (list (cons els env)))))
+               (if (xa-ref-wr-nil-p thn) a1 (cons (cons thn penv) a1))))
+            (t 'other))))
+    (cond
+      ((not (eq arms 'other))
+       (cond
+         ((null arms) (xa-ref-wr-etype-ret nil env cx b1 kstk))
+         ((null (cdr arms)) (xa-ref-wr-etype-go (car (car arms)) (cdr (car arms)) cx nd b1 kstk))
+         (t (xa-ref-wr-etype-go (car (car arms)) (cdr (car arms)) cx nd b1 (cons (list 'join (cdr arms) nil nd) kstk)))))
+      ((and (xa-str-in hs "with-arena" "and") (>= n 2))
+       (xa-ref-wr-etype-go (xa-ref-wr-last (cdr call)) env cx nd b1 kstk))
+      ((and (xa-str-in hs "when" "unless") (>= n 3))
+       (xa-ref-wr-etype-go (xa-ref-wr-last (cdr (cdr call))) env cx nd b1 kstk))
+      ((and (xa-str-in hs "let" "let*" "par-let") (>= n 3))
+       (xa-ref-wr-etype-bnds (nth 1 call) (cdr (cdr call)) env env (equal hs "let*") cx nd b1 kstk))
+      ((and (xa-str-in hs "bind" "mv-let") (>= n 4))
+       (xa-ref-wr-etype-go (xa-ref-wr-last (cdr (cdr (cdr call))))
+         (xa-ref-wr-env-adds env (nth 1 call) nil) cx nd b1 kstk))
+      ((and (xa-str-in hs "if-some" "when-some") (>= n 3))
+       (let* ((bs0 (nth 1 call))
+              (bs (if (and (pairp bs0) (symbolp (car bs0)) (xa-asm-proper-list-p bs0) (equal (xa-list-len bs0) 2))
+                    (list bs0) bs0))
+              (rest (cdr (cdr call)))
+              (is-if (equal hs "if-some"))
+              (then-bs (if is-if (list (car rest)) rest))
+              (els (if (and is-if (pairp (cdr rest))) (nth 1 rest) nil))
+              (then-nil (xa-ref-wr-nil-p (xa-ref-wr-last then-bs))))
+         (cond
+           ((and then-nil (xa-ref-wr-nil-p els)) (xa-ref-wr-etype-ret nil env cx b1 kstk))
+           (then-nil (xa-ref-wr-etype-go els env cx nd b1 kstk))
+           (t (xa-ref-wr-etype-bnds bs then-bs env env t cx nd b1
+                (if (xa-ref-wr-nil-p els) kstk (cons (list 'join (list (cons els env)) nil nd) kstk)))))))
+      (t (xa-ref-wr-etype-ret nil env cx b1 kstk)))))
+
 ;; Tail-recursive tracked-type resolver for receiver and `let` initializer expressions across `progn`,
-;; `__xa_contract_check`, chained writes, and container/record element reads; returns raw type or nil.
-(def xa-ref-wr-etype-go (e env cx depth kstk)
+;; `__xa_contract_check`, control-flow/binding forms, chained writes, and container/record reads; returns raw type or nil.
+(def xa-ref-wr-etype-go (e env cx depth budget kstk)
   (let ((e1 (xa-ref-wr-recv e)))
     (cond
-      ((>= depth 32) (xa-ref-wr-etype-ret nil env cx kstk))
+      ((or (>= depth 32) (<= budget 0)) (xa-ref-wr-etype-ret nil env cx 0 kstk))
       ((and (symbolp e1) (not (null e1)))
        (let ((ty (xa-sb-get-val (xa-ref-low e1) env)))
-         (xa-ref-wr-etype-ret (if (or (null ty) (equal ty " ?sh")) nil ty) env cx kstk)))
+         (xa-ref-wr-etype-ret (if (or (null ty) (equal ty " ?sh")) nil ty) env cx (- budget 1) kstk)))
       ((not (and (pairp e1) (xa-asm-proper-list-p e1) (symbolp (car e1))))
-       (xa-ref-wr-etype-ret nil env cx kstk))
+       (xa-ref-wr-etype-ret nil env cx (- budget 1) kstk))
       ((and (equal (xa-ref-low (car e1)) "__xa_contract_check") (pairp (cdr e1)))
-       (xa-ref-wr-etype-go (nth 1 e1) env cx (+ depth 1) kstk))
+       (xa-ref-wr-etype-go (nth 1 e1) env cx (+ depth 1) (- budget 1) kstk))
       ((and (equal (xa-ref-low (car e1)) "let") (equal (xa-list-len e1) 3)
             (pairp (nth 1 e1)) (pairp (car (nth 1 e1))) (eq (car (car (nth 1 e1))) (xa-ref-wr-cvar))
             (pairp (cdr (car (nth 1 e1)))))
-       (xa-ref-wr-etype-go (nth 1 (car (nth 1 e1))) env cx (+ depth 1) kstk))
+       (xa-ref-wr-etype-go (nth 1 (car (nth 1 e1))) env cx (+ depth 1) (- budget 1) kstk))
       (t
        (let* ((call (xa-ref-wr-unfuncall e1 env))
               (hs (xa-ref-low (car call)))
               (n (xa-list-len call))
-              (nd (+ depth 1)))
+              (nd (+ depth 1))
+              (b1 (- budget 1)))
          (cond
-           ((not (null (xa-sb-get-val hs env))) (xa-ref-wr-etype-ret nil env cx kstk))
-           ((or (and (equal n 4) (equal hs "vec-set")) (and (equal n 3) (equal hs "vec-push")))
-            (xa-ref-wr-etype-go (nth 1 call) env cx nd (cons (list 'keep "vec") kstk)))
+           ((not (null (xa-sb-get-val hs env))) (xa-ref-wr-etype-ret nil env cx b1 kstk))
+           ((or (and (equal n 4) (xa-str-in hs "vec-set" "vec-sub"))
+                (and (equal n 3) (xa-str-in hs "vec-push" "vec-take" "vec-drop"))
+                (and (equal n 2) (equal hs "vec-tail")))
+            (xa-ref-wr-etype-go (nth 1 call) env cx nd b1 (cons (list 'keep "vec") kstk)))
            ((or (and (equal n 4) (equal hs "pvec-set")) (and (equal n 3) (equal hs "pvec-push")))
-            (xa-ref-wr-etype-go (nth 1 call) env cx nd (cons (list 'keep "pvec") kstk)))
+            (xa-ref-wr-etype-go (nth 1 call) env cx nd b1 (cons (list 'keep "pvec") kstk)))
            ((and (equal n 4) (equal hs "put"))
-            (xa-ref-wr-etype-go (nth 1 call) env cx nd (cons (list 'keep "put") kstk)))
-           ((or (and (equal n 4) (equal hs "map-put")) (and (equal n 3) (xa-str-in hs "del" "map-remove")))
-            (xa-ref-wr-etype-go (nth 1 call) env cx nd (cons (list 'keep "map") kstk)))
-           ((and (equal n 3) (equal hs "vec-append"))
-            (xa-ref-wr-etype-go (nth 1 call) env cx nd (cons (list 'or2 "vec" (nth 2 call) nd) kstk)))
-           ((and (equal n 3) (equal hs "map-merge"))
-            (xa-ref-wr-etype-go (nth 1 call) env cx nd (cons (list 'or2 "map" (nth 2 call) nd) kstk)))
-           ((and (equal n 3) (xa-str-in hs "at" "vec-ref"))
-            (xa-ref-wr-etype-go (nth 1 call) env cx nd (cons (list 'elem "seq") kstk)))
-           ((and (equal n 3) (equal hs "pvec-ref"))
-            (xa-ref-wr-etype-go (nth 1 call) env cx nd (cons (list 'elem "pvec") kstk)))
-           ((and (equal n 2) (xa-str-in hs "car" "first"))
-            (xa-ref-wr-etype-go (nth 1 call) env cx nd (cons (list 'elem "list") kstk)))
-           ((and (equal n 2) (xa-str-in hs "cdr" "rest"))
-            (xa-ref-wr-etype-go (nth 1 call) env cx nd (cons (list 'keep "list") kstk)))
-           ((and (equal n 3) (xa-str-in hs "get" "map-get"))
-            (xa-ref-wr-etype-go (nth 1 call) env cx nd (cons (list 'get (nth 2 call)) kstk)))
-           (t (xa-ref-wr-etype-ret nil env cx kstk))))))))
+            (xa-ref-wr-etype-go (nth 1 call) env cx nd b1 (cons (list 'keep "put") kstk)))
+           ((or (and (equal n 4) (equal hs "map-put")) (and (equal n 3) (xa-str-in hs "del" "map-del")))
+            (xa-ref-wr-etype-go (nth 1 call) env cx nd b1 (cons (list 'keep "map") kstk)))
+           ((and (equal n 3) (xa-str-in hs "vec-append" "map-merge"))
+            (xa-ref-wr-etype-go (nth 1 call) env cx nd b1
+              (cons (list 'or2 (if (equal hs "vec-append") "vec" "map") (nth 2 call) nd) kstk)))
+           ((and (equal n 2) (xa-str-in hs "reverse" "cdr" "rest"))
+            (xa-ref-wr-etype-go (nth 1 call) env cx nd b1 (cons (list 'keep (if (equal hs "reverse") "seq" "list")) kstk)))
+           ((or (and (equal n 3) (xa-str-in hs "at" "vec-ref" "pvec-ref"))
+                (and (equal n 2) (xa-str-in hs "car" "first")))
+            (xa-ref-wr-etype-go (nth 1 call) env cx nd b1
+              (cons (list 'elem (cond ((equal hs "pvec-ref") "pvec") ((xa-str-in hs "car" "first") "list") (t "seq"))) kstk)))
+           ((and (equal n 3) (equal hs "nth"))
+            (xa-ref-wr-etype-go (nth 2 call) env cx nd b1 (cons (list 'elem "list") kstk)))
+           ((or (and (equal n 4) (xa-str-in hs "vec-get-or" "pvec-get-or")) (and (equal n 3) (equal hs "list-head-or")))
+            (xa-ref-wr-etype-go (nth 1 call) env cx nd b1
+              (cons (list 'elem (cond ((equal hs "vec-get-or") "vec") ((equal hs "pvec-get-or") "pvec") (t "list")))
+                (cons (list 'join-with (nth (if (equal n 4) 3 2) call) env nd) kstk))))
+           ((or (and (equal n 3) (xa-str-in hs "get" "map-get")) (and (equal n 4) (xa-str-in hs "get-or" "map-get-or")))
+            (let ((k1 (if (equal n 4) (cons (list 'join-with (nth 3 call) env nd) kstk) kstk)))
+              (xa-ref-wr-etype-go (nth 1 call) env cx nd b1 (cons (list 'get (nth 2 call)) k1))))
+           (t (xa-ref-wr-etype-cf hs call n env cx nd b1 kstk))))))))
 
-;; Continuation worker of `xa-ref-wr-etype-go`, projecting container/record types through pending frames.
-(def xa-ref-wr-etype-ret (ty env cx kstk)
+;; Continuation worker of `xa-ref-wr-etype-go`, projecting container/record types and joining branch/binding frames.
+(def xa-ref-wr-etype-ret (ty env cx budget kstk)
   (if (null kstk)
     ty
     (let* ((fr (car kstk))
            (rem (cdr kstk))
-           (tag (car fr))
-           (parts (if (null ty) nil (xa-ref-wr-parts ty (nth 0 cx) (nth 1 cx) (nth 2 cx)))))
+           (tag (car fr)))
       (cond
-        ((eq tag 'keep)
-         (xa-ref-wr-etype-ret (if (xa-ref-wr-kind-ok-p parts (nth 1 fr)) ty nil) env cx rem))
-        ((eq tag 'or2)
-         (if (xa-ref-wr-kind-ok-p parts (nth 1 fr))
-           (xa-ref-wr-etype-ret ty env cx rem)
-           (xa-ref-wr-etype-go (nth 2 fr) env cx (nth 3 fr) (cons (list 'keep (nth 1 fr)) rem))))
-        ((eq tag 'elem)
-         (xa-ref-wr-etype-ret (if (xa-ref-wr-kind-ok-p parts (nth 1 fr)) (nth 2 parts) nil) env cx rem))
-        (t
-         (let ((k (if (null parts) "" (nth 0 parts))))
+        ((eq tag 'join)
+         (let* ((rest (nth 1 fr))
+                (acc (nth 2 fr))
+                (nacc (cond ((null ty) nil) ((null acc) ty) (t (xa-ref-wr-join-ty acc ty cx)))))
+           (if (or (null nacc) (null rest) (<= budget 0))
+             (xa-ref-wr-etype-ret (if (null rest) nacc nil) env cx budget rem)
+             (xa-ref-wr-etype-go (car (car rest)) (cdr (car rest)) cx (nth 3 fr) budget
+               (cons (list 'join (cdr rest) nacc (nth 3 fr)) rem)))))
+        ((eq tag 'join-with)
+         (let ((dflt (nth 1 fr)))
            (cond
-             ((equal k "map") (xa-ref-wr-etype-ret (nth 2 parts) env cx rem))
-             ((equal k "record")
-              (let ((ks (xa-ref-wr-static-key (nth 1 fr))))
-                (xa-ref-wr-etype-ret (if (null ks) nil (xa-ref-wr-rec-field (nth 2 parts) ks)) env cx rem)))
-             (t (xa-ref-wr-etype-ret nil env cx rem)))))))))
+             ((null ty) (xa-ref-wr-etype-ret nil env cx budget rem))
+             ((xa-ref-wr-nil-p dflt) (xa-ref-wr-etype-ret ty env cx budget rem))
+             ((<= budget 0) (xa-ref-wr-etype-ret nil env cx 0 rem))
+             (t (xa-ref-wr-etype-go dflt (nth 2 fr) cx (nth 3 fr) budget (cons (list 'join nil ty (nth 3 fr)) rem))))))
+        ((eq tag 'let-bnds)
+         (if (<= budget 0)
+           (xa-ref-wr-etype-ret nil env cx 0 rem)
+           (let ((cenv1 (xa-ref-wr-env-add (nth 5 fr) (cons (nth 1 fr) ty))))
+             (xa-ref-wr-etype-bnds (nth 2 fr) (nth 3 fr) (nth 4 fr) cenv1 (nth 6 fr) cx (nth 7 fr) budget rem))))
+        (t
+         (let ((parts (if (null ty) nil (xa-ref-wr-parts ty (nth 0 cx) (nth 1 cx) (nth 2 cx)))))
+           (cond
+             ((eq tag 'keep)
+              (xa-ref-wr-etype-ret (if (xa-ref-wr-kind-ok-p parts (nth 1 fr)) ty nil) env cx budget rem))
+             ((eq tag 'or2)
+              (cond
+                ((xa-ref-wr-kind-ok-p parts (nth 1 fr)) (xa-ref-wr-etype-ret ty env cx budget rem))
+                ((<= budget 0) (xa-ref-wr-etype-ret nil env cx 0 rem))
+                (t (xa-ref-wr-etype-go (nth 2 fr) env cx (nth 3 fr) budget (cons (list 'keep (nth 1 fr)) rem)))))
+             ((eq tag 'elem)
+              (xa-ref-wr-etype-ret (if (xa-ref-wr-kind-ok-p parts (nth 1 fr)) (nth 2 parts) nil) env cx budget rem))
+             (t
+              (let ((k (if (null parts) "" (nth 0 parts))))
+                (cond
+                  ((equal k "map") (xa-ref-wr-etype-ret (nth 2 parts) env cx budget rem))
+                  ((equal k "record")
+                   (let ((ks (xa-ref-wr-static-key (nth 1 fr))))
+                     (xa-ref-wr-etype-ret (if (null ks) nil (xa-ref-wr-rec-field (nth 2 parts) ks)) env cx budget rem)))
+                  (t (xa-ref-wr-etype-ret nil env cx budget rem))))))))))))
 
 ;; One `let` binding `(nm init)` as a scope entry: an untyped binding whose initializer resolves to a tracked
-;; refined container/record type (directly, through `progn`, chained writes, or element/field reads) inherits that
-;; type; every other entry goes through `xa-ref-wr-bnd`.
+;; refined container/record type (directly, through `progn`, control-flow, chained writes, or element/field reads)
+;; inherits that type; every other entry goes through `xa-ref-wr-bnd`.
 (def xa-ref-wr-let-bnd (b oenv cx)
   (let ((ty (if (and (pairp b) (symbolp (car b)) (pairp (cdr b)) (null (cdr (cdr b))))
-              (xa-ref-wr-etype-go (nth 1 b) oenv cx 0 nil)
+              (xa-ref-wr-etype-go (nth 1 b) oenv cx 0 64 nil)
               nil)))
     (if (null ty) (xa-ref-wr-bnd b t) (cons (car b) ty))))
 
@@ -740,7 +873,7 @@
 (def xa-ref-wr-recv-parts (c hs env cx)
   (if (not (null (xa-sb-get-val hs env)))
     nil
-    (let ((ty (xa-ref-wr-etype-go c env cx 0 nil)))
+    (let ((ty (xa-ref-wr-etype-go c env cx 0 64 nil)))
       (if (null ty)
         nil
         (cons (xa-ref-wr-recv-name c 0) (xa-ref-wr-parts ty (nth 0 cx) (nth 1 cx) (nth 2 cx)))))))

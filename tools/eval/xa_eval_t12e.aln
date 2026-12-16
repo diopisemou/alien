@@ -918,27 +918,172 @@
             (let ((h (string-downcase (str (car c1)))))
               (or (equal h "vec-set") (equal h "vec-push") (equal h "vec-append") (equal h "put")
                   (equal h "map-put") (equal h "pvec-set") (equal h "pvec-push") (equal h "map-merge")
-                  (equal h "del") (equal h "map-remove") (equal h "at") (equal h "vec-ref")
-                  (equal h "pvec-ref") (equal h "get") (equal h "map-get") (equal h "car")
-                  (equal h "first") (equal h "cdr") (equal h "rest"))))
+                  (equal h "del") (equal h "map-del") (equal h "vec-take") (equal h "vec-drop")
+                  (equal h "vec-sub") (equal h "vec-tail") (equal h "reverse")
+                  (equal h "at") (equal h "vec-ref") (equal h "vec-get-or") (equal h "pvec-ref")
+                  (equal h "pvec-get-or") (equal h "get") (equal h "get-or") (equal h "map-get")
+                  (equal h "map-get-or") (equal h "car") (equal h "first") (equal h "list-head-or")
+                  (equal h "cdr") (equal h "rest"))))
        (xae-t12e-wr-recv-name (cadr c1) (fx+ depth 1)))
+      ((and (symbolp (car c1)) (not (null (car c1))) (equal (string-downcase (str (car c1))) "nth")
+            (pairp (cdr c1)) (pairp (cddr c1)))
+       (xae-t12e-wr-recv-name (nth 2 c1) (fx+ depth 1)))
+      ((and (symbolp (car c1)) (not (null (car c1))) (equal (string-downcase (str (car c1))) "with-arena")
+            (pairp (cdr c1)))
+       (xae-t12e-wr-recv-name (xae-t12e-wr-last (cdr c1)) (fx+ depth 1)))
       (t c1))))
 
-;; Resolves the tracked refined container/record type of receiver or `let` initializer `e` across `progn`,
-;; generated check wrappers, chained writes, and container/record element reads; returns raw type or nil.
-(def- xae-t12e-wr-expr-type (e env smap tpset (depth i64))
+;; Returns the last element of a non-empty proper list `xs` without allocating a reversed copy.
+(def- xae-t12e-wr-last (xs)
+  (if (not (pairp (cdr xs))) (car xs) (xae-t12e-wr-last (cdr xs))))
+
+;; True when `e` is literal `nil` or a direct error/trap call that never produces a container/record value.
+(def- xae-t12e-wr-nil-or-err-p (e) -> bool
+  (cond
+    ((null e) t)
+    ((and (pairp e) (symbolp (car e)) (not (null (car e))))
+     (let ((h (string-downcase (str (car e)))))
+       (or (equal h "error") (equal h "__xa_b_error") (equal h "__xa_contract_fail"))))
+    (t nil)))
+
+;; Joins two resolved branch types `t1` and `t2`, keeping a type only when both agree (directly or after `(? ...)` / alias unwrapping).
+(def- xae-t12e-wr-join-ty (t1 t2 smap tpset)
+  (cond
+    ((or (null t1) (null t2)) nil)
+    ((equal t1 t2) t1)
+    (t
+     (let ((p1 (xae-t12e-wr-parts t1 smap tpset 0))
+           (p2 (xae-t12e-wr-parts t2 smap tpset 0)))
+       (if (and (not (null p1)) (equal p1 p2))
+         (if (and (pairp t1) (symbolp (car t1)) (equal (string-downcase (str (car t1))) "?")) t2 t1)
+         nil)))))
+
+;; Collects non-bottom `(expr . env)` arm pairs for `or` arguments.
+(def- xae-t12e-wr-or-arms (xs env acc)
+  (if (not (pairp xs))
+    (reverse acc)
+    (let ((x (car xs)))
+      (xae-t12e-wr-or-arms (cdr xs) env (if (xae-t12e-wr-nil-or-err-p x) acc (cons (cons x env) acc))))))
+
+;; Collects non-bottom `(expr . env)` arm pairs for `cond` clauses (body-less clauses contribute their test expression).
+(def- xae-t12e-wr-cond-arms (cls env acc)
+  (if (not (pairp cls))
+    (reverse acc)
+    (let ((cl (car cls)))
+      (if (and (pairp cl) (xae-case-proper-p cl))
+        (let ((e (if (pairp (cdr cl)) (xae-t12e-wr-last (cdr cl)) (car cl))))
+          (xae-t12e-wr-cond-arms (cdr cls) env (if (xae-t12e-wr-nil-or-err-p e) acc (cons (cons e env) acc))))
+        (xae-t12e-wr-cond-arms (cdr cls) env acc)))))
+
+;; Collects non-bottom `(expr . arm-env)` pairs for `case`/`match` clauses, shadowing pattern binders when `pat-p`.
+(def- xae-t12e-wr-cls-arms (cls env (pat-p bool) acc)
+  (if (not (pairp cls))
+    (reverse acc)
+    (let ((cl (car cls)))
+      (if (and (pairp cl) (xae-case-proper-p cl) (pairp (cdr cl)))
+        (let ((e (xae-t12e-wr-last (cdr cl)))
+              (cenv (if pat-p (xae-t12e-wr-shadow-pat (car cl) env) env)))
+          (xae-t12e-wr-cls-arms (cdr cls) env pat-p (if (xae-t12e-wr-nil-or-err-p e) acc (cons (cons e cenv) acc))))
+        (xae-t12e-wr-cls-arms (cdr cls) env pat-p acc)))))
+
+;; Dispatches a filtered list of `(expr . env)` branch arms into `xae-t12e-wr-et-go` using a `'join` CPS frame.
+(def- xae-t12e-wr-join-arms (arms env smap tpset (depth i64) (budget i64) kstk)
+  (cond
+    ((null arms) (xae-t12e-wr-et-ret nil env smap tpset budget kstk))
+    ((null (cdr arms))
+     (xae-t12e-wr-et-go (car (car arms)) (cdr (car arms)) smap tpset depth budget kstk))
+    (t
+     (xae-t12e-wr-et-go (car (car arms)) (cdr (car arms)) smap tpset depth budget
+       (cons (list 'join (cdr arms) nil depth) kstk)))))
+
+;; Advances through `let`/`let*`/`par-let`/`if-some` bindings inside `xae-t12e-wr-et-go` using the shared step budget.
+(def- xae-t12e-wr-et-bnds (bs body oenv cenv (is-star bool) smap tpset (depth i64) (budget i64) kstk)
+  (cond
+    ((fx<= budget 0) (xae-t12e-wr-et-ret nil oenv smap tpset 0 kstk))
+    ((not (pairp bs))
+     (if (pairp body)
+       (xae-t12e-wr-et-go (xae-t12e-wr-last body) cenv smap tpset depth budget kstk)
+       (xae-t12e-wr-et-ret nil cenv smap tpset budget kstk)))
+    (t
+     (let ((b (car bs)) (rem (cdr bs)))
+       (cond
+         ((and (pairp b) (pairp (cdr b)) (null (cddr b)) (symbolp (car b)) (not (null (car b))))
+          (xae-t12e-wr-et-go (cadr b) (if is-star cenv oenv) smap tpset depth budget
+            (cons (list 'let-bnds (car b) rem body oenv cenv is-star depth) kstk)))
+         ((and (pairp b) (pairp (cdr b)) (null (cddr b)) (pairp (car b))
+               (symbolp (car (car b))) (not (null (car (car b)))) (pairp (cdr (car b))))
+          (xae-t12e-wr-et-bnds rem body oenv
+            (put cenv (string-downcase (str (car (car b)))) (cadr (car b))) is-star smap tpset depth budget kstk))
+         (t (xae-t12e-wr-et-bnds rem body oenv cenv is-star smap tpset depth budget kstk)))))))
+
+;; Handles control-flow and binding special forms for `xae-t12e-wr-et-go`, returning via CPS with shared `budget`.
+(def- xae-t12e-wr-et-cf ((hs str) call (n i64) env smap tpset (nd i64) (b1 i64) kstk)
+  (cond
+    ((and (equal hs "with-arena") (fx>= n 2))
+     (xae-t12e-wr-et-go (xae-t12e-wr-last (cdr call)) env smap tpset nd b1 kstk))
+    ((and (equal hs "if") (or (fx= n 3) (fx= n 4)))
+     (let* ((t1 (nth 2 call))
+            (f1 (if (fx= n 4) (nth 3 call) nil))
+            (a1 (if (xae-t12e-wr-nil-or-err-p f1) nil (list (cons f1 env))))
+            (arms (if (xae-t12e-wr-nil-or-err-p t1) a1 (cons (cons t1 env) a1))))
+       (xae-t12e-wr-join-arms arms env smap tpset nd b1 kstk)))
+    ((and (or (equal hs "when") (equal hs "unless")) (fx>= n 3))
+     (xae-t12e-wr-et-go (xae-t12e-wr-last (cddr call)) env smap tpset nd b1 kstk))
+    ((and (equal hs "and") (fx>= n 2))
+     (xae-t12e-wr-et-go (xae-t12e-wr-last (cdr call)) env smap tpset nd b1 kstk))
+    ((and (equal hs "or") (fx>= n 2))
+     (xae-t12e-wr-join-arms (xae-t12e-wr-or-arms (cdr call) env nil) env smap tpset nd b1 kstk))
+    ((and (equal hs "cond") (fx>= n 2))
+     (xae-t12e-wr-join-arms (xae-t12e-wr-cond-arms (cdr call) env nil) env smap tpset nd b1 kstk))
+    ((and (or (equal hs "case") (equal hs "match")) (fx>= n 3))
+     (xae-t12e-wr-join-arms (xae-t12e-wr-cls-arms (cddr call) env (equal hs "match") nil) env smap tpset nd b1 kstk))
+    ((and (or (equal hs "let") (equal hs "let*") (equal hs "par-let")) (fx>= n 3))
+     (xae-t12e-wr-et-bnds (cadr call) (cddr call) env env (equal hs "let*") smap tpset nd b1 kstk))
+    ((and (or (equal hs "bind") (equal hs "mv-let")) (fx>= n 4))
+     (xae-t12e-wr-et-go (xae-t12e-wr-last (cdr (cddr call)))
+       (xae-t12e-wr-env-params (cadr call) env) smap tpset nd b1 kstk))
+    ((and (or (equal hs "if-some") (equal hs "when-some")) (fx>= n 3))
+     (let* ((bs0 (cadr call))
+            (bs (if (and (pairp bs0) (symbolp (car bs0)) (xae-case-proper-p bs0) (fx= (xae-proper-list-len-loop bs0 0) 2))
+                  (list bs0) bs0))
+            (rest (cddr call))
+            (is-if (equal hs "if-some"))
+            (then-bs (if is-if (list (car rest)) rest))
+            (els (if (and is-if (pairp (cdr rest))) (cadr rest) nil))
+            (then-nil (xae-t12e-wr-nil-or-err-p (xae-t12e-wr-last then-bs))))
+       (cond
+         ((and then-nil (xae-t12e-wr-nil-or-err-p els)) (xae-t12e-wr-et-ret nil env smap tpset b1 kstk))
+         (then-nil (xae-t12e-wr-et-go els env smap tpset nd b1 kstk))
+         (t
+          (let ((k1 (if (xae-t12e-wr-nil-or-err-p els) kstk (cons (list 'join (list (cons els env)) nil nd) kstk))))
+            (xae-t12e-wr-et-bnds bs then-bs env env t smap tpset nd b1 k1))))))
+    ((and (or (equal hs "if-match") (equal hs "when-match")) (fx>= n 4))
+     (let* ((penv (xae-t12e-wr-shadow-pat (cadr call) env))
+            (rest (cdr (cddr call)))
+            (is-if (equal hs "if-match"))
+            (thn (if is-if (car rest) (xae-t12e-wr-last rest)))
+            (els (if (and is-if (pairp (cdr rest))) (cadr rest) nil))
+            (a1 (if (xae-t12e-wr-nil-or-err-p els) nil (list (cons els env))))
+            (arms (if (xae-t12e-wr-nil-or-err-p thn) a1 (cons (cons thn penv) a1))))
+       (xae-t12e-wr-join-arms arms env smap tpset nd b1 kstk)))
+    (t (xae-t12e-wr-et-ret nil env smap tpset b1 kstk))))
+
+;; Tail-recursive tracked-type resolver for receiver and `let` initializer expressions across `progn`,
+;; generated check wrappers, control-flow/binding forms, chained writes, and container/record reads; returns raw type or nil.
+(def- xae-t12e-wr-et-go (e env smap tpset (depth i64) (budget i64) kstk)
   (let ((e1 (xae-t12e-wr-recv e)))
     (cond
-      ((fx>= depth 32) nil)
+      ((or (fx>= depth 32) (fx<= budget 0)) (xae-t12e-wr-et-ret nil env smap tpset 0 kstk))
       ((and (symbolp e1) (not (null e1)))
        (let ((ty (get-or env (string-downcase (str e1)) nil)))
-         (if (or (null ty) (eq ty 'shadow)) nil ty)))
-      ((not (and (pairp e1) (xae-case-proper-p e1) (symbolp (car e1)) (not (null (car e1))))) nil)
+         (xae-t12e-wr-et-ret (if (or (null ty) (eq ty 'shadow)) nil ty) env smap tpset (fx- budget 1) kstk)))
+      ((not (and (pairp e1) (xae-case-proper-p e1) (symbolp (car e1)) (not (null (car e1)))))
+       (xae-t12e-wr-et-ret nil env smap tpset (fx- budget 1) kstk))
       ((and (equal (string-downcase (str (car e1))) "let") (fx= (xae-proper-list-len-loop e1 0) 3)
             (pairp (cadr e1)) (pairp (car (cadr e1)))
             (or (eq (car (car (cadr e1))) '__xa_rv) (eq (car (car (cadr e1))) '__xa_rc))
             (pairp (cdr (car (cadr e1)))))
-       (xae-t12e-wr-expr-type (cadr (car (cadr e1))) env smap tpset (fx+ depth 1)))
+       (xae-t12e-wr-et-go (cadr (car (cadr e1))) env smap tpset (fx+ depth 1) (fx- budget 1) kstk))
       (t
        (let* ((h0 (string-downcase (str (car e1))))
               (call (if (and (equal h0 "funcall") (pairp (cdr e1)) (symbolp (cadr e1)) (not (null (cadr e1)))
@@ -946,46 +1091,108 @@
                       (cdr e1) e1))
               (hs (string-downcase (str (car call))))
               (n (xae-proper-list-len-loop call 0))
-              (nd (fx+ depth 1)))
-         (if (has env hs)
-           nil
-           (let ((keep (lambda ((mode str))
-                         (let* ((tc (xae-t12e-wr-expr-type (cadr call) env smap tpset nd))
-                                (ps (if (null tc) nil (xae-t12e-wr-parts tc smap tpset 0))))
-                           (if (xae-t12e-wr-kind-ok-p ps mode) tc nil))))
-                 (elem (lambda ((mode str))
-                         (let* ((tc (xae-t12e-wr-expr-type (cadr call) env smap tpset nd))
-                                (ps (if (null tc) nil (xae-t12e-wr-parts tc smap tpset 0))))
-                           (if (xae-t12e-wr-kind-ok-p ps mode) (at ps 2) nil)))))
-             (cond
-               ((or (and (fx= n 4) (equal hs "vec-set")) (and (fx= n 3) (equal hs "vec-push"))) (funcall keep "vec"))
-               ((or (and (fx= n 4) (equal hs "pvec-set")) (and (fx= n 3) (equal hs "pvec-push"))) (funcall keep "pvec"))
-               ((and (fx= n 4) (equal hs "put")) (funcall keep "put"))
-               ((or (and (fx= n 4) (equal hs "map-put")) (and (fx= n 3) (or (equal hs "del") (equal hs "map-remove"))))
-                (funcall keep "map"))
-               ((and (fx= n 3) (or (equal hs "vec-append") (equal hs "map-merge")))
-                (let* ((mode (if (equal hs "vec-append") "vec" "map"))
-                       (ta (funcall keep mode)))
-                  (if (not (null ta))
-                    ta
-                    (let* ((tb (xae-t12e-wr-expr-type (nth 2 call) env smap tpset nd))
-                           (ps (if (null tb) nil (xae-t12e-wr-parts tb smap tpset 0))))
-                      (if (xae-t12e-wr-kind-ok-p ps mode) tb nil)))))
-               ((and (fx= n 3) (or (equal hs "at") (equal hs "vec-ref"))) (funcall elem "seq"))
-               ((and (fx= n 3) (equal hs "pvec-ref")) (funcall elem "pvec"))
-               ((and (fx= n 2) (or (equal hs "car") (equal hs "first"))) (funcall elem "list"))
-               ((and (fx= n 2) (or (equal hs "cdr") (equal hs "rest"))) (funcall keep "list"))
-               ((and (fx= n 3) (or (equal hs "get") (equal hs "map-get")))
-                (let* ((tc (xae-t12e-wr-expr-type (cadr call) env smap tpset nd))
-                       (ps (if (null tc) nil (xae-t12e-wr-parts tc smap tpset 0))))
-                  (cond
-                    ((null ps) nil)
-                    ((eq (at ps 0) 'map) (at ps 2))
-                    ((eq (at ps 0) 'record)
-                     (let ((ks (xae-t12e-wr-static-key (nth 2 call))))
-                       (if (null ks) nil (xae-t12e-wr-rec-field (at ps 2) ks))))
-                    (t nil))))
-               (t nil)))))))))
+              (nd (fx+ depth 1))
+              (b1 (fx- budget 1)))
+         (cond
+           ((has env hs) (xae-t12e-wr-et-ret nil env smap tpset b1 kstk))
+           ((or (and (fx= n 4) (or (equal hs "vec-set") (equal hs "vec-sub")))
+                (and (fx= n 3) (or (equal hs "vec-push") (equal hs "vec-take") (equal hs "vec-drop")))
+                (and (fx= n 2) (equal hs "vec-tail")))
+            (xae-t12e-wr-et-go (cadr call) env smap tpset nd b1 (cons (list 'keep "vec") kstk)))
+           ((or (and (fx= n 4) (equal hs "pvec-set")) (and (fx= n 3) (equal hs "pvec-push")))
+            (xae-t12e-wr-et-go (cadr call) env smap tpset nd b1 (cons (list 'keep "pvec") kstk)))
+           ((and (fx= n 4) (equal hs "put"))
+            (xae-t12e-wr-et-go (cadr call) env smap tpset nd b1 (cons (list 'keep "put") kstk)))
+           ((or (and (fx= n 4) (equal hs "map-put")) (and (fx= n 3) (or (equal hs "del") (equal hs "map-del"))))
+            (xae-t12e-wr-et-go (cadr call) env smap tpset nd b1 (cons (list 'keep "map") kstk)))
+           ((and (fx= n 3) (equal hs "vec-append"))
+            (xae-t12e-wr-et-go (cadr call) env smap tpset nd b1 (cons (list 'or2 "vec" (nth 2 call) nd) kstk)))
+           ((and (fx= n 3) (equal hs "map-merge"))
+            (xae-t12e-wr-et-go (cadr call) env smap tpset nd b1 (cons (list 'or2 "map" (nth 2 call) nd) kstk)))
+           ((and (fx= n 2) (equal hs "reverse"))
+            (xae-t12e-wr-et-go (cadr call) env smap tpset nd b1 (cons (list 'keep "seq") kstk)))
+           ((and (fx= n 3) (or (equal hs "at") (equal hs "vec-ref")))
+            (xae-t12e-wr-et-go (cadr call) env smap tpset nd b1 (cons (list 'elem "seq") kstk)))
+           ((and (fx= n 4) (equal hs "vec-get-or"))
+            (xae-t12e-wr-et-go (cadr call) env smap tpset nd b1
+              (cons (list 'elem "vec") (cons (list 'join-with (nth 3 call) env nd) kstk))))
+           ((and (fx= n 3) (equal hs "pvec-ref"))
+            (xae-t12e-wr-et-go (cadr call) env smap tpset nd b1 (cons (list 'elem "pvec") kstk)))
+           ((and (fx= n 4) (equal hs "pvec-get-or"))
+            (xae-t12e-wr-et-go (cadr call) env smap tpset nd b1
+              (cons (list 'elem "pvec") (cons (list 'join-with (nth 3 call) env nd) kstk))))
+           ((and (fx= n 2) (or (equal hs "car") (equal hs "first")))
+            (xae-t12e-wr-et-go (cadr call) env smap tpset nd b1 (cons (list 'elem "list") kstk)))
+           ((and (fx= n 3) (equal hs "list-head-or"))
+            (xae-t12e-wr-et-go (cadr call) env smap tpset nd b1
+              (cons (list 'elem "list") (cons (list 'join-with (nth 2 call) env nd) kstk))))
+           ((and (fx= n 3) (equal hs "nth"))
+            (xae-t12e-wr-et-go (nth 2 call) env smap tpset nd b1 (cons (list 'elem "list") kstk)))
+           ((and (fx= n 2) (or (equal hs "cdr") (equal hs "rest")))
+            (xae-t12e-wr-et-go (cadr call) env smap tpset nd b1 (cons (list 'keep "list") kstk)))
+           ((and (fx= n 3) (or (equal hs "get") (equal hs "map-get")))
+            (xae-t12e-wr-et-go (cadr call) env smap tpset nd b1 (cons (list 'get (nth 2 call)) kstk)))
+           ((and (fx= n 4) (or (equal hs "get-or") (equal hs "map-get-or")))
+            (xae-t12e-wr-et-go (cadr call) env smap tpset nd b1
+              (cons (list 'get (nth 2 call)) (cons (list 'join-with (nth 3 call) env nd) kstk))))
+           (t (xae-t12e-wr-et-cf hs call n env smap tpset nd b1 kstk))))))))
+
+;; Continuation worker of `xae-t12e-wr-et-go`, projecting container/record types and joining branch/binding frames.
+(def- xae-t12e-wr-et-ret (ty env smap tpset (budget i64) kstk)
+  (if (null kstk)
+    ty
+    (let* ((fr (car kstk))
+           (rem (cdr kstk))
+           (tag (car fr)))
+      (cond
+        ((eq tag 'join)
+         (let* ((rest (nth 1 fr))
+                (acc (nth 2 fr))
+                (nacc (cond ((null ty) nil) ((null acc) ty) (t (xae-t12e-wr-join-ty acc ty smap tpset)))))
+           (cond
+             ((or (null nacc) (null rest) (fx<= budget 0))
+              (xae-t12e-wr-et-ret (if (null rest) nacc nil) env smap tpset budget rem))
+             (t
+              (xae-t12e-wr-et-go (car (car rest)) (cdr (car rest)) smap tpset (nth 3 fr) budget
+                (cons (list 'join (cdr rest) nacc (nth 3 fr)) rem))))))
+        ((eq tag 'join-with)
+         (let ((dflt (nth 1 fr)))
+           (cond
+             ((null ty) (xae-t12e-wr-et-ret nil env smap tpset budget rem))
+             ((xae-t12e-wr-nil-or-err-p dflt) (xae-t12e-wr-et-ret ty env smap tpset budget rem))
+             ((fx<= budget 0) (xae-t12e-wr-et-ret nil env smap tpset 0 rem))
+             (t
+              (xae-t12e-wr-et-go dflt (nth 2 fr) smap tpset (nth 3 fr) budget
+                (cons (list 'join nil ty (nth 3 fr)) rem))))))
+        ((eq tag 'let-bnds)
+         (if (fx<= budget 0)
+           (xae-t12e-wr-et-ret nil env smap tpset 0 rem)
+           (let ((cenv1 (put (nth 5 fr) (string-downcase (str (nth 1 fr))) (if (null ty) 'shadow ty))))
+             (xae-t12e-wr-et-bnds (nth 2 fr) (nth 3 fr) (nth 4 fr) cenv1 (nth 6 fr) smap tpset (nth 7 fr) budget rem))))
+        (t
+         (let ((parts (if (null ty) nil (xae-t12e-wr-parts ty smap tpset 0))))
+           (cond
+             ((eq tag 'keep)
+              (xae-t12e-wr-et-ret (if (xae-t12e-wr-kind-ok-p parts (nth 1 fr)) ty nil) env smap tpset budget rem))
+             ((eq tag 'or2)
+              (cond
+                ((xae-t12e-wr-kind-ok-p parts (nth 1 fr)) (xae-t12e-wr-et-ret ty env smap tpset budget rem))
+                ((fx<= budget 0) (xae-t12e-wr-et-ret nil env smap tpset 0 rem))
+                (t (xae-t12e-wr-et-go (nth 2 fr) env smap tpset (nth 3 fr) budget (cons (list 'keep (nth 1 fr)) rem)))))
+             ((eq tag 'elem)
+              (xae-t12e-wr-et-ret (if (xae-t12e-wr-kind-ok-p parts (nth 1 fr)) (at parts 2) nil) env smap tpset budget rem))
+             (t
+              (cond
+                ((null parts) (xae-t12e-wr-et-ret nil env smap tpset budget rem))
+                ((eq (at parts 0) 'map) (xae-t12e-wr-et-ret (at parts 2) env smap tpset budget rem))
+                ((eq (at parts 0) 'record)
+                 (let ((ks (xae-t12e-wr-static-key (nth 1 fr))))
+                   (xae-t12e-wr-et-ret (if (null ks) nil (xae-t12e-wr-rec-field (at parts 2) ks)) env smap tpset budget rem)))
+                (t (xae-t12e-wr-et-ret nil env smap tpset budget rem)))))))))))
+
+;; Resolves the tracked refined container/record type of receiver or `let` initializer `e` with a bounded `O(1)` node budget.
+(def- xae-t12e-wr-expr-type (e env smap tpset (depth i64))
+  (xae-t12e-wr-et-go e env smap tpset depth 64 nil))
 
 ;; Extends write-check scope `env` with a parameter or `bind` variable list.
 (def- xae-t12e-wr-env-params (ps env)
