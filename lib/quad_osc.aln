@@ -9,6 +9,7 @@
   (export QuadRule quad-rule-valid? quad-rule-check quad-rule-nodes quad-rule-weights quad-rule-order
           quad-rule-integrate
           quad-qawo quad-qawc
+          quad-osc-tql-eig
           quad-gauss-legendre quad-gauss-legendre-ab quad-gauss-hermite
           quad-gauss-laguerre quad-gauss-laguerre-gen)
 
@@ -1006,7 +1007,7 @@
                          (qawc-loop f c sgn atol rtol cap max-ev buf 1 ne0 v0 e0 0))))))))))))))
 
   ;; ---------------------------------------------------------------------------
-  ;; Golub-Welsch O(n^2) / O(n)-Space Tridiagonal Implicit QR (First-Row tql2)
+  ;; Golub-Welsch O(n^2) / O(n)-Space Tridiagonal Implicit QR (First-Row tqli)
   ;; ---------------------------------------------------------------------------
 
   ;; Overflow-safe Euclidean hypotenuse sqrt(a^2 + b^2).
@@ -1015,7 +1016,7 @@
       (if (f64= hi 0.0) 0.0
         (let ((r (f64/ lo hi))) (f64* hi (f64sqrt (f64+ 1.0 (f64* r r))))))))
 
-  ;; Finds first subdiagonal splitting index m >= l in packed workspace ws ([d | e | z | g | p]).
+  ;; Finds first subdiagonal splitting index m >= l in packed workspace ws ([d | e | z | ok]).
   (def- tql-find-split ((ws &f64-vec) (m i64) (n i64)) -> i64
     (if (fx>= m (fx- n 1)) (fx- n 1)
       (let ((dd (f64+ (ab (f64-vec-ref ws m)) (ab (f64-vec-ref ws (fx+ m 1))))))
@@ -1023,32 +1024,32 @@
           m
           (tql-find-split ws (fx+ m 1) n)))))
 
-  ;; Single implicit QR bulge-chasing sweep from i = m-1 down to l in flat 3*n+2 !f64-vec workspace ws.
-  ;; Writes final (g, p) into ws[3*n] and ws[3*n + 1] with zero COW copies.
-  (def- tql-chase ((ws !f64-vec) (i i64) (l i64) (n i64) (g f64) (s f64) (c f64) (p f64)) -> !f64-vec
-    (let ((n3 (fx* 3 n)))
-      (if (fx< i l)
-        (f64-vec-set (f64-vec-set ws n3 g) (fx+ n3 1) p)
-        (let* ((ei (f64-vec-ref ws (fx+ n i)))
-               (f (f64* s ei)) (b (f64* c ei))
-               (r (hypot2 f g))
-               (i1 (fx+ i 1))
-               ((ws1 !f64-vec) (f64-vec-set ws (fx+ n i1) r)))
-          (if (f64= r 0.0)
-            (let* (((ws2 !f64-vec) (f64-vec-set ws1 i1 (f64- (f64-vec-ref ws1 i1) p)))
-                   ((ws3 !f64-vec) (f64-vec-set ws2 (fx+ n l) 0.0)))
-              (f64-vec-set (f64-vec-set ws3 n3 g) (fx+ n3 1) p))
-            (let* ((s1 (f64/ f r)) (c1 (f64/ g r))
-                   (g1 (f64- (f64-vec-ref ws1 i1) p))
-                   (r1 (f64+ (f64* (f64- (f64-vec-ref ws1 i) g1) s1) (f64* (f64* 2.0 c1) b)))
-                   (p1 (f64* s1 r1))
-                   ((ws2 !f64-vec) (f64-vec-set ws1 i1 (f64+ g1 p1)))
-                   (g2 (f64- (f64* c1 r1) b))
-                   (n2 (fxshl n 1))
-                   (zi (f64-vec-ref ws2 (fx+ n2 i))) (zp (f64-vec-ref ws2 (fx+ n2 i1)))
-                   ((ws3 !f64-vec) (f64-vec-set (f64-vec-set ws2 (fx+ n2 i1) (f64+ (f64* s1 zi) (f64* c1 zp)))
-                                     (fx+ n2 i) (f64- (f64* c1 zi) (f64* s1 zp)))))
-              (tql-chase ws3 (fx- i 1) l n g2 s1 c1 p1)))))))
+  ;; Single implicit QR bulge-chasing sweep from i = m-1 down to l in flat 3*n+1 !f64-vec workspace ws.
+  ;; Preserves exact Numerical Recipes tqli semantics on both normal completion (i < l) and r == 0.0 early break.
+  (def- tql-chase ((ws !f64-vec) (i i64) (l i64) (m i64) (n i64) (g f64) (s f64) (c f64) (p f64)) -> !f64-vec
+    (if (fx< i l)
+      (let* (((ws1 !f64-vec) (f64-vec-set ws l (f64- (f64-vec-ref ws l) p)))
+             ((ws2 !f64-vec) (f64-vec-set ws1 (fx+ n l) g)))
+        (f64-vec-set ws2 (fx+ n m) 0.0))
+      (let* ((ei (f64-vec-ref ws (fx+ n i)))
+             (f (f64* s ei)) (b (f64* c ei))
+             (r (hypot2 f g))
+             (i1 (fx+ i 1))
+             ((ws1 !f64-vec) (f64-vec-set ws (fx+ n i1) r)))
+        (if (f64= r 0.0)
+          (let (((ws2 !f64-vec) (f64-vec-set ws1 i1 (f64- (f64-vec-ref ws1 i1) p))))
+            (f64-vec-set ws2 (fx+ n m) 0.0))
+          (let* ((s1 (f64/ f r)) (c1 (f64/ g r))
+                 (g1 (f64- (f64-vec-ref ws1 i1) p))
+                 (r1 (f64+ (f64* (f64- (f64-vec-ref ws1 i) g1) s1) (f64* (f64* 2.0 c1) b)))
+                 (p1 (f64* s1 r1))
+                 ((ws2 !f64-vec) (f64-vec-set ws1 i1 (f64+ g1 p1)))
+                 (g2 (f64- (f64* c1 r1) b))
+                 (n2 (fxshl n 1))
+                 (zi (f64-vec-ref ws2 (fx+ n2 i))) (zp (f64-vec-ref ws2 (fx+ n2 i1)))
+                 ((ws3 !f64-vec) (f64-vec-set (f64-vec-set ws2 (fx+ n2 i1) (f64+ (f64* s1 zi) (f64* c1 zp)))
+                                   (fx+ n2 i) (f64- (f64* c1 zi) (f64* s1 zp)))))
+            (tql-chase ws3 (fx- i 1) l m n g2 s1 c1 p1))))))
 
   ;; Outer Wilkinson-shifted QR loop converging eigenvalue l (max 60 shifts per eigenvalue) in place.
   ;; Writes convergence flag (1.0 ok, 0.0 fail) into ws[3*n].
@@ -1065,12 +1066,8 @@
                   (r0 (hypot2 g0 1.0))
                   (sgn-r (if (f64< g0 0.0) (f64- 0.0 r0) r0))
                   (g1 (f64+ (f64- (f64-vec-ref ws m) dl) (f64/ el (f64+ g0 sgn-r))))
-                  ((ws1 !f64-vec) (tql-chase ws (fx- m 1) l n g1 1.0 1.0 0.0))
-                  (n3 (fx* 3 n))
-                  (gf (f64-vec-ref ws1 n3)) (pf (f64-vec-ref ws1 (fx+ n3 1)))
-                  ((ws2 !f64-vec) (f64-vec-set ws1 l (f64- (f64-vec-ref ws1 l) pf)))
-                  ((ws3 !f64-vec) (f64-vec-set (f64-vec-set ws2 (fx+ n l) gf) (fx+ n m) 0.0)))
-             (tql-eig ws3 l n (fx+ iter 1))))))))
+                  ((ws1 !f64-vec) (tql-chase ws (fx- m 1) l m n g1 1.0 1.0 0.0)))
+             (tql-eig ws1 l n (fx+ iter 1))))))))
 
   ;; Insertion-sorts (d[i], w[i]) ascending by node d[i] in place inside packed workspace ws.
   (def- sort-gw-inner ((ws !f64-vec) (j i64) (n i64) (key-d f64) (key-w f64)) -> !f64-vec
@@ -1104,7 +1101,7 @@
     (if (fx>= i n) dst
       (copy-ws-slice ws off (f64-vec-set dst i (f64-vec-ref ws (fx+ off i))) (fx+ i 1) n)))
 
-  ;; Runs Golub-Welsch symmetric tridiagonal QR in flat 3*n+2 workspace ws (d in [0..n), e in [n..2*n)).
+  ;; Runs Golub-Welsch symmetric tridiagonal QR in flat 3*n+1 workspace ws (d in [0..n), e in [n..2*n)).
   (def- golub-welsch-ws ((ws !f64-vec) (mu0 f64) (n i64)) -> (r/Result QuadRule str)
     (let* (((ws0 !f64-vec) (f64-vec-set ws (fxshl n 1) 1.0))
            ((ws1 !f64-vec) (tql-eig ws0 0 n 0)))
@@ -1140,6 +1137,46 @@
         (gl-beta-ws (fx+ i 1) n1 n
           (f64-vec-set ws (fx+ n i) (f64/ k (f64sqrt (f64- (f64* (f64* 4.0 k) k) 1.0))))))))
 
+  ;; Copies n diagonal entries from d and n-1 subdiagonal entries from e into a 3*n+1 Golub-Welsch workspace.
+  (def- tql-fill-ws ((d f64-vec) (e f64-vec) (i i64) (n i64) (ws !f64-vec)) -> !f64-vec
+    (if (fx>= i n) ws
+      (let* (((ws1 !f64-vec) (f64-vec-set ws i (f64-vec-ref d i)))
+             ((ws2 !f64-vec) (if (fx< i (fx- n 1))
+                               (f64-vec-set ws1 (fx+ n i) (f64-vec-ref e i))
+                               ws1)))
+        (tql-fill-ws d e (fx+ i 1) n ws2))))
+
+  ;; Computes max Gershgorin row bound max_i (|d[i]| + |e[i-1]| + |e[i]|) over finite (d, e), returning +Inf on overflow.
+  (def- tql-gersh-max ((d f64-vec) (e f64-vec) (i i64) (n i64) (best f64)) -> f64
+    (if (fx>= i n) best
+      (let* ((di (ab (f64-vec-ref d i)))
+             (el (if (fx> i 0) (ab (f64-vec-ref e (fx- i 1))) 0.0))
+             (er (if (fx< (fx+ i 1) n) (ab (f64-vec-ref e i)) 0.0))
+             (row (f64+ (f64+ di el) er)))
+        (tql-gersh-max d e (fx+ i 1) n (fmax2 best row)))))
+
+  ;; Solves symmetric tridiagonal (d, e) eigenvalues and first-row mu0*z^2 weights via Numerical Recipes tqli.
+  (def (quad-osc-tql-eig a) ((d f64-vec) (e f64-vec) (mu0 f64) (raw-lim a)) -> (r/Result QuadRule str)
+    (let ((n (len d)) (ne (len e)))
+      (cond
+        ((not (qk/quad-limits-valid? raw-lim)) (r/Err "quad-osc-tql-eig: invalid limits"))
+        ((or (fx< n 1) (fx> n (gw-order-cap))) (r/Err "quad-osc-tql-eig: order must be in 1..2048"))
+        ((fx> (fx* n 4) (to-fx (qk/quad-limits-max-lanes raw-lim)))
+         (r/Err "quad-osc-tql-eig: order exceeds max-lanes limit"))
+        ((not (or (fx= ne (fx- n 1)) (and (fx= ne n) (f64= (f64-vec-ref e (fx- n 1)) 0.0))))
+         (r/Err "quad-osc-tql-eig: subdiagonal length must be n - 1 or n with e[n-1] == 0.0"))
+        ((not (and (fin mu0) (f64> mu0 0.0)))
+         (r/Err "quad-osc-tql-eig: mu0 must be finite and > 0"))
+        ((not (qk/quad-f64-vec-finite? d))
+         (r/Err "quad-osc-tql-eig: diagonal contains non-finite value"))
+        ((not (qk/quad-f64-vec-finite? e))
+         (r/Err "quad-osc-tql-eig: subdiagonal contains non-finite value"))
+        ((fx= n 1) (golub-welsch-1 (f64-vec-ref d 0) mu0))
+        ((let ((gmax (tql-gersh-max d e 0 n 0.0)))
+           (not (and (fin gmax) (fle gmax (f64* 0.0625 (oflow-f64))))))
+         (r/Err "quad-osc-tql-eig: Gershgorin bound exceeds safe tridiagonal QR limit"))
+        (t (golub-welsch-ws (tql-fill-ws d e 0 n (f64-vec-make (fx+ (fx* 3 n) 1) 0.0)) mu0 n)))))
+
   ;; Generates exact n-point Gauss-Legendre nodes and weights on [-1, 1] via Golub-Welsch.
   (def (quad-gauss-legendre a) ((n int) (raw-lim a)) -> (r/Result QuadRule str)
     (match (gw-check-n n raw-lim)
@@ -1147,7 +1184,7 @@
       ((r/Ok nf)
        (if (fx= nf 1)
          (golub-welsch-1 0.0 2.0)
-         (golub-welsch-ws (gl-beta-ws 0 (fx- nf 1) nf (f64-vec-make (fx+ (fx* 3 nf) 2) 0.0)) 2.0 nf)))))
+         (golub-welsch-ws (gl-beta-ws 0 (fx- nf 1) nf (f64-vec-make (fx+ (fx* 3 nf) 1) 0.0)) 2.0 nf)))))
 
   ;; Scales [-1, 1] nodes linearly onto [a, b] in place into !f64-vec on.
   (def- scale-nodes-loop ((ns f64-vec) (c f64) (h f64) (i i64) (n i64) (on !f64-vec)) -> f64-vec
@@ -1187,7 +1224,7 @@
       ((r/Ok nf)
        (if (fx= nf 1)
          (golub-welsch-1 0.0 1.772453850905516)
-         (golub-welsch-ws (gh-beta-ws 0 (fx- nf 1) nf (f64-vec-make (fx+ (fx* 3 nf) 2) 0.0)) 1.772453850905516 nf)))))
+         (golub-welsch-ws (gh-beta-ws 0 (fx- nf 1) nf (f64-vec-make (fx+ (fx* 3 nf) 1) 0.0)) 1.772453850905516 nf)))))
 
   ;; Accurate Lanczos approximation for Gamma(z) on z > 0 (g = 7, n = 9, < 1e-15 relative error).
   (def- gamma-pos ((z f64)) -> f64
@@ -1232,7 +1269,7 @@
                 (r/Err "quad-gauss-laguerre-gen: non-finite zeroth moment"))
                ((fx= nf 1) (golub-welsch-1 (f64+ alpha 1.0) mu0))
                (t
-                (golub-welsch-ws (glag-fill-ws alpha 0 nf (f64-vec-make (fx+ (fx* 3 nf) 2) 0.0)) mu0 nf)))))))))
+                (golub-welsch-ws (glag-fill-ws alpha 0 nf (f64-vec-make (fx+ (fx* 3 nf) 1) 0.0)) mu0 nf)))))))))
 
   ;; Generates exact n-point standard Gauss-Laguerre rule for weight exp(-x) on [0, +Inf).
   (def (quad-gauss-laguerre a) ((n int) (raw-lim a)) -> (r/Result QuadRule str)
