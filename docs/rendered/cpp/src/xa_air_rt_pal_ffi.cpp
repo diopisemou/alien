@@ -1384,7 +1384,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
       al_sym("->"),
       nullptr,
       sexp(al_sym("attrs"), al_sym("noguard")),
-      sexp(al_sym("call-void"), "rt_ffi_handle_poison_busy"),
       sexp(
         al_sym("$x8"),
         sexp(
@@ -1433,6 +1432,16 @@ template <typename C> inline auto al_reverse(const C& xs) {
           )
         )
       )
+    ),
+    sexp(
+      al_sym("routine"),
+      "rt_ffi_set_last_err_val_h",
+      sexp(sexp(al_sym("v"), al_sym("val"))),
+      al_sym("->"),
+      nullptr,
+      sexp(al_sym("attrs"), al_sym("noguard")),
+      sexp(al_sym("call-void"), "rt_ffi_handle_poison_busy"),
+      sexp(al_sym("call-void"), "rt_ffi_set_last_err_val", al_sym("v"))
     ),
     sexp(
       al_sym("routine"),

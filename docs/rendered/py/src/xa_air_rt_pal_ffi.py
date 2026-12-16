@@ -809,7 +809,6 @@ def xa_air_rt_pal_ffi_errors_and_pointers():
             sym("->"),
             None,
             [sym("attrs"), sym("noguard")],
-            [sym("call-void"), "rt_ffi_handle_poison_busy"],
             [
                 sym("$x8"),
                 [sym("w"), [sym("val->i64"), sym("v")], sym("tg"), [sym("and"), sym("w"), 7]],
@@ -839,6 +838,16 @@ def xa_air_rt_pal_ffi_errors_and_pointers():
                     [sym("call-void"), "rt_ffi_set_last_err", [sym("+"), sym("fb"), 16], sym("fblen")]
                 ]
             ]
+        ],
+        [
+            sym("routine"),
+            "rt_ffi_set_last_err_val_h",
+            [[sym("v"), sym("val")]],
+            sym("->"),
+            None,
+            [sym("attrs"), sym("noguard")],
+            [sym("call-void"), "rt_ffi_handle_poison_busy"],
+            [sym("call-void"), "rt_ffi_set_last_err_val", sym("v")]
         ],
         [
             sym("routine"),

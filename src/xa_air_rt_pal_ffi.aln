@@ -217,13 +217,19 @@
       ->
       ()
       (attrs noguard)
-      (call-void "rt_ffi_handle_poison_busy")
       ($x8 (w (val->i64 v) tg (and w 7))
         (if (== tg 2)
           ($x8 (obj (- w 2) slen (load i64 (i64->ptr obj) 8)) (call-void "rt_ffi_set_last_err" (+ obj 16) slen) (ret)))
         ($x8
           (fb (- (val->i64 (data "rt_d_ffi_generic_err")) 2) fblen ($x6 fb 8))
           (call-void "rt_ffi_set_last_err" (+ fb 16) fblen))))
+    ;; Handle-aware sibling linked only when the module references `rt_ffi_handle_take` (sole setter of TC+73704).
+    (routine "rt_ffi_set_last_err_val_h" ((v val))
+      ->
+      ()
+      (attrs noguard)
+      (call-void "rt_ffi_handle_poison_busy")
+      (call-void "rt_ffi_set_last_err_val" v))
     (routine "rt_ffi_ptr_add_raw" (($x7 p off))
       i64
       ($x11 (== p 0) (call-void "rt_ffi_trap_msg" (data "rt_d_ffi_null_ptr")) (ret 0))

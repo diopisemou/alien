@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 218 fns, 0 structs | 22 effectful]
+// [Alien pure view (go) | 223 fns, 0 structs | 22 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -2168,6 +2168,66 @@ func xaObjRefsUseEbP(refs any) any {
 	}
 }
 
+// True when `refs` or `bclo-flbls` references `rt_ffi_handle_take` (the sole setter of TC+73704 busy-handle bits)
+// or JIT (`rt_b_xa_jit_call`, which may dynamically invoke `ffi-handle-take`).
+func xaObjRefsUseHtakeP(refs any, bcloFlbls any) any {
+	return alOr(
+		xaTgtImplHasP(refs, "rt_ffi_handle_take"),
+		func() any {
+			return alOr(
+				xaTgtImplHasP(bcloFlbls, "rt_ffi_handle_take"),
+				func() any {
+					return xaTgtImplHasP(refs, "rt_b_xa_jit_call")
+				},
+			)
+		},
+	)
+}
+
+// Rewrite `(9 "rt_ffi_set_last_err_val")` calls to `"rt_ffi_set_last_err_val_h"` in x86-64 IR when `htake-p` holds.
+// local
+func xaObjX64UseErrHLoop(insts any, acc any) any {
+	if (insts == nil) {
+		return reverse(acc)
+	} else {
+		ins := alHead(insts)
+		return xaObjX64UseErrHLoop(
+			alTail(insts),
+			alCons(func() any { if alEqual(ins, []any{9, "rt_ffi_set_last_err_val"}) { return []any{9, "rt_ffi_set_last_err_val_h"} }; return ins }(), acc),
+		)
+	}
+}
+
+func xaObjX64UseErrH(htakeP any, insts any) any {
+	if (alTruthy(htakeP) && pairp(insts)) {
+		return xaObjX64UseErrHLoop(insts, nil)
+	} else {
+		return insts
+	}
+}
+
+// Rewrite `(bl "rt_ffi_set_last_err_val")` calls to `"rt_ffi_set_last_err_val_h"` in AArch64 IR when `htake-p` holds.
+// local
+func xaObjA64UseErrHLoop(forms any, acc any) any {
+	if (forms == nil) {
+		return reverse(acc)
+	} else {
+		f := alHead(forms)
+		return xaObjA64UseErrHLoop(
+			alTail(forms),
+			alCons(func() any { if alEqual(f, []any{alSym("bl"), "rt_ffi_set_last_err_val"}) { return []any{alSym("bl"), "rt_ffi_set_last_err_val_h"} }; return f }(), acc),
+		)
+	}
+}
+
+func xaObjA64UseErrH(htakeP any, forms any) any {
+	if (alTruthy(htakeP) && pairp(forms)) {
+		return xaObjA64UseErrHLoop(forms, nil)
+	} else {
+		return forms
+	}
+}
+
 // True when `lmod` was compiled with `-Os` (`"opt-size"` stamped on its functions).
 // local
 func xaObjLmodOptSizeP(lmod any) any {
@@ -2184,7 +2244,7 @@ func xaObjKeepBtblP(libP any, lmod any, cmod any, td any) any {
 		(func() any { if (pairp(td) && (!alTruthy(xaTgtWasmP(td)))) { return nth(8, td) }; return nil }() == nil)))
 }
 
-// Return `--lib` lifecycle export names: all 18 (core + ext-bytes) when `eb-p`, else the 5 core lifecycle names.
+// Return `--lib` lifecycle export names: all 19 (core + ext-bytes) when `eb-p`, else the 6 core lifecycle names.
 // local
 func xaObjLifeNamesOpt(libPfx any, ebP any) any {
 	if alTruthy(ebP) {
@@ -2575,6 +2635,9 @@ func xaObjFinishX64(cmod0 any, lmod any, topFn any, fnLblMap any, dataMap any, l
 		cbEnterIr := func() any { if alTruthy(saP) { return xaObjX64StandaloneCbEnterIr(alOr(tcR15P, func() any { return win64P })) }; return nil }()
 		mainIr0 := func() any { if alTruthy(libP) { return nil }; return xaBeX64EmitX64CMainTd(xaObjPickEntryLbl(fnLblMap), tgtDesc, nurseryBytes) }()
 		uRefs0 := func() any { if alTruthy(usesJitP) { return nil }; return xaAirRtShakeScanModFns(xaAirModFuncs(lmod1), nil) }()
+		htakeP := alOr(usesJitP, func() any { return xaObjRefsUseHtakeP(uRefs0, bcloFlbls) })
+		expIr_2 := xaObjX64UseErrH(htakeP, expIr)
+		cbIr_2 := xaObjX64UseErrH(htakeP, cbIr)
 		ebP := alAnd(
 			libP,
 			func() any {
@@ -2586,28 +2649,32 @@ func xaObjFinishX64(cmod0 any, lmod any, topFn any, fnLblMap any, dataMap any, l
 				)
 			},
 		)
-		entryIr := func() any {
-			if alTruthy(libP) {
-				return xaBeX64EmitLibLifecycleWrappersTdOpt(libPfx, tgtDesc, ebP)
-			} else if alTruthy(saP) {
-				return xaObjX64SaAnchorMain(mainIr0, alOr(tcR15P, func() any { return win64P }))
-			} else {
-				return mainIr0
-			}
-		}()
+		entryIr := xaObjX64UseErrH(
+			htakeP,
+			func() any {
+				if alTruthy(libP) {
+					return xaBeX64EmitLibLifecycleWrappersTdOpt(libPfx, tgtDesc, ebP)
+				} else if alTruthy(saP) {
+					return xaObjX64SaAnchorMain(mainIr0, alOr(tcR15P, func() any { return win64P }))
+				} else {
+					return mainIr0
+				}
+			}(),
+		)
 		exactP := (!alTruthy(usesJitP))
 		irRefs := func() any {
 			if alTruthy(usesJitP) {
 				return nil
 			} else {
 				return xaObjX64IrsRtRefs(
-					alCons(entryIr, alCons(cbEnterIr, alCons(expIr, alCons(cbIr, uIrs_2)))),
+					alCons(entryIr, alCons(cbEnterIr, alCons(expIr_2, alCons(cbIr_2, uIrs_2)))),
 					map[any]any{},
 					nil,
 				)
 			}
 		}()
 		ebRoots := func() any { if alTruthy(ebP) { return xaFfiEbRtRoots() }; return nil }()
+		htakeRoots := func() any { if alTruthy(htakeP) { return []any{"rt_ffi_set_last_err_val_h"} }; return nil }()
 		qsP := alAnd(coffP, func() any { return (!alTruthy(xaCmodSandboxP(cmod2_2))) })
 		cmod2Lits := func() any {
 			if (alTruthy(usesJitP) || alTruthy(qsP)) {
@@ -2618,8 +2685,8 @@ func xaObjFinishX64(cmod0 any, lmod any, topFn any, fnLblMap any, dataMap any, l
 					keptFlbls,
 					entryIr,
 					cbEnterIr,
-					expIr,
-					cbIr,
+					expIr_2,
+					cbIr_2,
 					uIrs_2,
 					nil,
 					map[any]any{},
@@ -2627,8 +2694,11 @@ func xaObjFinishX64(cmod0 any, lmod any, topFn any, fnLblMap any, dataMap any, l
 			}
 		}()
 		extraRoots := xaAppendFast(
-			ebRoots,
-			xaObjRtRootsForOptsQs(cmod2Lits, libP, hasFfi, exactP, nil, qsP, irRefs, bcloFlbls),
+			htakeRoots,
+			xaAppendFast(
+				ebRoots,
+				xaObjRtRootsForOptsQs(cmod2Lits, libP, hasFfi, exactP, nil, qsP, irRefs, bcloFlbls),
+			),
 		)
 		ffiFl := func() any { if alTruthy(usesJitP) { return alCons(true, true) }; return xaObjFfiTyFlags(exps, exts, cbs) }()
 		btblP := xaObjKeepBtblP(libP, lmod1, cmod0, tgtDesc)
@@ -2669,8 +2739,8 @@ func xaObjFinishX64(cmod0 any, lmod any, topFn any, fnLblMap any, dataMap any, l
 				hasFfi,
 				cmod2_2,
 				uIrs_2,
-				expIr,
-				cbIr,
+				expIr_2,
+				cbIr_2,
 				saP,
 				cbEnterIr,
 				entryIr,
@@ -2707,8 +2777,8 @@ func xaObjFinishX64(cmod0 any, lmod any, topFn any, fnLblMap any, dataMap any, l
 						keptFlbls,
 						entryIr,
 						cbEnterIr,
-						expIr,
-						cbIr,
+						expIr_2,
+						cbIr_2,
 						uIrs_2,
 						rtIrs,
 						map[any]any{},
@@ -2747,8 +2817,8 @@ func xaObjFinishX64(cmod0 any, lmod any, topFn any, fnLblMap any, dataMap any, l
 					return xaObjX64AddBundleRefs(
 						entryIr_2,
 						cbEnterIr,
-						expIr,
-						cbIr,
+						expIr_2,
+						cbIr_2,
 						initIr,
 						rtIrs,
 						uIrs_2,
@@ -2765,8 +2835,8 @@ func xaObjFinishX64(cmod0 any, lmod any, topFn any, fnLblMap any, dataMap any, l
 			preRefs := xaObjX64AddBundleRefs(
 				entryIr_2,
 				cbEnterIr,
-				expIr,
-				cbIr,
+				expIr_2,
+				cbIr_2,
 				initIr,
 				rtIrs,
 				uIrs_2,
@@ -2793,8 +2863,8 @@ func xaObjFinishX64(cmod0 any, lmod any, topFn any, fnLblMap any, dataMap any, l
 				[]any{
 					entryIr_2,
 					cbEnterIr,
-					expIr,
-					cbIr,
+					expIr_2,
+					cbIr_2,
 					xaAppendFast(trampBase, cstubs),
 					pthrIr,
 					xaObjFlattenIrsRev(nth(0, mvRes), nil),
@@ -3122,6 +3192,9 @@ func xaObjA64BuildIr(cmod0 any, lmod any, topFn any, fnLblMap any, dataMap any, 
 			}
 		}()
 		uRefs0 := xaAirRtShakeScanModFnsNofpx(xaAirModFuncs(lmod1), nil)
+		htakeP := alOr(usesJitP, func() any { return xaObjRefsUseHtakeP(uRefs0, bcloFlbls) })
+		expIr_2 := xaObjA64UseErrH(htakeP, expIr)
+		cbIr_2 := xaObjA64UseErrH(htakeP, cbIr)
 		ebP := alAnd(
 			libP,
 			func() any {
@@ -3133,17 +3206,20 @@ func xaObjA64BuildIr(cmod0 any, lmod any, topFn any, fnLblMap any, dataMap any, 
 				)
 			},
 		)
-		entryIr := func() any {
-			if alTruthy(libP) {
-				return xaBeA64EmitLibLifecycleWrappersOpt(libPfx, ebP)
-			} else if alTruthy(saP) {
-				return xaObjA64SaAnchorMain(mainIr0)
-			} else {
-				return mainIr0
-			}
-		}()
+		entryIr := xaObjA64UseErrH(
+			htakeP,
+			func() any {
+				if alTruthy(libP) {
+					return xaBeA64EmitLibLifecycleWrappersOpt(libPfx, ebP)
+				} else if alTruthy(saP) {
+					return xaObjA64SaAnchorMain(mainIr0)
+				} else {
+					return mainIr0
+				}
+			}(),
+		)
 		exactP := (!alTruthy(usesJitP))
-		irRefs := func() any { if alTruthy(usesJitP) { return nil }; return xaObjA64IrsRtRefs(alCons(entryIr, alCons(expIr, alCons(cbIr, uIrs_2))), map[any]any{}, nil) }()
+		irRefs := func() any { if alTruthy(usesJitP) { return nil }; return xaObjA64IrsRtRefs(alCons(entryIr, alCons(expIr_2, alCons(cbIr_2, uIrs_2))), map[any]any{}, nil) }()
 		cmod2Lits := func() any {
 			if alTruthy(usesJitP) {
 				return cmod2_2
@@ -3152,20 +3228,27 @@ func xaObjA64BuildIr(cmod0 any, lmod any, topFn any, fnLblMap any, dataMap any, 
 					cmod2_2,
 					xaObjX64CollectRefLbls(
 						xaFilterXcmdataLive(xaCmodXcmdata(cmod2_2), keptFlbls),
-						xaObjA64IrsCollectRefLbls(alCons(entryIr, alCons(expIr, alCons(cbIr, uIrs_2))), map[any]any{}),
+						xaObjA64IrsCollectRefLbls(
+							alCons(entryIr, alCons(expIr_2, alCons(cbIr_2, uIrs_2))),
+							map[any]any{},
+						),
 					),
 				)
 			}
 		}()
 		ebRoots := func() any { if alTruthy(ebP) { return xaFfiEbRtRoots() }; return nil }()
+		htakeRoots := func() any { if alTruthy(htakeP) { return []any{"rt_ffi_set_last_err_val_h"} }; return nil }()
 		extraRoots := xaAppendFast(
-			ebRoots,
-			xaObjA64JitRoots(
-				usesJitP,
-				xaObjA64DarwinMainRoots(
-					appleP,
-					libP,
-					xaObjRtRootsForOpts(cmod2Lits, libP, hasFfi, exactP, nil, irRefs, bcloFlbls),
+			htakeRoots,
+			xaAppendFast(
+				ebRoots,
+				xaObjA64JitRoots(
+					usesJitP,
+					xaObjA64DarwinMainRoots(
+						appleP,
+						libP,
+						xaObjRtRootsForOpts(cmod2Lits, libP, hasFfi, exactP, nil, irRefs, bcloFlbls),
+					),
 				),
 			),
 		)
@@ -3233,8 +3316,8 @@ func xaObjA64BuildIr(cmod0 any, lmod any, topFn any, fnLblMap any, dataMap any, 
 			} else {
 				__th_1 := xaObjX64CollectRefLbls(xaFilterXcmdataLive(xaCmodXcmdata(cmod3), keptFlbls), tRefs)
 				__th_2 := xaObjA64CollectRefLbls(entryIr_2, __th_1)
-				__th_3 := xaObjA64CollectRefLbls(expIr, __th_2)
-				return xaObjA64CollectRefLbls(cbIr, __th_3)
+				__th_3 := xaObjA64CollectRefLbls(expIr_2, __th_2)
+				return xaObjA64CollectRefLbls(cbIr_2, __th_3)
 			}
 		}()
 		ipr := xaBeA64InitProgramIr(
@@ -3324,8 +3407,8 @@ func xaObjA64BuildIr(cmod0 any, lmod any, topFn any, fnLblMap any, dataMap any, 
 		codeAll := xaObjFlattenIrsRev(
 			[]any{
 				entryIr_2,
-				expIr,
-				cbIr,
+				expIr_2,
+				cbIr_2,
 				trampIr,
 				pthrIr,
 				xaObjFlattenIrsRev(nth(0, epiRes), nil),

@@ -819,7 +819,6 @@ function xaAirRtPalFfiErrorsAndPointers(): unknown {
       sym("->"),
       null,
       [sym("attrs"), sym("noguard")],
-      [sym("call-void"), "rt_ffi_handle_poison_busy"],
       [
         sym("$x8"),
         [sym("w"), [sym("val->i64"), sym("v")], sym("tg"), [sym("and"), sym("w"), 7n]],
@@ -849,6 +848,16 @@ function xaAirRtPalFfiErrorsAndPointers(): unknown {
           [sym("call-void"), "rt_ffi_set_last_err", [sym("+"), sym("fb"), 16n], sym("fblen")]
         ]
       ]
+    ],
+    [
+      sym("routine"),
+      "rt_ffi_set_last_err_val_h",
+      [[sym("v"), sym("val")]],
+      sym("->"),
+      null,
+      [sym("attrs"), sym("noguard")],
+      [sym("call-void"), "rt_ffi_handle_poison_busy"],
+      [sym("call-void"), "rt_ffi_set_last_err_val", sym("v")]
     ],
     [
       sym("routine"),

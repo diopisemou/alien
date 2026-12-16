@@ -760,7 +760,6 @@ private fun xaAirRtPalFfiErrorsAndPointers(): Any? {
             "->",
             null,
             listOf("attrs", "noguard"),
-            listOf("call-void", "rt_ffi_handle_poison_busy"),
             listOf(
                 "\$x8",
                 listOf("w", listOf("val->i64", "v"), "tg", listOf("and", "w", 7L)),
@@ -790,6 +789,16 @@ private fun xaAirRtPalFfiErrorsAndPointers(): Any? {
                     listOf("call-void", "rt_ffi_set_last_err", listOf("+", "fb", 16L), "fblen")
                 )
             )
+        ),
+        listOf(
+            "routine",
+            "rt_ffi_set_last_err_val_h",
+            listOf(listOf("v", "val")),
+            "->",
+            null,
+            listOf("attrs", "noguard"),
+            listOf("call-void", "rt_ffi_handle_poison_busy"),
+            listOf("call-void", "rt_ffi_set_last_err_val", "v")
         ),
         listOf(
             "routine",

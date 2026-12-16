@@ -527,7 +527,6 @@ xa_air_rt_pal_ffi_errors_and_pointers() ->
             '->',
             nil,
             [attrs, noguard],
-            ['call-void', "rt_ffi_handle_poison_busy"],
             [
                 '$x8',
                 [w, ['val->i64', v], tg, ['and', w, 7]],
@@ -547,6 +546,16 @@ xa_air_rt_pal_ffi_errors_and_pointers() ->
                     ['call-void', "rt_ffi_set_last_err", ['+', fb, 16], fblen]
                 ]
             ]
+        ],
+        [
+            routine,
+            "rt_ffi_set_last_err_val_h",
+            [[v, val]],
+            '->',
+            nil,
+            [attrs, noguard],
+            ['call-void', "rt_ffi_handle_poison_busy"],
+            ['call-void', "rt_ffi_set_last_err_val", v]
         ],
         [
             routine,

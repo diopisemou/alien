@@ -990,7 +990,6 @@ func xaAirRtPalFfiErrorsAndPointers() any {
 			alSym("->"),
 			nil,
 			[]any{alSym("attrs"), alSym("noguard")},
-			[]any{alSym("call-void"), "rt_ffi_handle_poison_busy"},
 			[]any{
 				alSym("$x8"),
 				[]any{
@@ -1035,6 +1034,16 @@ func xaAirRtPalFfiErrorsAndPointers() any {
 					},
 				},
 			},
+		},
+		[]any{
+			alSym("routine"),
+			"rt_ffi_set_last_err_val_h",
+			[]any{[]any{alSym("v"), alSym("val")}},
+			alSym("->"),
+			nil,
+			[]any{alSym("attrs"), alSym("noguard")},
+			[]any{alSym("call-void"), "rt_ffi_handle_poison_busy"},
+			[]any{alSym("call-void"), "rt_ffi_set_last_err_val", alSym("v")},
 		},
 		[]any{
 			alSym("routine"),

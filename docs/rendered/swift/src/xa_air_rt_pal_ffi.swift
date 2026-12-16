@@ -593,7 +593,6 @@ private func xaAirRtPalFfiErrorsAndPointers() -> Any? {
             "->",
             nil,
             ["attrs", "noguard"],
-            ["call-void", "rt_ffi_handle_poison_busy"],
             [
                 "$x8",
                 ["w", ["val->i64", "v"], "tg", ["and", "w", 7]],
@@ -613,6 +612,16 @@ private func xaAirRtPalFfiErrorsAndPointers() -> Any? {
                     ["call-void", "rt_ffi_set_last_err", ["+", "fb", 16], "fblen"]
                 ]
             ]
+        ],
+        [
+            "routine",
+            "rt_ffi_set_last_err_val_h",
+            [["v", "val"]],
+            "->",
+            nil,
+            ["attrs", "noguard"],
+            ["call-void", "rt_ffi_handle_poison_busy"],
+            ["call-void", "rt_ffi_set_last_err_val", "v"]
         ],
         [
             "routine",
