@@ -1296,11 +1296,16 @@
 ;; Run every check: H2/H3 compile-time rejects, AArch64 ELF64 + Mach-O catch-return objects, and the live checks.
 (def xa-cli-main () -> i64 (!io !fs !exec !try)
   (let* ((user-tmp (h-user-tmp-dir))
-         (tmp (if (null user-tmp) (cat "/tmp/alien_mt_harden_r15_" (str (sys-time-ns))) user-tmp))
-         (_mk (sys-exec (list "sh" "-c" "rm -rf -- \"$1\" && mkdir -p -- \"$1\"" "sh" tmp) ""))
-         (alien "build/alien")
-         (st0 (cons 0 0)))
-    (print "=== Multi-target --lib/.o C-ABI FFI hardening (r15) ===")
+         (resolved (sh/resolve-scratch-dir user-tmp "alien_mt_harden")))
+    (if (null resolved)
+      (progn
+        (print-err (cat "[FAIL] refusing unsafe ALIEN_MT_TMPDIR: " (if (null user-tmp) "<mktemp-failed>" user-tmp)))
+        1)
+      (let* ((tmp (car resolved))
+             (own (cdr resolved))
+             (alien "build/alien")
+             (st0 (cons 0 0)))
+        (print "=== Multi-target --lib/.o C-ABI FFI hardening ===")
     (let* ((st1 (h-h2-loop (h-h2-cases) alien tmp st0))
            ;; H2 leading underscore also rejected on Apple Mach-O (avoids __foo double-underscore export).
            (lu-src (cat tmp "/h2_lead_u.aln"))
@@ -1347,8 +1352,8 @@
                   (h-skip st7 "live x86-64 C1/H1/H3/H4/M2-M7 checks" "gcc")
                   (h-live-checks alien tmp st7)))
            (rc (h-summary st8)))
-      ;; Keep the artifacts after a failure (or in a caller-chosen $ALIEN_MT_TMPDIR); drop a passing run's own dir.
-      (if (and (fx= rc 0) (null user-tmp))
-        (sys-exec (list "rm" "-rf" "--" tmp) "")
+      ;; Keep the run's child dir after a failure; drop a passing run's own child dir.
+      (if (and (fx= rc 0) own)
+        (sh/rm-rf tmp)
         nil)
-      rc)))
+      rc)))))
