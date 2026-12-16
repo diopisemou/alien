@@ -670,6 +670,7 @@
         (test-redis-pool-reconnect kv)
         (test-redis-16m-pipeline)
         (test-redis-large-outbound-cmd)
+        (test-redis-stream-eof-and-failfast port)
         (send srv (MockSrvStop))
         (send kv (KvStop))
         t))))
@@ -945,6 +946,137 @@
              (equal (redis/redis-cmd conn (list "SET" "big" m17)) (Ok (redis/RespSimple "OK"))))
            (redis/redis-close conn)))
         t))))
+
+;; Send a list of TCP chunks with inter-chunk delay-ms pauses, then optionally hold the socket open for hold-ms.
+(def- send-timed-chunks ((cfd i64) (chunks (list str)) (delay-ms i64) (hold-ms i64)) -> bool (!io !actors)
+  (if (null chunks)
+    (progn
+      (if (fx> hold-ms 0) (sleep-ms hold-ms) nil)
+      t)
+    (progn
+      (net/acr-tcp-write-opt cfd (car chunks) 1000)
+      (if (and (not (null (cdr chunks))) (fx> delay-ms 0)) (sleep-ms delay-ms) nil)
+      (send-timed-chunks cfd (cdr chunks) delay-ms hold-ms))))
+
+;; Accept one client, read its command, send chunks with optional delay/hold, and close both sockets.
+(def- scripted-redis-server ((lfd i64) (chunks (list str)) (delay-ms i64) (hold-ms i64)) -> sym (!io !actors)
+  (let ((cfd (net/acr-tcp-accept-opt lfd 3000)))
+    (if (null cfd)
+      (progn (net/acr-tcp-close lfd) 'no-accept)
+      (progn
+        (net/acr-tcp-read-opt cfd 4096 1000)
+        (send-timed-chunks cfd chunks delay-ms hold-ms)
+        (net/acr-tcp-close cfd)
+        (net/acr-tcp-close lfd)
+        'done))))
+
+;; Run one scripted TCP server case and verify exact error message, fast-fail latency, and post-error actor health.
+(def- check-redis-failfast ((label str) (chunks (list str)) (delay-ms i64) (hold-ms i64)
+                            (tmo-ms i64) (max-ms i64) (want-err str)) -> bool (!io !actors)
+  (let ((lp (net/acr-tcp-listen-opt 0)))
+    (check (cat label " listen") (not (null lp)))
+    (if (null lp)
+      nil
+      (let ((lfd (car lp))
+            (port (cdr lp)))
+        (spawn (lambda () (scripted-redis-server lfd chunks delay-ms hold-ms)) nil)
+        (match (redis/redis-connect "127.0.0.1" port tmo-ms)
+          ((Err e) (check (cat label " connect: " e) nil))
+          ((Ok conn)
+           (let* ((t0 (sys-time-ns))
+                  (r (redis/redis-cmd conn (list "PING")))
+                  (ms (elapsed-ms t0)))
+             (check (cat label " exact err") (equal r (Err want-err)))
+             (check (cat label " fast-fail latency") (fx< ms max-ms))
+             ;; Actor must remain alive (closed=t) rather than crashing and leaking fd.
+             (check (cat label " clean redis-close returns t") (redis/redis-close conn)))))
+        t))))
+
+;; Run one scripted TCP server case and verify exact decoded RespVal on streamed chunks.
+(def- check-redis-stream-ok ((label str) (chunks (list str)) (delay-ms i64)
+                             (want redis/RespVal)) -> bool (!io !actors)
+  (let ((lp (net/acr-tcp-listen-opt 0)))
+    (check (cat label " listen") (not (null lp)))
+    (if (null lp)
+      nil
+      (let ((lfd (car lp))
+            (port (cdr lp)))
+        (spawn (lambda () (scripted-redis-server lfd chunks delay-ms 0)) nil)
+        (match (redis/redis-connect "127.0.0.1" port 2000)
+          ((Err e) (check (cat label " connect: " e) nil))
+          ((Ok conn)
+           (check (cat label " decoded value") (equal (redis/redis-cmd conn (list "PING")) (Ok want)))
+           (redis/redis-close conn)))
+        t))))
+
+;; Pool FIFO waiter actor: checks out one connection, reports its id to parent, then returns it.
+(def- fifo-waiter ((pool redis/RedisPool) (id i64) (parent (pid i64))) -> bool (!io !actors)
+  (match (redis/redis-pool-checkout pool 5000)
+    ((Err _) (send parent -1) nil)
+    ((Ok conn)
+     (send parent id)
+     (redis/redis-pool-checkin pool conn)
+     t)))
+
+;; Collect n integer tokens from children in arrival order.
+(def- collect-ints ((n i64) (acc (list i64))) -> (list i64) !actors
+  (if (fx<= n 0)
+    (reverse acc)
+    (let ((v (recv-match (x x) ((:after 5000) -2))))
+      (collect-ints (fx- n 1) (cons v acc)))))
+
+;; Spawn queued FIFO pool waiters 1..n sequentially so they enqueue in deterministic order.
+(def- spawn-fifo-waiters ((pool redis/RedisPool) (i i64) (n i64) (parent (pid i64))) -> bool (!io !actors)
+  (if (fx> i n)
+    t
+    (progn
+      (spawn (lambda () (fifo-waiter pool i parent)) nil)
+      (sleep-ms 15)
+      (spawn-fifo-waiters pool (fx+ i 1) n parent))))
+
+;; Verify clean EOF without actor crash/fd leak, fail-fast framing/depth errors, streamed splits, and pool FIFO.
+(def- test-redis-stream-eof-and-failfast ((port i64)) -> bool (!io !actors)
+  (check-redis-failfast "redis clean EOF empty buf" nil 0 0 1000 500 "io: unexpected EOF from Redis server")
+  (check-redis-failfast "redis bare LF fail-fast" (list "+OK\n") 0 1500 1200 500
+    "protocol: bare CR or LF in RESP header line")
+  (check-redis-failfast "redis inline bare CR fail-fast" (list "+OK\rX") 0 1500 1200 500
+    "protocol: bare CR or LF in RESP header line")
+  (check-redis-failfast "redis split bare CR fail-fast" (list "+OK\r" "X") 15 1500 1200 500
+    "protocol: bare CR or LF in RESP header line")
+  (check-redis-failfast "redis array elem bare CR before CRLF fail-fast" (list "*2\r\n+a\rb\r\n") 0 1500 1200 500
+    "protocol: bare CR or LF in RESP header line")
+  (check-redis-failfast "redis bulk bad CR valid LF fail-fast" (list "*2\r\n$3\r\nabcX\n") 0 1500 1200 500
+    "protocol: missing CRLF after RESP bulk payload")
+  (check-redis-failfast "redis bulk split bad LF fail-fast" (list "*2\r\n$3\r\nabc\r" "X") 15 1500 1200 500
+    "protocol: missing CRLF after RESP bulk payload")
+  (check-redis-failfast "redis verbatim len<4 fail-fast" (list "*2\r\n=2\r\nab\r\n") 0 1500 1200 500
+    "protocol: RESP3 verbatim length < 4")
+  (check-redis-failfast "redis depth 65 array fail-fast" (list (repeat-str "*1\r\n" 65 nil)) 0 1500 1200 500
+    "limit: RESP nesting depth exceeds 64")
+  (check-redis-failfast "redis depth 65 attr fail-fast" (list (repeat-str "|0\r\n" 65 nil)) 0 1500 1200 500
+    "limit: RESP nesting depth exceeds 64")
+  (check-redis-stream-ok "redis streamed split CRLF+attr+bulk"
+    (list "|1\r" "\n+k\r\n+v\r\n*2\r\n$3\r\nabc\r" "\n$0\r\n\r" "\n") 10
+    (redis/RespArray (list (redis/RespBulk "abc") (redis/RespBulk ""))))
+  (check-redis-stream-ok "redis streamed depth 64 exact"
+    (list (repeat-str "*1\r\n" 64 nil) ":7\r\n") 10
+    (nest-arrays 64 (redis/RespInt 7)))
+  (match (redis/redis-pool-start "127.0.0.1" port 1 5000)
+    ((Err e) (check (cat "fifo pool start: " e) nil))
+    ((Ok pool)
+     (match (redis/redis-pool-checkout pool 2000)
+       ((Err e) (check (cat "fifo pool hold: " e) nil))
+       ((Ok held)
+        (let ((me (self)))
+          (spawn-fifo-waiters pool 1 5 me)
+          (redis/redis-pool-checkin pool held)
+          (check "pool FIFO wakeup order" (equal (collect-ints 5 nil) (list 1 2 3 4 5)))
+          (let ((st (redis/redis-pool-stats pool)))
+            (check "pool FIFO drained waiters=0"
+              (and (not (null st)) (fx= (redis/redispoolstats-waiters st) 0)
+                   (fx= (redis/redispoolstats-idle st) 1))))
+          (redis/redis-pool-stop pool))))))
+  t)
 
 ;; ============================================================================
 ;; Phase 3: PostgreSQL v3.0 Wire Protocol + MD5 + In-Process ACR Mock Server
