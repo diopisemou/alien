@@ -110,7 +110,7 @@
 
   ;; Keeps the signed deviance accurate when log(1+x) and x would cancel.
   (def- log1pmx ((x f64)) -> f64
-    (if (f64< (n/abs x) 0.125)
+    (if (f64< (n/abs x) 0.25)
       (let ((u (f64* -0.5 (n/square x)))) (log1pmx-series x 2 u u))
       (f64- (m/log (f64+ 1.0 x)) x)))
 
@@ -195,7 +195,10 @@
        (gamma-temme a (f64/ (f64- x a) a) upper))
       ((f64< x (f64+ a 1.0))
        (let* ((s (gamma-series a x 1 1.0 1.0 1.0)) (p (m/exp (f64+ (gamma-front a x t) (m/log s)))))
-         (probability (if upper (f64- 1.0 p) p))))
+         (cond
+           ((not upper) (probability p))
+           ((and (f64< a 1.0) (f64> p 0.5)) (gamma-upper-direct a x))
+           (t (probability (f64- 1.0 p))))))
       (t (let* ((b (f64+ (f64- x a) 1.0)) (inv (f64/ 1.0 b))
                 (h (gamma-cf a 1 1.0 b 1e300 inv inv))
                 (q (m/exp (f64+ (gamma-front a x nil) (m/log h)))))
@@ -231,6 +234,32 @@
         ((fx>= i 20000) (ieee/f64-nan))
         (t (beta-cf a b x (fx+ i 1) (f64+ k 1.0) c2 d2 h2)))))
 
+  ;; Evaluates the beta continued fraction when y = 1 - x < 0.5 without 1 - x or a + 2k cancellation
+  ;; (8 params max -> zero f64 boxing; reassociates f2*d and f2/c to prevent underflow for huge a).
+  (def- beta-cf-comp ((a f64) (b f64) (y f64) (i i64) (k f64) (c f64) (d f64) (h f64)) -> f64
+    (let* ((k2 (f64+ k k)) (ak (f64+ a k2)) (ak1 (f64+ ak 1.0))
+           (f1 (f64* (f64- 1.0 y) (f64/ k ak)))
+           (f2 (f64/ (f64- b k) (f64- ak 1.0)))
+           (e1 (f64* f1 (f64* f2 d)))
+           (g1 (f64* f1 (f64/ f2 c)))
+           (wk (f64+ (f64/ (f64+ (f64* (f64- (f64+ k2 1.0) b) (f64/ a ak))
+                                 (f64/ (f64* k (f64- (f64+ (f64* 3.0 k) 2.0) b)) ak))
+                           ak1)
+                     (f64* y (f64* (f64/ (f64+ a k) ak) (f64/ (f64+ (f64+ a b) k) ak1)))))
+           (c1 (nonzero (f64+ 1.0 g1)))
+           (d1-den (nonzero (f64+ 1.0 e1)))
+           (nc (nonzero (f64+ g1 wk)))
+           (nd (nonzero (f64+ e1 wk)))
+           (c2 (nonzero (f64/ nc c1)))
+           (d2 (f64/ d1-den nd))
+           (delta (f64/ nc nd))
+           (h2 (f64* h delta)))
+      (cond
+        ((and (f64< (n/abs (f64- (f64* c2 d2) 1.0)) 8e-16)
+              (f64< (n/abs (f64- delta 1.0)) 8e-16)) h2)
+        ((fx>= i 20000) (ieee/f64-nan))
+        (t (beta-cf-comp a b y (fx+ i 1) (f64+ k 1.0) c2 d2 h2)))))
+
   ;; Computes log(1-x) near zero without losing low bits in the subtraction.
   (def- log1m ((x f64)) -> f64
     (let ((y (f64- 1.0 x)))
@@ -251,11 +280,14 @@
                     (f64+ (f64* hi l) (f64* 0.5 (m/log hi))))))))))
 
   ;; Evaluates one non-positive beta log-front deviance term m * log((m + other) * x / m) - delta without cancellation.
-  (def- beta-dev-term ((m f64) (other f64) (lx f64) (delta f64)) -> f64
+  (def- beta-dev-term ((m f64) (other f64) (x f64) (lx f64) (delta f64)) -> f64
     (let ((d (f64/ delta m)))
       (if (f64< (n/abs d) 0.5)
         (f64* m (log1pmx d))
-        (f64- (f64* m (f64+ lx (log1p (f64/ other m)))) delta))))
+        (let ((arg (f64+ x (f64* (f64/ other m) x))))
+          (if (and (f64> arg 1.0e-300) (n/finite? arg))
+            (f64- (f64* m (m/log arg)) delta)
+            (f64- (f64* m (f64+ lx (log1p (f64/ other m)))) delta))))))
 
   ;; Evaluates a*lx + b*ly - log B(a,b) via non-positive Stirling deviance terms when a, b >= 8 and a + b < 1e299.
   (def- beta-log-front ((a f64) (b f64) (x f64) (y f64) (lx f64) (ly f64)) -> f64
@@ -267,7 +299,7 @@
                (delta (if (ieee/f64-le x y)
                         (f64+ (exact-prod-diff s x a) (f64* es x))
                         (f64- 0.0 (f64+ (exact-prod-diff s y b) (f64* es y)))))
-               (dev (f64+ (beta-dev-term a b lx delta) (beta-dev-term b a ly (f64- 0.0 delta))))
+               (dev (f64+ (beta-dev-term a b x lx delta) (beta-dev-term b a y ly (f64- 0.0 delta))))
                (st (f64- (f64- (stirling-rem s) (stirling-rem a)) (stirling-rem b)))
                (lead (f64- (f64* 0.5 (m/log (f64* lo (f64/ hi s)))) 0.91893853320467274178)))
           (f64+ dev (f64+ st lead))))))
@@ -276,7 +308,8 @@
   ;; pole cancellation when a < 0.5 or b < 0.5 and large-shape log cancellation when one shape is >= 8.
   (def- beta-lower-with ((a f64) (b f64) (x f64) (y f64) (lx f64) (ly f64)) -> f64
     (let* ((v (f64+ y (f64* x (f64/ (f64- 1.0 b) (f64+ a 1.0)))))
-           (d (f64/ 1.0 (nonzero v))) (h (beta-cf a b x 1 1.0 1.0 d d)))
+           (d (f64/ 1.0 (nonzero v)))
+           (h (if (f64< y 0.5) (beta-cf-comp a b y 1 1.0 1.0 d d) (beta-cf a b x 1 1.0 1.0 d d))))
       (cond
         ((and (f64< a 0.5) (f64< b 0.5))
          (let* ((s (f64+ a b))
@@ -399,7 +432,10 @@
 
   ;; Evaluates I_x(a,b) on the side where its continued fraction converges directly.
   (def- beta-lower ((a f64) (b f64) (x f64)) -> f64
-    (beta-lower-with a b x (f64- 1.0 x) (m/log x) (log1m x)))
+    (let ((y (f64- 1.0 x)))
+      (if (f64> x 0.5)
+        (beta-lower-with a b x y (log1m y) (m/log y))
+        (beta-lower-with a b x y (m/log x) (log1m x)))))
 
   ;; Evaluates the signed normal tail Phi(z) (upper = nil) or 1 - Phi(z) (upper = t) without cancellation.
   (def- normal-tail-signed ((z f64) (upper bool)) -> f64
@@ -455,7 +491,9 @@
        (let ((y (f64- 1.0 x)))
          (if (f64= y 1.0)
            (gamma-tail a (f64* (f64+ b (f64* 0.5 (f64- a 1.0))) x) nil)
-           (let ((v (beta-lower b a y)))
+           (let* ((lx (if (f64> x 0.5) (log1m y) (m/log x)))
+                  (ly (if (f64> x 0.5) (m/log y) (log1m x)))
+                  (v (beta-lower-with b a y x ly lx)))
              (cond
                ((not (n/finite? v)) (beta-asymptotic a b x nil))
                ((and (f64< b 1.0) (f64> v 0.9375)) (beta-upper-small b a y))
@@ -700,7 +738,9 @@
       (t (let ((y (f64- 1.0 x)))
            (if (f64= y 1.0)
              (gamma-tail a (f64* (f64+ b (f64* 0.5 (f64- a 1.0))) x) t)
-             (let ((w (beta-lower-with b a y x (log1m x) (m/log x))))
+             (let* ((lx (if (f64> x 0.5) (log1m y) (m/log x)))
+                    (ly (if (f64> x 0.5) (m/log y) (log1m x)))
+                    (w (beta-lower-with b a y x ly lx)))
                (if (n/finite? w) (probability w) (beta-asymptotic a b x t))))))))
 
   ;; Inverts beta on [0,1], bisecting x when the quantile lies in [0, 0.5] and u = 1 - x otherwise, against the tail
