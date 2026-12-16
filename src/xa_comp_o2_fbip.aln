@@ -2553,3 +2553,133 @@
                (m2 (if (and (eq (xa-air-v-op-tag a1) 'var) (xa-air-v-attr-eq-p at "k1" "fix"))
                      (put m1 (xa-air-v-op-arg1 a1) t) m1)))
           (xa-air-uiv2-collect-fix-ops iv (fx+ i 1) n m2))))))
+
+;;; ---- O(N) Parallel `let` `-O2` Simplification (`xa-o2-simplify-let-fast`) ----
+
+;; Count occurrences of each bound variable name in parallel `let` binding list `bnds` in O(N).
+(def xa-o2-let-bnd-counts (bnds (m !map)) -> !map
+  (if (null bnds)
+    m
+    (let* ((bnm (str (xa-mac-bnd-var (car bnds))))
+           (c (get m bnm)))
+      (xa-o2-let-bnd-counts (cdr bnds) (put m bnm (if (null c) 1 (fx+ c 1)))))))
+
+;; True when `nm` occurs more than once in `bcnt`, or occurs at all when `nm != self`.
+(def- xa-o2-let-other-in-bcnt-p (bcnt self nm)
+  (let ((c (get bcnt nm)))
+    (and (not (null c)) (if (equal nm self) (fx> c 1) t))))
+
+;; True when no watched variable in `ws` (other than `self`) is bound by the enclosing parallel `let` (`bcnt`).
+(def- xa-o2-let-watched-clean-p (ws self bcnt)
+  (cond
+    ((null ws) t)
+    ((xa-o2-let-other-in-bcnt-p bcnt self (car ws)) nil)
+    (t (xa-o2-let-watched-clean-p (cdr ws) self bcnt))))
+
+;; Build forward list of booleans `spure[k]` (true when every binding RHS strictly after `k` is trap-free pure).
+(def- xa-o2-let-suffix-pure (rbnds cur-pure shad acc)
+  (if (null rbnds)
+    acc
+    (let* ((rhs (nth 1 (car rbnds)))
+           (p1 (and cur-pure (xa-o2-trapfree-pure-p rhs shad))))
+      (xa-o2-let-suffix-pure (cdr rbnds) p1 shad (cons cur-pure acc)))))
+
+;; Single-pass O(N) collector building `(avail . cpenv)` for parallel `let` top-down body copy-prop and CSE.
+(def- xa-o2-let-td-scan (bnds sffi cex bcnt avail cpenv mset globs shad otenv ctxinfo)
+  (if (null bnds)
+    (cons avail cpenv)
+    (let* ((b (car bnds))
+           (bnm (str (xa-mac-bnd-var b)))
+           (rhs (nth 1 b))
+           (keep (or (pairp (car b)) (xa-o2-let-other-in-bcnt-p bcnt bnm bnm)))
+           (rnm (if keep nil (xa-o2-copy-prop-sym-name rhs)))
+           (cp-ok (and (null keep)
+                       (null (xa-o2-uniq-sym-p rhs ctxinfo))
+                       (null (xa-sb-has-p bnm mset))
+                       (xa-o2-copy-prop-rhs-p rhs bnm mset globs (xa-sb-has-p "t" shad) shad)
+                       (or (null rnm) (not (xa-o2-let-other-in-bcnt-p bcnt bnm rnm)))))
+           (cpenv1 (if cp-ok (put cpenv bnm (vec rhs 0 rnm 0)) cpenv))
+           (ck (if (or keep cp-ok (fx= (map-len cex) 0)) nil (xa-o2-cse-flat-key rhs)))
+           (watched
+             (if (or (null ck) (not (has cex ck)) (has avail ck) (equal bnm "nil") (equal bnm "t")
+                     (not (null (xa-sb-has-p bnm mset))) (not (null (xa-sb-get (string-downcase bnm) globs))))
+               nil
+               (let* ((opname (str (car rhs))) (args (cdr rhs)) (argc (xa-list-len args)))
+                 (if (or (equal opname bnm)
+                         (null (xa-o2-cse-op-ok-p opname args argc shad otenv mset ctxinfo))
+                         (and (not (null ctxinfo)) (not (null (xa-sb-get-val opname (nth 1 ctxinfo))))
+                              (or (null sffi) (car sffi))))
+                   nil
+                   (let ((ai (xa-o2-cse-args-info args bnm otenv shad mset globs (list bnm opname))))
+                     (if (and (not (null ai)) (xa-o2-let-watched-clean-p (cdr ai) bnm bcnt)) (cdr ai) nil)))))))
+      (xa-o2-let-td-scan (cdr bnds) (if (null sffi) nil (cdr sffi)) cex bcnt
+        (if (null watched) avail (put avail ck (list bnm rhs (xa-o2-cse-td-snap watched (map) nil))))
+        cpenv1 mset globs shad otenv ctxinfo))))
+
+;; O(N) binding-level simplification loop for large parallel `let` blocks using incremental `fvs`, `cex`, `bcnt`, and `spure`.
+(def- xa-o2-simplify-let-fast-loop (bnds allb (idx i64) spure body bcnt fvs cex mset globs shad bshad otenv osf ctxinfo kept)
+  (if (null bnds)
+    (let ((rk (reverse kept)))
+      (if (null rk) (xa-mac-mk-progn body) (cons 'let (cons rk body))))
+    (let* ((b (car bnds)) (vname (str (xa-mac-bnd-var b))) (rhs (nth 1 b))
+           (keep (or (pairp (car b)) (xa-o2-let-other-in-bcnt-p bcnt vname vname)))
+           (used-p (has fvs vname))
+           (sra (if (or keep (null (xa-o2-sra-rhs-spec rhs shad otenv mset ctxinfo)))
+                  nil (xa-o2-try-sra vname rhs body allb kept mset globs shad bshad otenv ctxinfo)))
+           (sl (if (and (null sra) (null keep) (car spure)) (xa-o2-slice-call-p rhs) nil))
+           (rw (if (or (null sl)
+                       (xa-o2-let-other-in-bcnt-p bcnt vname (xa-o2-imm-name (nth 0 sl)))
+                       (xa-o2-let-other-in-bcnt-p bcnt vname (xa-o2-imm-name (nth 1 sl)))
+                       (xa-o2-let-other-in-bcnt-p bcnt vname (xa-o2-imm-name (nth 2 sl))))
+                 nil (xa-o2-try-sink-slice vname rhs body mset globs shad bshad)))
+           (rnm (if (or (not (null sra)) (not (null rw)) keep) nil (xa-o2-copy-prop-sym-name rhs)))
+           (cp-ok (and (null sra) (null rw) (null keep) (null (xa-o2-uniq-sym-p rhs ctxinfo))
+                       (null (xa-sb-has-p vname mset))
+                       (xa-o2-copy-prop-rhs-p rhs vname mset globs (xa-sb-has-p "t" shad) shad)
+                       (or (null rnm) (not (xa-o2-let-other-in-bcnt-p bcnt vname rnm)))))
+           (cp (if (and cp-ok used-p)
+                 (xa-o2-try-copy-prop-let vname rhs allb idx body mset globs (xa-sb-has-p "t" shad) shad) nil))
+           (ck (if (or (not (null sra)) (not (null rw)) (not (null cp)) cp-ok keep) nil (xa-o2-cse-flat-key rhs)))
+           (cse (if (and (not (null ck)) (has cex ck))
+                  (xa-o2-try-cse-in vname rhs body allb idx nil shad otenv mset globs ctxinfo) nil)))
+      (cond
+        ((not (null sra))
+         (let ((nb (cdr sra)))
+           (xa-o2-simplify-let-fast-loop (cdr bnds) allb (fx+ idx 1) (cdr spure) nb bcnt
+             (xa-o2-fv-add (xa-push-exprs-with nil nil nb) (map)) (xa-o2-cex-scan nb (map) (map) nil)
+             mset globs shad bshad otenv osf ctxinfo (xa-append-fast (car sra) kept))))
+        ((or (not (null rw)) (not (null cp)) (not (null cse)))
+         (let ((nb (cond ((not (null rw)) rw) ((not (null cp)) (cdr cp)) (t cse)))
+               (nk (if (not (null cse)) (cons b kept) kept)))
+           (xa-o2-simplify-let-fast-loop (cdr bnds) allb (fx+ idx 1) (cdr spure) nb bcnt
+             (xa-o2-fv-add (xa-push-exprs-with nil nil nb) (map)) (xa-o2-cex-scan nb (map) (map) nil)
+             mset globs shad bshad otenv osf ctxinfo nk)))
+        ((and cp-ok (not used-p))
+         (xa-o2-simplify-let-fast-loop (cdr bnds) allb (fx+ idx 1) (cdr spure) body bcnt fvs cex
+           mset globs shad bshad otenv osf ctxinfo kept))
+        ((and (null keep) (not used-p) (null (xa-sb-has-p vname mset))
+              (xa-o2-tf-pure-in-p rhs shad otenv osf mset ctxinfo))
+         (xa-o2-simplify-let-fast-loop (cdr bnds) allb (fx+ idx 1) (cdr spure) body bcnt fvs cex
+           mset globs shad bshad otenv osf ctxinfo kept))
+        (t
+         (xa-o2-simplify-let-fast-loop (cdr bnds) allb (fx+ idx 1) (cdr spure) body bcnt fvs cex
+           mset globs shad bshad otenv osf ctxinfo (cons b kept)))))))
+
+;; Fast O(N) `-O2` optimizer for large parallel `let` blocks (`>= 5` bindings): runs single-pass top-down copy-prop/CSE
+;; on `body`, then linear SRA, slice-sinking, fallback copy-prop/CSE, and DCE with precomputed `bcnt`/`spure`/`fvs`/`cex`.
+(def xa-o2-simplify-let-fast (bnds body mset globs shad bshad otenv osf ctxinfo)
+  (let* ((bcnt (xa-o2-let-bnd-counts bnds (map)))
+         (rbnds (reverse bnds))
+         (cex0 (xa-o2-cex-scan body (map) (map) nil))
+         (funs (if (null ctxinfo) nil (nth 1 ctxinfo)))
+         (sffi (if (and (fx> (map-len cex0) 0) (not (null funs)))
+                 (xa-o2-letstar-suffix-ffi rbnds (xa-o2-cse-scope-has-ffi-p body funs ctxinfo) funs ctxinfo nil) nil))
+         (td (xa-o2-let-td-scan bnds sffi cex0 bcnt (map) (map) mset globs shad otenv ctxinfo))
+         (avail (car td))
+         (cpenv (cdr td))
+         (body1 (if (and (fx= (map-len avail) 0) (fx= (map-len cpenv) 0))
+                  body (xa-o2-cse-td-list body avail cpenv (map) nil)))
+         (fvs1 (xa-o2-fv-add (xa-push-exprs-with nil nil body1) (map)))
+         (cex1 (if (eq body1 body) cex0 (xa-o2-cex-scan body1 (map) (map) nil)))
+         (spure (xa-o2-let-suffix-pure rbnds t shad nil)))
+    (xa-o2-simplify-let-fast-loop bnds bnds 0 spure body1 bcnt fvs1 cex1 mset globs shad bshad otenv osf ctxinfo nil)))
