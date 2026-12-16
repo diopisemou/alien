@@ -5797,22 +5797,35 @@ def xa_be_wasm_try_msg_body(mc):
         le = xa_be_wasm_lasterr(mc)
         scr24 = (xa_be_wasm_scratch(mc) + 24)
         scr60 = (xa_be_wasm_scratch(mc) + 60)
+        noeh = al_bool((not (xa_be_wasm_o(mc, "no-eh") is None)))
         alloc_str = (
             xa_be_wasm_asm(None, lget(0), op(173), call_fn("rt_str_alloc", mc))
-            if al_truthy(xa_be_wasm_o(mc, "no-eh"))
+            if al_truthy(noeh)
             else xa_be_wasm_asm(
                 None,
+                gget(xa_be_wasm_g_ssp()),
+                lset(3),
+                gget(xa_be_wasm_g_fp()),
+                lset(4),
+                gget(xa_be_wasm_g_tsb()),
+                lset(5),
                 try_(126),
                 lget(0),
                 op(173),
                 call_fn("rt_str_alloc", mc),
                 catch(xa_be_wasm_exit_tag()),
+                lget(3),
+                gset(xa_be_wasm_g_ssp()),
+                lget(4),
+                gset(xa_be_wasm_g_fp()),
+                lget(5),
+                gset(xa_be_wasm_g_tsb()),
                 i64(0),
                 end()
             )
         )
         return [
-            [127, 127, 126],
+            ([127, 127, 126] if al_truthy(noeh) else [127, 127, 126, 126, 126, 127]),
             xa_be_wasm_asm(
                 None,
                 i32(scr24),

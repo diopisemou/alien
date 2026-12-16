@@ -536,7 +536,7 @@
       (tg-tc
        (let ((ta (get fx "ta")) (ti2 (get fx "ti2")) (cty (xa-be-wasm-clo-type)))
          (cons (xa-be-wasm-asm (car r2)
-                 (lset ti2) (op 26) (op 26) (op 26)
+                 (lset ti2) (op 26) (op 26) (lset ta)
                  (xa-be-wasm-epi fx (cdr r2))
                  (gget (xa-be-wasm-g-tg-ssp)) (gget (xa-be-wasm-g-ssp)) (op 81) (if 64)
                  (xa-be-wasm-tg-upd tg)

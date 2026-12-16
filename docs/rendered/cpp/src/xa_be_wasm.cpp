@@ -4804,6 +4804,21 @@ inline std::string al_string_downcase(std::string s) {
 
 /// Restore outer tail-guard globals, validate the accumulated state on the call result, set `$mvn = 1`, and return.
 [[nodiscard]] AlVal xa_be_wasm_tg_owner_exit(auto fx, auto mc, auto acc) {
+  const auto noeh_chk = [&]() -> AlVal {
+    if (al_truthy(xa_be_wasm_try_noeh_p(mc))) {
+      return xa_be_wasm_asm(
+        nullptr,
+        i32((xa_be_wasm_scratch(mc) + int64_t{60})),
+        mem(int64_t{40}, int64_t{2}, int64_t{0}),
+        if_(int64_t{64}),
+        i64(int64_t{0}),
+        ret(),
+        end()
+      );
+    } else {
+      return nullptr;
+    }
+  }();
   return xa_be_wasm_asm(
     acc,
     lset(al_get(fx, "ta")),
@@ -4813,6 +4828,7 @@ inline std::string al_string_downcase(std::string s) {
     gset(xa_be_wasm_g_tg_ssp()),
     lget(al_get(fx, "tc")),
     gset(xa_be_wasm_g_tg_state()),
+    xa_be_wasm_acc_append(noeh_chk),
     lget(al_get(fx, "ta")),
     lget(al_get(fx, "tprev")),
     call(al_nth(int64_t{0}, xa_be_wasm_fn_info("rt_wasm_retguard_state", mc))),

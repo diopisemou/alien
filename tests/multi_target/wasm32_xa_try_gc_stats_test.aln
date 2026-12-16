@@ -120,15 +120,26 @@
     (print "[PASS] standalone extern-c GC root preservation + host alien_wasm_alloc (EH + --wasm-embedded)")
     0))
 
-;; Probe 3: xa-try (EH & --wasm-embedded/--wasm-no-eh), variadic apply, generic `at`, O(1) tail-guard soundness,
-;; host JS exception catch_all, re-entry try_depth isolation, outer R1 handle preservation, ffi-memcpy OOB,
-;; zero post-error host side effects, OOM, stack overflow, with-arena unwind, and alien_gc_stats!
+;; Build a repeated string of length `n` via doubling.
+(def- rep-str ((s str) (n i64)) -> str
+  (if (fx<= n 0) ""
+    (let ((h (rep-str s (fx/ n 2))))
+      (if (fx= (fxand n 1) 0) (cat h h) (cat h h s)))))
+
+;; Probe 3: xa-try (EH, --wasm-no-eh with tail calls, & --wasm-embedded), variadic apply, generic `at`, O(1) tail-guard
+;; soundness, tg-owner-exit unwind, tailcall.clo env preservation, host JS exception catch_all, re-entry try_depth
+;; isolation, outer R1 handle preservation, ffi-memcpy OOB, zero post-error host side effects, OOM + EH try_msg OOM
+;; stack-depth parity, stack overflow, with-arena unwind, and alien_gc_stats!
 (def- test-xa-try-and-gc-stats ((alien str) (node str) (bun str) (dir str)) -> i64 (!io !fs !exec)
   (let* ((src (cat dir "/try_full.aln"))
          (w-eh (cat dir "/try_full_eh.wasm"))
+         (w-noeh (cat dir "/try_full_noeh.wasm"))
          (w-em (cat dir "/try_full_emb.wasm"))
-         (w-om (cat dir "/try_oom_emb.wasm"))
+         (w-om-eh (cat dir "/try_oom_eh.wasm"))
+         (w-om-noeh (cat dir "/try_oom_noeh.wasm"))
+         (w-om-em (cat dir "/try_oom_emb.wasm"))
          (js (cat dir "/run_try_full.mjs"))
+         (big-msg (rep-str "A" 3500))
          (_w1 (write-file src
                 (cat
                   "(defstruct pt ((x i64) (y i64)))\n"
@@ -136,12 +147,22 @@
                   "(extern-c host-mark \"host_mark\" ((a i32) (b i32)) -> i32)\n"
                   "(def- id-any ((x any)) -> any x)\n"
                   "(def- div-it ((a i64) (b i64)) -> i64 (/ a b))\n"
+                  "(def fixed2 ((a i64) (b i64)) -> i64 a)\n"
                   "(def- deep-rec ((n i64)) -> i64 (if (fx<= n 0) 0 (fx+ 1 (deep-rec (fx- n 1)))))\n"
                   "(def- make-big ((n i64) (acc list)) -> list (if (fx<= n 0) acc (make-big (fx- n 1) (cons n acc))))\n"
                   "(def- bad-callee ((n i64)) -> any !try\n"
                   "  (let ((_r (xa-try (lambda () (error \"inner-boom\")))))\n"
                   "    (if (fx= n 1) \"NOT-AN-INT\" 99)))\n"
                   "(def- tg-caller ((n i64)) -> i64 !try (bad-callee n))\n"
+                  "(def- tg-str-callee ((fail bool)) -> any (if fail (error \"tg-owner-boom\") \"tg-str-ok\"))\n"
+                  "(def- tg-str-owner ((fail bool)) -> str (tg-str-callee fail))\n"
+                  "(def- (run-tparam-loop a) ((n i64) (done-val a)) -> a\n"
+                  "  (let ((f (lambda (self (k i64)) -> a (if (fx= k 0) done-val (funcall self self (fx- k 1))))))\n"
+                  "    (funcall f f n)))\n"
+                  "(def- thunk-cap ((n i64)) -> i64\n"
+                  "  (funcall (lambda () (let ((v (i32-vec-make n 1))) (fx+ (i32-vec-ref v 0) (fx* n 5))))))\n"
+                  "(def- cps-cnt ((n i64) (k (fn (i64) i64))) -> i64\n"
+                  "  (if (fx= n 0) (k 0) (cps-cnt (fx- n 1) (lambda ((v i64)) -> i64 (k (fx+ v 1))))))\n"
                   "(def- sum-list ((xs list) (a i64)) -> i64 (if (null xs) a (sum-list (cdr xs) (fx+ a (car xs)))))\n"
                   "(def- sum-var (&rest xs) -> i64 (sum-list xs 0))\n"
                   "(def test-matrix () -> i64 (!try !ffi !io)\n"
@@ -150,6 +171,7 @@
                   "         (r-vfn (let ((f error)) (xa-try (lambda () (apply f (list \"var-err\"))))))\n"
                   "         (r-ar1 (xa-try (id-any (lambda (x) (+ x 1)))))\n"
                   "         (r-ar2 (xa-try (lambda () (apply (lambda (x) (+ x 1)) (list 1 2)))))\n"
+                  "         (r-arf (xa-try (lambda () (apply fixed2 (list 1)))))\n"
                   "         (r-stx (xa-try (lambda () (funcall (id-any pt-x) (id-any 42)))))\n"
                   "         (r-nfn (xa-try (lambda () (xa-try (id-any 42)))))\n"
                   "         (r-div (xa-try (lambda () (div-it 10 0))))\n"
@@ -162,8 +184,14 @@
                   "         ;; Zero post-error host side effects under --wasm-no-eh:\n"
                   "         (r-s1 (xa-try (lambda () (host-mark (id-any \"not-a-num\") 1))))\n"
                   "         (r-s2 (xa-try (lambda () (progn (xa-try (id-any 42)) (host-mark 99 1)))))\n"
-                  "         ;; O(1) tail-guard soundness: bad-callee returning str through -> i64 MUST raise Type error!\n"
+                  "         ;; O(1) tail-guard soundness & tg-owner-exit unwind error preservation (Neon R2 LOW-1):\n"
                   "         (r-tg (xa-try (lambda () (tg-caller 1))))\n"
+                  "         (r-tge (xa-try (lambda () (tg-str-owner t))))\n"
+                  "         (r-tgo (xa-try (lambda () (tg-str-owner nil))))\n"
+                  "         ;; Guarded tailcall.clo env preservation under --wasm-no-eh (Opus R2 sweep):\n"
+                  "         (r-tp (run-tparam-loop 120 'tp-done))\n"
+                  "         (r-tc (thunk-cap 4))\n"
+                  "         (r-cp (cps-cnt 120 (lambda ((v i64)) -> i64 v)))\n"
                   "         ;; Outer live R1 handle must NOT be poisoned by caught inner xa-try:\n"
                   "         (h (ffi-handle-new (vec 11 22 33)))\n"
                   "         (hv (ffi-handle-take h))\n"
@@ -174,15 +202,25 @@
                   "         ;; Generic `at` on xa-try result vector + exact native error-message parity:\n"
                   "         (ok1 (and (eq (at r-ok 0) 'ok) (fx= (at r-ok 1) 60)))\n"
                   "         (ok2 (and (eq (at r-err 0) 'err) (equal (at r-err 1) \"custom-boom\")\n"
-                  "                   (eq (at r-vfn 0) 'err) (equal (at r-vfn 1) \"var-err\")))\n"
+                  "                   (eq (at r-vfn 0) 'err) (equal (at r-vfn 1) \"var-err\")\n"
+                  "                   (eq (at r-arf 0) 'err) (equal (at r-arf 1) \"Arity mismatch: function expects 2 arguments, got 1\\n\")))\n"
                   "         (ok3 (and (eq (at r-div 0) 'err) (equal (at r-div 1) \"Division by zero\\n\")\n"
                   "                   (eq (at r-stx 0) 'err) (equal (at r-stx 1) \"Runtime type error\\n\")\n"
                   "                   (eq (at r-nfn 0) 'err) (equal (at r-nfn 1) \"xa-try expects a 0-arg function\\n\")\n"
                   "                   (eq (at r-ar1 0) 'err) (eq (at r-ar2 0) 'err)\n"
                   "                   (eq (at r-oob 0) 'err) (eq (at r-mcp 0) 'err) (eq (at r-frd 0) 'err)))\n"
                   "         (ok4 (and (eq (at r-stk 0) 'err) (eq (at r-arn 0) 'err) (eq (at r-nes 0) 'ok) (fx= (at r-nes 1) 77)))\n"
-                  "         (ok5 (and (eq (at r-s1 0) 'err) (eq (at r-s2 0) 'err) (eq (at r-tg 0) 'err) (eq (at r-hi 0) 'err) h-ok)))\n"
-                  "    (if (and ok1 ok2 ok3 ok4 ok5) 100 0)))\n"
+                  "         (ok5 (and (eq (at r-s1 0) 'err) (eq (at r-s2 0) 'err) (eq (at r-tg 0) 'err)\n"
+                  "                   (eq (at r-tge 0) 'err) (equal (at r-tge 1) \"tg-owner-boom\")\n"
+                  "                   (eq (at r-tgo 0) 'ok) (equal (at r-tgo 1) \"tg-str-ok\")\n"
+                  "                   (eq r-tp 'tp-done) (fx= r-tc 21) (fx= r-cp 120)\n"
+                  "                   (eq (at r-hi 0) 'err) h-ok)))\n"
+                  "    (if (and ok1 ok2 ok3 ok4 ok5) 100\n"
+                  "      (fx+ (if ok1 0 1) (fx+ (if ok2 0 2) (fx+ (if ok3 0 4) (fx+ (if ok4 0 8) (if ok5 0 16))))))))\n"
+                  "(def test-tco-deep () -> i64 !try\n"
+                  "  (let ((a (run-tparam-loop 50000 'tp-done))\n"
+                  "        (b (cps-cnt 50000 (lambda ((v i64)) -> i64 v))))\n"
+                  "    (if (and (eq a 'tp-done) (fx= b 50000)) 77 0)))\n"
                   "(def test-print-err-in-try () -> i64 (!try !io)\n"
                   "  (let ((r (xa-try (lambda () (print-err \"PER_VISIBLE\") (error \"boom2\")))))\n"
                   "    (if (and (eq (at r 0) 'err) (equal (at r 1) \"boom2\")) 88 0)))\n"
@@ -200,11 +238,50 @@
                   "(def test-oom () -> i64 !try\n"
                   "  (let ((r (xa-try (lambda () (u8-vec-len (u8-vec-make 2097152 0))))))\n"
                   "    (if (eq (at r 0) 'err) 55 0)))\n"
-                  "(def test-oom-msg () -> i64 !try\n"
-                  "  (let* ((_pad (u8-vec-make 160000 65))\n"
-                  "         (r (xa-try (lambda () (let ((_a (u8-vec-make 2097152 0))) 1)))))\n"
-                  "    (if (eq (at r 0) 'err) 66 0)))\n"
+                  "(def- fill-cnt ((v !vec) (i i64)) -> i64 !try\n"
+                  "  (if (fx>= i (len v)) i\n"
+                  "    (let ((chk (xa-try (lambda () (u8-vec-make 512 65)))))\n"
+                  "      (if (eq (at chk 0) 'err) i\n"
+                  "        (fill-cnt (put v i (at chk 1)) (fx+ i 1))))))\n"
+                  "(def- fill-exact ((v !vec) (i i64) (n i64)) -> !vec !try\n"
+                  "  (if (fx>= i n) v\n"
+                  "    (let ((chk (xa-try (lambda () (u8-vec-make 512 65)))))\n"
+                  "      (fill-exact (put v i (at chk 1)) (fx+ i 1) n))))\n"
+                  "(def- oom-msg-loop ((k i64) (v vec)) -> bool !try\n"
+                  "  (if (fx<= k 0) t\n"
+                  "    (let ((r (xa-try (lambda () (error \"" big-msg "\")))))\n"
+                  "      (if (and (eq (at r 0) 'err) (equal (at r 1) \"\") (fx> (len v) 0))\n"
+                  "        (oom-msg-loop (fx- k 1) v)\n"
+                  "        nil))))\n"
+                  "(def- find-depth ((lo i64) (hi i64)) -> i64 !try\n"
+                  "  (if (fx>= lo hi) lo\n"
+                  "    (let* ((mid (fx/ (fx+ (fx+ lo hi) 1) 2))\n"
+                  "           (r (xa-try (lambda () (deep-rec mid)))))\n"
+                  "      (if (eq (at r 0) 'ok) (find-depth mid hi) (find-depth lo (fx- mid 1))))))\n"
+                  "(def- oom-at-depth ((d i64) (v vec)) -> i64 !try\n"
+                  "  (if (fx<= d 0)\n"
+                  "    (if (oom-msg-loop 10 v) 1 -100000)\n"
+                  "    (fx+ 1 (oom-at-depth (fx- d 1) v))))\n"
+                  "(def probe-fill-count () -> i64 !try\n"
+                  "  (let* ((_w1 (xa-try (lambda () 1)))\n"
+                  "         (_w2 (xa-try (lambda () (error \"w\"))))\n"
+                  "         (_d0 (find-depth 0 8192))\n"
+                  "         ((v !vec) (vec-make 1024 nil)))\n"
+                  "    (fill-cnt v 0)))\n"
+                  "(def test-oom-msg ((cnt i64)) -> i64 !try\n"
+                  "  (let* ((_w1 (xa-try (lambda () 1)))\n"
+                  "         (_w2 (xa-try (lambda () (error \"w\"))))\n"
+                  "         (d0 (find-depth 0 8192))\n"
+                  "         ((v !vec) (vec-make 1024 nil))\n"
+                  "         (v2 (fill-exact v 0 cnt))\n"
+                  "         (r-lt (xa-try (lambda () (u8-vec-len (u8-vec-make 3400 0)))))\n"
+                  "         (ok-many (oom-msg-loop 30 v2))\n"
+                  "         (near (if (fx> d0 40) (fx- d0 40) 0))\n"
+                  "         (ok-near (fx= (oom-at-depth near v2) (fx+ near 1)))\n"
+                  "         (r-eq (xa-try (lambda () (deep-rec d0)))))\n"
+                  "    (if (and (fx> d0 50) (eq (at r-lt 0) 'err) ok-many ok-near (eq (at r-eq 0) 'ok)) 66 0)))\n"
                   "(export-c \"test_matrix\" test-matrix () -> i64 :on-error -1)\n"
+                  "(export-c \"test_tco_deep\" test-tco-deep () -> i64 :on-error -9)\n"
                   "(export-c \"test_print_err_in_try\" test-print-err-in-try () -> i64 :on-error -6)\n"
                   "(export-c \"test_reent_bleed\" test-reent-bleed () -> i64 :on-error -7)\n"
                   "(export-c \"test_reent_try\" test-reent-try ((mode i64)) -> i64 :on-error -2)\n"
@@ -212,11 +289,12 @@
                   "(export-c \"test_alloc_churn\" test-alloc-churn ((n i64)) -> i64 :on-error -3)\n"
                   "(export-c \"test_arena_stats\" test-arena-stats () -> i64 :on-error -4)\n"
                   "(export-c \"test_oom\" test-oom () -> i64 :on-error -5)\n"
-                  "(export-c \"test_oom_msg\" test-oom-msg () -> i64 :on-error -8)\n")))
+                  "(export-c \"probe_fill_count\" probe-fill-count () -> i64 :on-error -10)\n"
+                  "(export-c \"test_oom_msg\" test-oom-msg ((cnt i64)) -> i64 :on-error -8)\n")))
          (_w2 (write-file js
                 (cat
                   "import fs from 'node:fs';\n"
-                  "const [,, wEh, wEmb, wOom] = process.argv;\n"
+                  "const [,, wEh, wNoeh, wEmb, wOomEh, wOomNoeh, wOomEmb] = process.argv;\n"
                   "const readStats = (e, ptr) => {\n"
                   "  const rc = e.alien_gc_stats(ptr);\n"
                   "  if (rc !== 0) return { rc };\n"
@@ -224,7 +302,7 @@
                   "  return { rc, alloc: dv.getBigInt64(ptr, true), live: dv.getBigInt64(ptr+8, true),\n"
                   "           peak: dv.getBigInt64(ptr+16, true), min: dv.getBigInt64(ptr+24, true), maj: dv.getBigInt64(ptr+32, true) };\n"
                   "};\n"
-                  "async function runOne(path, isEh) {\n"
+                  "async function runOne(path, isEh, hasTc) {\n"
                   "  let inst, marks = 0, arenaStats = null;\n"
                   "  const imports = { env: {\n"
                   "    host_mark: (a, b) => { marks++; return (a + b) | 0; },\n"
@@ -253,6 +331,10 @@
                   "  // Full xa-try matrix + zero post-error host side effects + zero even-depth stderr leak:\n"
                   "  const m = e.test_matrix();\n"
                   "  if (m !== 100n) throw new Error(path + ': test_matrix=' + m);\n"
+                  "  if (hasTc) {\n"
+                  "    const td = e.test_tco_deep();\n"
+                  "    if (td !== 77n) throw new Error(path + ': test_tco_deep=' + td);\n"
+                  "  }\n"
                   "  if (marks !== 0) throw new Error(path + ': post-error host side effect marks=' + marks);\n"
                   "  if (e.alien_out_len() !== 0) throw new Error(path + ': caught xa-try leaked stderr bytes=' + e.alien_out_len());\n"
                   "  // print-err inside xa-try MUST still write to stderr/outbuf and NOT bleed into caught error msg:\n"
@@ -296,23 +378,34 @@
                   "  e.alien_wasm_free(p, 64);\n"
                   "  return { initPages, s1 };\n"
                   "}\n"
-                  "const rEh = await runOne(wEh, true);\n"
-                  "const rEmb = await runOne(wEmb, false);\n"
-                  "// Catchable OOM under --wasm-embedded --wasm-max-pages 8:\n"
-                  "const { instance: oInst } = await WebAssembly.instantiate(fs.readFileSync(wOom), { env: { host_cb: () => 0, host_mark: () => 0 } });\n"
-                  "const oomRes = oInst.exports.test_oom();\n"
-                  "if (oomRes !== 55n) throw new Error('oomRes=' + oomRes);\n"
-                  "const oomMsg = oInst.exports.test_oom_msg();\n"
-                  "if (oomMsg !== 66n) throw new Error('oomMsg=' + oomMsg);\n"
+                  "const rEh = await runOne(wEh, true, true);\n"
+                  "const rNoeh = await runOne(wNoeh, false, true);\n"
+                  "const rEmb = await runOne(wEmb, false, false);\n"
+                  "// Catchable OOM + try_msg OOM empty-string fallback & EH $ssp/$fp/$tsb depth parity under --wasm-max-pages 12:\n"
+                  "for (const op of [wOomEh, wOomNoeh, wOomEmb]) {\n"
+                  "  const bytes = fs.readFileSync(op);\n"
+                  "  const { instance: oInst0 } = await WebAssembly.instantiate(bytes, { env: { host_cb: () => 0, host_mark: () => 0 } });\n"
+                  "  const oomRes = oInst0.exports.test_oom();\n"
+                  "  if (oomRes !== 55n) throw new Error(op + ': oomRes=' + oomRes);\n"
+                  "  const { instance: oInst1 } = await WebAssembly.instantiate(bytes, { env: { host_cb: () => 0, host_mark: () => 0 } });\n"
+                  "  const maxCnt = oInst1.exports.probe_fill_count();\n"
+                  "  if (maxCnt < 10n) throw new Error(op + ': maxCnt=' + maxCnt);\n"
+                  "  const { instance: oInst2 } = await WebAssembly.instantiate(bytes, { env: { host_cb: () => 0, host_mark: () => 0 } });\n"
+                  "  const oomMsg = oInst2.exports.test_oom_msg(maxCnt - 4n);\n"
+                  "  if (oomMsg !== 66n) throw new Error(op + ': oomMsg=' + oomMsg + ' maxCnt=' + maxCnt);\n"
+                  "}\n"
                   "console.log('PASS_ALL emb_pages=' + rEmb.initPages + ' peak=' + rEmb.s1.peak + ' min=' + rEmb.s1.min);\n")))
          (_c1 (run-ok "try_full EH compile" (list alien "--target" "wasm32-web" "--lib" "-O2" "--caps" "try,ffi,io" "--verify-ir" "--file" src "--out-obj" w-eh)))
+         (_c1b (run-ok "try_full noeh compile" (list alien "--target" "wasm32-web" "--lib" "-O2" "--wasm-no-eh" "--caps" "try,ffi,io" "--verify-ir" "--file" src "--out-obj" w-noeh)))
          (_c2 (run-ok "try_full emb compile" (list alien "--target" "wasm32-web" "--lib" "-O2" "--wasm-embedded" "--caps" "try,ffi,io" "--verify-ir" "--file" src "--out-obj" w-em)))
-         (_c3 (run-ok "try_oom emb compile" (list alien "--target" "wasm32-web" "--lib" "-O2" "--wasm-embedded" "--wasm-max-pages" "12" "--caps" "try,ffi,io" "--verify-ir" "--file" src "--out-obj" w-om)))
-         (rn (run-ok "node try_full" (list node js w-eh w-em w-om)))
+         (_c3a (run-ok "try_oom EH compile" (list alien "--target" "wasm32-web" "--lib" "-O2" "--wasm-compact" "--wasm-min-pages" "1" "--wasm-max-pages" "12" "--caps" "try,ffi,io" "--verify-ir" "--file" src "--out-obj" w-om-eh)))
+         (_c3b (run-ok "try_oom noeh compile" (list alien "--target" "wasm32-web" "--lib" "-O2" "--wasm-no-eh" "--wasm-compact" "--wasm-min-pages" "1" "--wasm-max-pages" "12" "--caps" "try,ffi,io" "--verify-ir" "--file" src "--out-obj" w-om-noeh)))
+         (_c3c (run-ok "try_oom emb compile" (list alien "--target" "wasm32-web" "--lib" "-O2" "--wasm-embedded" "--wasm-max-pages" "12" "--caps" "try,ffi,io" "--verify-ir" "--file" src "--out-obj" w-om-em)))
+         (rn (run-ok "node try_full" (list node js w-eh w-noeh w-em w-om-eh w-om-noeh w-om-em)))
          (_cn (if (s/contains rn "PASS_ALL") 0 (error (cat "node try_full bad out: " rn))))
          (_pb (print (cat "[PASS] node: " (s/trim rn))))
          (_cb (if (fx> (len bun) 0)
-                (let ((rb (run-ok "bun try_full" (list bun js w-eh w-em w-om))))
+                (let ((rb (run-ok "bun try_full" (list bun js w-eh w-noeh w-em w-om-eh w-om-noeh w-om-em))))
                   (if (s/contains rb "PASS_ALL")
                     (progn (print (cat "[PASS] bun: " (s/trim rb))) 0)
                     (error (cat "bun try_full bad out: " rb))))

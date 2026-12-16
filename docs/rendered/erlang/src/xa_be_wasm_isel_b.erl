@@ -1067,7 +1067,7 @@ xa_be_wasm_emit_tailcall_clo(Tm, Fx, Mc, Acc) ->
     lset(Ti2),
     op(26),
     op(26),
-    op(26),
+    lset(Ta),
     xa_be_wasm_epi(Fx, al_cdr(R2)),
     gget(xa_be_wasm_g_tg_ssp()),
     gget(xa_be_wasm_g_ssp()),

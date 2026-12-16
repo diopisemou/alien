@@ -6364,22 +6364,38 @@ xa_be_wasm_try_msg_body(Mc) ->
             Le = xa_be_wasm_lasterr(Mc),
             Scr24 = (xa_be_wasm_scratch(Mc) + 24),
             Scr60 = (xa_be_wasm_scratch(Mc) + 60),
-            AllocStr = case al_truthy(xa_be_wasm_o(Mc, "no-eh")) of
+            Noeh = (not al_null(xa_be_wasm_o(Mc, "no-eh"))),
+            AllocStr = case al_truthy(Noeh) of
                 true -> xa_be_wasm_asm(nil, lget(0), op(173), call_fn("rt_str_alloc", Mc));
                 false ->
                     xa_be_wasm_asm(
                         nil,
+                        gget(xa_be_wasm_g_ssp()),
+                        lset(3),
+                        gget(xa_be_wasm_g_fp()),
+                        lset(4),
+                        gget(xa_be_wasm_g_tsb()),
+                        lset(5),
                         try_(126),
                         lget(0),
                         op(173),
                         call_fn("rt_str_alloc", Mc),
                         catch_(xa_be_wasm_exit_tag()),
+                        lget(3),
+                        gset(xa_be_wasm_g_ssp()),
+                        lget(4),
+                        gset(xa_be_wasm_g_fp()),
+                        lget(5),
+                        gset(xa_be_wasm_g_tsb()),
                         i64(0),
                         end_()
                     )
             end,
             [
-                [127, 127, 126],
+                case al_truthy(Noeh) of
+                    true -> [127, 127, 126];
+                    false -> [127, 127, 126, 126, 126, 127]
+                end,
                 xa_be_wasm_asm(
                     nil,
                     i32(Scr24),

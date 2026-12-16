@@ -303648,13 +303648,17 @@ wI A34 ^ &27:tE &28:tE &29:tE &30:tE &31:tE !wI0 .A .LxI .QiIiIiIiIiIiIiIiIiIiIi
 
 ;; Restore outer tail-guard globals, validate the accumulated state on the call result, set `$mvn = 1`, and return.
 (def xa-be-wasm-tg-owner-exit (fx mc acc)
-  (xa-be-wasm-asm acc
-    (lset (get fx "ta")) (gget (xa-be-wasm-g-tg-state)) (lset (get fx "tprev"))
-    (lget (get fx "tb")) (gset (xa-be-wasm-g-tg-ssp))
-    (lget (get fx "tc")) (gset (xa-be-wasm-g-tg-state))
-    (lget (get fx "ta")) (lget (get fx "tprev"))
-    (call (nth 0 (xa-be-wasm-fn-info "rt_wasm_retguard_state" mc)))
-    (i32 1) (gset (xa-be-wasm-g-mvn)) (ret)))
+  (let ((noeh-chk (if (xa-be-wasm-try-noeh-p mc)
+                    (xa-be-wasm-asm nil (i32 (+ (xa-be-wasm-scratch mc) 60)) (mem 40 2 0) (if 64) (i64 0) (ret) (end))
+                    nil)))
+    (xa-be-wasm-asm acc
+      (lset (get fx "ta")) (gget (xa-be-wasm-g-tg-state)) (lset (get fx "tprev"))
+      (lget (get fx "tb")) (gset (xa-be-wasm-g-tg-ssp))
+      (lget (get fx "tc")) (gset (xa-be-wasm-g-tg-state))
+      (xa-be-wasm-acc-append noeh-chk)
+      (lget (get fx "ta")) (lget (get fx "tprev"))
+      (call (nth 0 (xa-be-wasm-fn-info "rt_wasm_retguard_state" mc)))
+      (i32 1) (gset (xa-be-wasm-g-mvn)) (ret))))
 
 ;; Body of rt_wasm_restore_state(ssp fp ad fc cs ir): reinstate the activation state an export-c wrapper or the entry
 ;; point saved on entry, releasing the arenas and FFI buffers the activation left behind.
@@ -307909,7 +307913,7 @@ wI A34 ^ &27:tE &28:tE &29:tE &30:tE &31:tE !wI0 .A .LxI .QiIiIiIiIiIiIiIiIiIiIi
       (tg-tc
        (let ((ta (get fx "ta")) (ti2 (get fx "ti2")) (cty (xa-be-wasm-clo-type)))
          (cons (xa-be-wasm-asm (car r2)
-                 (lset ti2) (op 26) (op 26) (op 26)
+                 (lset ti2) (op 26) (op 26) (lset ta)
                  (xa-be-wasm-epi fx (cdr r2))
                  (gget (xa-be-wasm-g-tg-ssp)) (gget (xa-be-wasm-g-ssp)) (op 81) (if 64)
                  (xa-be-wasm-tg-upd tg)
@@ -324043,12 +324047,20 @@ wI A34 ^ &27:tE &28:tE &29:tE &30:tE &31:tE !wI0 .A .LxI .QiIiIiIiIiIiIiIiIiIiIi
     (let* ((le (xa-be-wasm-lasterr mc))
            (scr24 (+ (xa-be-wasm-scratch mc) 24))
            (scr60 (+ (xa-be-wasm-scratch mc) 60))
-           (alloc-str (if (xa-be-wasm-o mc "no-eh")
+           (noeh (not (null (xa-be-wasm-o mc "no-eh"))))
+           (alloc-str (if noeh
                         (xa-be-wasm-asm nil (lget 0) (op 173) (call-fn "rt_str_alloc" mc))
                         (xa-be-wasm-asm nil
+                          (gget (xa-be-wasm-g-ssp)) (lset 3)
+                          (gget (xa-be-wasm-g-fp)) (lset 4)
+                          (gget (xa-be-wasm-g-tsb)) (lset 5)
                           (try 126) (lget 0) (op 173) (call-fn "rt_str_alloc" mc)
-                          (catch (xa-be-wasm-exit-tag)) (i64 0) (end)))))
-      (list (list 127 127 126)
+                          (catch (xa-be-wasm-exit-tag))
+                          (lget 3) (gset (xa-be-wasm-g-ssp))
+                          (lget 4) (gset (xa-be-wasm-g-fp))
+                          (lget 5) (gset (xa-be-wasm-g-tsb))
+                          (i64 0) (end)))))
+      (list (if noeh (list 127 127 126) (list 127 127 126 126 126 127))
         (xa-be-wasm-asm nil
           (i32 scr24) (mem 40 2 0) (lset 0)
           (i32 le) (lset 1)

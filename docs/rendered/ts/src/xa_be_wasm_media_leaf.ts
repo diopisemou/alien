@@ -5940,22 +5940,35 @@ export function xaBeWasmTryMsgBody(mc: unknown): unknown {
     const le = xaBeWasmLasterr(mc);
     const scr24 = (xaBeWasmScratch(mc) + 24n);
     const scr60 = (xaBeWasmScratch(mc) + 60n);
+    const noeh = al_bool((!(xaBeWasmO(mc, "no-eh") === null)));
     const allocStr = (
-      al_truthy(xaBeWasmO(mc, "no-eh"))
+      al_truthy(noeh)
         ? xaBeWasmAsm(null, lget(0n), op(173n), callFn("rt_str_alloc", mc))
         : xaBeWasmAsm(
           null,
+          gget(xaBeWasmGSsp()),
+          lset(3n),
+          gget(xaBeWasmGFp()),
+          lset(4n),
+          gget(xaBeWasmGTsb()),
+          lset(5n),
           try_(126n),
           lget(0n),
           op(173n),
           callFn("rt_str_alloc", mc),
           catch_(xaBeWasmExitTag()),
+          lget(3n),
+          gset(xaBeWasmGSsp()),
+          lget(4n),
+          gset(xaBeWasmGFp()),
+          lget(5n),
+          gset(xaBeWasmGTsb()),
           i64(0n),
           end()
         )
     );
     return [
-      [127n, 127n, 126n],
+      (al_truthy(noeh) ? [127n, 127n, 126n] : [127n, 127n, 126n, 126n, 126n, 127n]),
       xaBeWasmAsm(
         null,
         i32(scr24),

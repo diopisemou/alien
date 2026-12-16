@@ -1095,7 +1095,7 @@ func xaBeWasmEmitTailcallClo(tm any, fx any, mc any, acc any) any {
 			lset(ti2),
 			op(26),
 			op(26),
-			op(26),
+			lset(ta),
 			xaBeWasmEpi(fx, alTail(r2)),
 			gget(xaBeWasmGTgSsp()),
 			gget(xaBeWasmGSsp()),

@@ -1682,13 +1682,17 @@
 
 ;; Restore outer tail-guard globals, validate the accumulated state on the call result, set `$mvn = 1`, and return.
 (def xa-be-wasm-tg-owner-exit (fx mc acc)
-  (xa-be-wasm-asm acc
-    (lset (get fx "ta")) (gget (xa-be-wasm-g-tg-state)) (lset (get fx "tprev"))
-    (lget (get fx "tb")) (gset (xa-be-wasm-g-tg-ssp))
-    (lget (get fx "tc")) (gset (xa-be-wasm-g-tg-state))
-    (lget (get fx "ta")) (lget (get fx "tprev"))
-    (call (nth 0 (xa-be-wasm-fn-info "rt_wasm_retguard_state" mc)))
-    (i32 1) (gset (xa-be-wasm-g-mvn)) (ret)))
+  (let ((noeh-chk (if (xa-be-wasm-try-noeh-p mc)
+                    (xa-be-wasm-asm nil (i32 (+ (xa-be-wasm-scratch mc) 60)) (mem 40 2 0) (if 64) (i64 0) (ret) (end))
+                    nil)))
+    (xa-be-wasm-asm acc
+      (lset (get fx "ta")) (gget (xa-be-wasm-g-tg-state)) (lset (get fx "tprev"))
+      (lget (get fx "tb")) (gset (xa-be-wasm-g-tg-ssp))
+      (lget (get fx "tc")) (gset (xa-be-wasm-g-tg-state))
+      (xa-be-wasm-acc-append noeh-chk)
+      (lget (get fx "ta")) (lget (get fx "tprev"))
+      (call (nth 0 (xa-be-wasm-fn-info "rt_wasm_retguard_state" mc)))
+      (i32 1) (gset (xa-be-wasm-g-mvn)) (ret))))
 
 ;; Body of rt_wasm_restore_state(ssp fp ad fc cs ir): reinstate the activation state an export-c wrapper or the entry
 ;; point saved on entry, releasing the arenas and FFI buffers the activation left behind.

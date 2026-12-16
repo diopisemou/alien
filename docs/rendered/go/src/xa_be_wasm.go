@@ -3787,6 +3787,7 @@ func xaBeWasmTgOwnerEnter(tg any, fx_2 any, acc any) any {
 
 // Restore outer tail-guard globals, validate the accumulated state on the call result, set `$mvn = 1`, and return.
 func xaBeWasmTgOwnerExit(fx_2 any, mc any, acc any) any {
+	noehChk := func() any { if alTruthy(xaBeWasmTryNoehP(mc)) { return xaBeWasmAsm(nil, i32((xaBeWasmScratch(mc) + 60)), mem(40, 2, 0), if_(64), i64(0), ret(), end()) }; return nil }()
 	return xaBeWasmAsm(
 		acc,
 		lset(alGet(fx_2, "ta")),
@@ -3796,6 +3797,7 @@ func xaBeWasmTgOwnerExit(fx_2 any, mc any, acc any) any {
 		gset(xaBeWasmGTgSsp()),
 		lget(alGet(fx_2, "tc")),
 		gset(xaBeWasmGTgState()),
+		xaBeWasmAccAppend(noehChk),
 		lget(alGet(fx_2, "ta")),
 		lget(alGet(fx_2, "tprev")),
 		call(nth(0, xaBeWasmFnInfo("rt_wasm_retguard_state", mc))),

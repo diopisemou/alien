@@ -916,7 +916,7 @@ pub fn xa_be_wasm_emit_tailcall_clo(tm: Val, fx: Val, mc: Val, acc: Val) -> Val 
                 lset(ti2),
                 op(26),
                 op(26),
-                op(26),
+                lset(ta),
                 xa_be_wasm_epi(fx, tail(r2)),
                 gget(xa_be_wasm_g_tg_ssp()),
                 gget(xa_be_wasm_g_ssp()),

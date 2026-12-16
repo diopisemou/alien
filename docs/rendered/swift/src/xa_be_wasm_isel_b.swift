@@ -813,7 +813,7 @@ func xaBeWasmEmitTailcallClo(_ tm: Any?, _ fx: Any?, _ mc: Any?, _ acc: Any?) ->
             lset(ti2),
             op(26),
             op(26),
-            op(26),
+            lset(ta),
             xaBeWasmEpi(fx, r2.1),
             gget(xaBeWasmGTgSsp()),
             gget(xaBeWasmGSsp()),

@@ -2461,9 +2461,13 @@ xa_be_wasm_tg_owner_enter(Tg, Fx, Acc) ->
 
 %% Restore outer tail-guard globals, validate the accumulated state on the call result, set `$mvn = 1`, and return.
 xa_be_wasm_tg_owner_exit(Fx, Mc, Acc) ->
+    NoehChk = case al_truthy(xa_be_wasm_try_noeh_p(Mc)) of
+        true -> xa_be_wasm_asm(nil, [i32((xa_be_wasm_scratch(Mc) + 60)), mem(40, 2, 0), nil, i64(0), ret(), end_()]);
+        false -> nil
+    end,
     xa_be_wasm_asm(
         Acc,
-        [lset(maps:get("ta", Fx, nil)), gget(xa_be_wasm_g_tg_state()), lset(maps:get("tprev", Fx, nil)), lget(maps:get("tb", Fx, nil)), gset(xa_be_wasm_g_tg_ssp()), lget(maps:get("tc", Fx, nil)), gset(xa_be_wasm_g_tg_state()), lget(maps:get("ta", Fx, nil)), lget(maps:get("tprev", Fx, nil)), call(al_nth(0, xa_be_wasm_fn_info("rt_wasm_retguard_state", Mc))), i32(1), gset(xa_be_wasm_g_mvn()), ret()]
+        [lset(maps:get("ta", Fx, nil)), gget(xa_be_wasm_g_tg_state()), lset(maps:get("tprev", Fx, nil)), lget(maps:get("tb", Fx, nil)), gset(xa_be_wasm_g_tg_ssp()), lget(maps:get("tc", Fx, nil)), gset(xa_be_wasm_g_tg_state()), xa_be_wasm_acc_append(NoehChk), lget(maps:get("ta", Fx, nil)), lget(maps:get("tprev", Fx, nil)), call(al_nth(0, xa_be_wasm_fn_info("rt_wasm_retguard_state", Mc))), i32(1), gset(xa_be_wasm_g_mvn()), ret()]
     ).
 
 %% Body of rt_wasm_restore_state(ssp fp ad fc cs ir): reinstate the activation state an export-c wrapper or the entry

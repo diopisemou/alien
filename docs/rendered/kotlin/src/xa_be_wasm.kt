@@ -3502,6 +3502,21 @@ fun xaBeWasmTgOwnerEnter(tg: Any?, fx_2: Any?, acc: Any?): Any? {
 
 // Restore outer tail-guard globals, validate the accumulated state on the call result, set `$mvn = 1`, and return.
 fun xaBeWasmTgOwnerExit(fx_2: Any?, mc: Any?, acc: Any?): Any? {
+    val noehChk = run {
+        if (xaBeWasmTryNoehP(mc) != null) {
+            xaBeWasmAsm(
+                null,
+                i32(xaBeWasmScratch(mc) + 60L),
+                mem(40L, 2L, 0L),
+                `if`(64L),
+                i64(0L),
+                ret(),
+                end()
+            )
+        } else {
+            null
+        }
+    }
     return xaBeWasmAsm(
         acc,
         lset(fx_2["ta"]),
@@ -3511,6 +3526,7 @@ fun xaBeWasmTgOwnerExit(fx_2: Any?, mc: Any?, acc: Any?): Any? {
         gset(xaBeWasmGTgSsp()),
         lget(fx_2["tc"]),
         gset(xaBeWasmGTgState()),
+        xaBeWasmAccAppend(noehChk),
         lget(fx_2["ta"]),
         lget(fx_2["tprev"]),
         call(nth(0L, xaBeWasmFnInfo("rt_wasm_retguard_state", mc))),

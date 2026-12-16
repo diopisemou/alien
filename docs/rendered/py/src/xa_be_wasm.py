@@ -2491,7 +2491,12 @@ def xa_be_wasm_tg_owner_enter(tg, fx, acc):
 
 # Restore outer tail-guard globals, validate the accumulated state on the call result, set `$mvn = 1`, and return.
 def xa_be_wasm_tg_owner_exit(fx, mc, acc):
-    return xa_be_wasm_asm(acc, lset(fx.get("ta")), gget(xa_be_wasm_g_tg_state()), lset(fx.get("tprev")), lget(fx.get("tb")), gset(xa_be_wasm_g_tg_ssp()), lget(fx.get("tc")), gset(xa_be_wasm_g_tg_state()), lget(fx.get("ta")), lget(fx.get("tprev")), call(nth(0, xa_be_wasm_fn_info("rt_wasm_retguard_state", mc))), i32(1), gset(xa_be_wasm_g_mvn()), ret())
+    noeh_chk = (
+        xa_be_wasm_asm(None, i32((xa_be_wasm_scratch(mc) + 60)), mem(40, 2, 0), if_(64), i64(0), ret(), end())
+        if al_truthy(xa_be_wasm_try_noeh_p(mc))
+        else None
+    )
+    return xa_be_wasm_asm(acc, lset(fx.get("ta")), gget(xa_be_wasm_g_tg_state()), lset(fx.get("tprev")), lget(fx.get("tb")), gset(xa_be_wasm_g_tg_ssp()), lget(fx.get("tc")), gset(xa_be_wasm_g_tg_state()), xa_be_wasm_acc_append(noeh_chk), lget(fx.get("ta")), lget(fx.get("tprev")), call(nth(0, xa_be_wasm_fn_info("rt_wasm_retguard_state", mc))), i32(1), gset(xa_be_wasm_g_mvn()), ret())
 
 # Body of rt_wasm_restore_state(ssp fp ad fc cs ir): reinstate the activation state an export-c wrapper or the entry
 # point saved on entry, releasing the arenas and FFI buffers the activation left behind.

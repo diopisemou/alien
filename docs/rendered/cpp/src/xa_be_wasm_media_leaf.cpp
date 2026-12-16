@@ -7878,24 +7878,50 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
     const auto le = xa_be_wasm_lasterr(mc);
     const auto scr24 = (xa_be_wasm_scratch(mc) + int64_t{24});
     const auto scr60 = (xa_be_wasm_scratch(mc) + int64_t{60});
+    const auto noeh = (!(al_is_null(xa_be_wasm_o(mc, "no-eh"))));
     const auto alloc_str = [&]() -> AlVal {
-      if (al_truthy(xa_be_wasm_o(mc, "no-eh"))) {
+      if (al_truthy(noeh)) {
         return xa_be_wasm_asm(nullptr, lget(int64_t{0}), op(int64_t{173}), call_fn("rt_str_alloc", mc));
       } else {
         return xa_be_wasm_asm(
           nullptr,
+          gget(xa_be_wasm_g_ssp()),
+          lset(int64_t{3}),
+          gget(xa_be_wasm_g_fp()),
+          lset(int64_t{4}),
+          gget(xa_be_wasm_g_tsb()),
+          lset(int64_t{5}),
           try_(int64_t{126}),
           lget(int64_t{0}),
           op(int64_t{173}),
           call_fn("rt_str_alloc", mc),
           catch_(xa_be_wasm_exit_tag()),
+          lget(int64_t{3}),
+          gset(xa_be_wasm_g_ssp()),
+          lget(int64_t{4}),
+          gset(xa_be_wasm_g_fp()),
+          lget(int64_t{5}),
+          gset(xa_be_wasm_g_tsb()),
           i64(int64_t{0}),
           end()
         );
       }
     }();
     return al_list(
-      al_list(int64_t{127}, int64_t{127}, int64_t{126}),
+      [&]() -> AlVal {
+        if (al_truthy(noeh)) {
+          return al_list(int64_t{127}, int64_t{127}, int64_t{126});
+        } else {
+          return al_list(
+            int64_t{127},
+            int64_t{127},
+            int64_t{126},
+            int64_t{126},
+            int64_t{126},
+            int64_t{127}
+          );
+        }
+      }(),
       xa_be_wasm_asm(
         nullptr,
         i32(scr24),

@@ -907,7 +907,7 @@ function xaBeWasmEmitTailcallClo(tm, fx, mc, acc) {
         lset(ti2),
         op(26n),
         op(26n),
-        op(26n),
+        lset(ta),
         xaBeWasmEpi(fx, tail(r2)),
         gget(xaBeWasmGTgSsp()),
         gget(xaBeWasmGSsp()),

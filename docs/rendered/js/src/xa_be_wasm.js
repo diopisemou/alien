@@ -2813,7 +2813,12 @@ function xaBeWasmTgOwnerEnter(tg, fx_2, acc) {
 
 /** Restore outer tail-guard globals, validate the accumulated state on the call result, set `$mvn = 1`, and return. */
 function xaBeWasmTgOwnerExit(fx_2, mc, acc) {
-  return xaBeWasmAsm(acc, lset((fx_2.get("ta") ?? null)), gget(xaBeWasmGTgState()), lset((fx_2.get("tprev") ?? null)), lget((fx_2.get("tb") ?? null)), gset(xaBeWasmGTgSsp()), lget((fx_2.get("tc") ?? null)), gset(xaBeWasmGTgState()), lget((fx_2.get("ta") ?? null)), lget((fx_2.get("tprev") ?? null)), call(nth(0n, xaBeWasmFnInfo("rt_wasm_retguard_state", mc))), i32(1n), gset(xaBeWasmGMvn()), ret());
+  const noehChk = (
+    al_truthy(xaBeWasmTryNoehP(mc))
+      ? xaBeWasmAsm(null, i32((xaBeWasmScratch(mc) + 60n)), mem(40n, 2n, 0n), if_(64n), i64(0n), ret(), end())
+      : null
+  );
+  return xaBeWasmAsm(acc, lset((fx_2.get("ta") ?? null)), gget(xaBeWasmGTgState()), lset((fx_2.get("tprev") ?? null)), lget((fx_2.get("tb") ?? null)), gset(xaBeWasmGTgSsp()), lget((fx_2.get("tc") ?? null)), gset(xaBeWasmGTgState()), xaBeWasmAccAppend(noehChk), lget((fx_2.get("ta") ?? null)), lget((fx_2.get("tprev") ?? null)), call(nth(0n, xaBeWasmFnInfo("rt_wasm_retguard_state", mc))), i32(1n), gset(xaBeWasmGMvn()), ret());
 }
 
 /**

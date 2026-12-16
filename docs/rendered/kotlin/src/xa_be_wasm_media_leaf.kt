@@ -5682,24 +5682,37 @@ fun xaBeWasmTryMsgBody(mc: Any?): Any? {
         val le = xaBeWasmLasterr(mc)
         val scr24 = xaBeWasmScratch(mc) + 24L
         val scr60 = xaBeWasmScratch(mc) + 60L
+        val noeh = (xaBeWasmO(mc, "no-eh")) != null
         val allocStr = run {
-            if ((xaBeWasmO(mc, "no-eh")) != null) {
+            if (noeh != null) {
                 xaBeWasmAsm(null, lget(0L), op(173L), callFn("rt_str_alloc", mc))
             } else {
                 xaBeWasmAsm(
                     null,
+                    gget(xaBeWasmGSsp()),
+                    lset(3L),
+                    gget(xaBeWasmGFp()),
+                    lset(4L),
+                    gget(xaBeWasmGTsb()),
+                    lset(5L),
                     `try`(126L),
                     lget(0L),
                     op(173L),
                     callFn("rt_str_alloc", mc),
                     catch(xaBeWasmExitTag()),
+                    lget(3L),
+                    gset(xaBeWasmGSsp()),
+                    lget(4L),
+                    gset(xaBeWasmGFp()),
+                    lget(5L),
+                    gset(xaBeWasmGTsb()),
                     i64(0L),
                     end()
                 )
             }
         }
         return listOf(
-            listOf(127L, 127L, 126L),
+            if (noeh != null) listOf(127L, 127L, 126L) else listOf(127L, 127L, 126L, 126L, 126L, 127L),
             xaBeWasmAsm(
                 null,
                 i32(scr24),

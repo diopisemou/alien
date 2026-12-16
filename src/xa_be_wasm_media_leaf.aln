@@ -2637,12 +2637,20 @@
     (let* ((le (xa-be-wasm-lasterr mc))
            (scr24 (+ (xa-be-wasm-scratch mc) 24))
            (scr60 (+ (xa-be-wasm-scratch mc) 60))
-           (alloc-str (if (xa-be-wasm-o mc "no-eh")
+           (noeh (not (null (xa-be-wasm-o mc "no-eh"))))
+           (alloc-str (if noeh
                         (xa-be-wasm-asm nil (lget 0) (op 173) (call-fn "rt_str_alloc" mc))
                         (xa-be-wasm-asm nil
+                          (gget (xa-be-wasm-g-ssp)) (lset 3)
+                          (gget (xa-be-wasm-g-fp)) (lset 4)
+                          (gget (xa-be-wasm-g-tsb)) (lset 5)
                           (try 126) (lget 0) (op 173) (call-fn "rt_str_alloc" mc)
-                          (catch (xa-be-wasm-exit-tag)) (i64 0) (end)))))
-      (list (list 127 127 126)
+                          (catch (xa-be-wasm-exit-tag))
+                          (lget 3) (gset (xa-be-wasm-g-ssp))
+                          (lget 4) (gset (xa-be-wasm-g-fp))
+                          (lget 5) (gset (xa-be-wasm-g-tsb))
+                          (i64 0) (end)))))
+      (list (if noeh (list 127 127 126) (list 127 127 126 126 126 127))
         (xa-be-wasm-asm nil
           (i32 scr24) (mem 40 2 0) (lset 0)
           (i32 le) (lset 1)

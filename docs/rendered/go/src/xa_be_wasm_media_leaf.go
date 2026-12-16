@@ -6308,24 +6308,37 @@ func xaBeWasmTryMsgBody(mc any) any {
 		le := xaBeWasmLasterr(mc)
 		scr24 := (xaBeWasmScratch(mc) + 24)
 		scr60 := (xaBeWasmScratch(mc) + 60)
+		noeh := (!(xaBeWasmO(mc, "no-eh") == nil))
 		allocStr := func() any {
-			if alTruthy(xaBeWasmO(mc, "no-eh")) {
+			if alTruthy(noeh) {
 				return xaBeWasmAsm(nil, lget(0), op(173), callFn("rt_str_alloc", mc))
 			} else {
 				return xaBeWasmAsm(
 					nil,
+					gget(xaBeWasmGSsp()),
+					lset(3),
+					gget(xaBeWasmGFp()),
+					lset(4),
+					gget(xaBeWasmGTsb()),
+					lset(5),
 					try(126),
 					lget(0),
 					op(173),
 					callFn("rt_str_alloc", mc),
 					catch(xaBeWasmExitTag()),
+					lget(3),
+					gset(xaBeWasmGSsp()),
+					lget(4),
+					gset(xaBeWasmGFp()),
+					lget(5),
+					gset(xaBeWasmGTsb()),
 					i64(0),
 					end(),
 				)
 			}
 		}()
 		return []any{
-			[]any{127, 127, 126},
+			func() any { if alTruthy(noeh) { return []any{127, 127, 126} }; return []any{127, 127, 126, 126, 126, 127} }(),
 			xaBeWasmAsm(
 				nil,
 				i32(scr24),

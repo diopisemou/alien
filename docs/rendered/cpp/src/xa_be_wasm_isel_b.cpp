@@ -1586,7 +1586,7 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
       lset(ti2),
       op(int64_t{26}),
       op(int64_t{26}),
-      op(int64_t{26}),
+      lset(ta),
       xa_be_wasm_epi(fx, al_tail(r2)),
       gget(xa_be_wasm_g_tg_ssp()),
       gget(xa_be_wasm_g_ssp()),

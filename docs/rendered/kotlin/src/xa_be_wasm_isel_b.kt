@@ -885,7 +885,7 @@ fun xaBeWasmEmitTailcallClo(tm: Any?, fx: Any?, mc: Any?, acc: Any?): Any? {
                 lset(ti2),
                 op(26L),
                 op(26L),
-                op(26L),
+                lset(ta),
                 xaBeWasmEpi(fx, r2.second),
                 gget(xaBeWasmGTgSsp()),
                 gget(xaBeWasmGSsp()),

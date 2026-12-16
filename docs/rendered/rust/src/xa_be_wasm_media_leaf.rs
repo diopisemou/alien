@@ -6028,22 +6028,35 @@ pub fn xa_be_wasm_try_msg_body(mc: Val) -> Val {
         let le = xa_be_wasm_lasterr(mc);
         let scr24 = (xa_be_wasm_scratch(mc) + 24);
         let scr60 = (xa_be_wasm_scratch(mc) + 60);
-        let alloc_str = if al_truthy(&(xa_be_wasm_o(mc, "no-eh"))) {
+        let noeh = (!((xa_be_wasm_o(mc, "no-eh")).is_none()));
+        let alloc_str = if al_truthy(&(noeh)) {
             xa_be_wasm_asm(None, lget(0), op(173), call_fn("rt_str_alloc", mc))
         } else {
             xa_be_wasm_asm(
                 None,
+                gget(xa_be_wasm_g_ssp()),
+                lset(3),
+                gget(xa_be_wasm_g_fp()),
+                lset(4),
+                gget(xa_be_wasm_g_tsb()),
+                lset(5),
                 try_(126),
                 lget(0),
                 op(173),
                 call_fn("rt_str_alloc", mc),
                 catch(xa_be_wasm_exit_tag()),
+                lget(3),
+                gset(xa_be_wasm_g_ssp()),
+                lget(4),
+                gset(xa_be_wasm_g_fp()),
+                lget(5),
+                gset(xa_be_wasm_g_tsb()),
                 i64(0),
                 end()
             )
         };
         vec![
-            vec![127, 127, 126],
+            (if al_truthy(&(noeh)) { vec![127, 127, 126] } else { vec![127, 127, 126, 126, 126, 127] }),
             xa_be_wasm_asm(
                 None,
                 i32(scr24),
