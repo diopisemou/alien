@@ -1455,28 +1455,30 @@
 (def xa-be-a64-ev-same-op (ins ev evo lo hi)
   (cond
     ((fx>= lo hi) -1)
-    ((and (vecp (at evo lo)) (eq (car (at ev lo)) (car ins)) (fx= (xa-list-len (at ev lo)) (xa-list-len ins))
-          (or (fx< (xa-list-len ins) 3)
-              (equal (cdr (cdr (at ev lo))) (cdr (cdr ins)))
-              (and (fx= (xa-list-len ins) 3)
-                   (member (car ins) '(mvn-r neg-r clz rbit rev rev32)))
-              (and (fx= (xa-list-len ins) 4)
-                   (or (member (car ins) '(add-r sub-r adds-r subs-r mul and-r bic-r orr-r eor-r orn-r))
-                       (and (member (car ins) '(cmp-r-lsl cmp-r-lsr cmp-r-asr tst-r-lsl tst-r-lsr tst-r-asr))
-                            (equal (nth 3 (at ev lo)) (nth 3 ins)))))
-              (and (fx>= (xa-list-len ins) 4)
-                   (member (car ins) '(add-i sub-i add-i12 sub-i12 adds-i subs-i adds-i12 subs-i12 ror-i32 ror-i64
-                                       ldur-x ldr-x ldur-w ldr-w ldursw-x ldrsw-x ldur-h ldr-h ldursh-x ldrsh-x
-                                       ldur-b ldr-b ldursb-x ldrsb-x ldur-d ldr-d ubfm sbfm
-                                       and-bm and-bm0 orr-bm orr-bm0 eor-bm eor-bm0 tst-bm tst-bm0))
-                   (equal (cdr (cdr (cdr (at ev lo)))) (cdr (cdr (cdr ins)))))
-              (and (fx= (xa-list-len ins) 5)
-                   (or (member (car ins) '(csel csinc csinv csneg))
-                       (and (member (car ins) '(add-r-lsl add-r-lsr add-r-asr sub-r-lsl sub-r-lsr sub-r-asr
-                                                and-r-lsl and-r-lsr and-r-asr orr-r-lsl orr-r-lsr orr-r-asr
-                                                eor-r-lsl eor-r-lsr eor-r-asr ldr-rx ldr-rw ldrsw-rx ldr-rh ldrsh-rx
-                                                ldr-rb ldrsb-rx ldp-off))
-                            (equal (nth 4 (at ev lo)) (nth 4 ins)))))))
+    ((and (vecp (at evo lo))
+          (or (and (eq (car (at ev lo)) (car ins)) (fx= (xa-list-len (at ev lo)) (xa-list-len ins))
+                   (or (fx< (xa-list-len ins) 3)
+                       (equal (cdr (cdr (at ev lo))) (cdr (cdr ins)))
+                       (and (fx= (xa-list-len ins) 3)
+                            (member (car ins) '(mvn-r neg-r clz rbit rev rev32)))
+                       (and (fx= (xa-list-len ins) 4)
+                            (or (member (car ins) '(add-r sub-r adds-r subs-r mul and-r bic-r orr-r eor-r orn-r))
+                                (and (member (car ins) '(cmp-r-lsl cmp-r-lsr cmp-r-asr tst-r-lsl tst-r-lsr tst-r-asr))
+                                     (equal (nth 3 (at ev lo)) (nth 3 ins)))))
+                       (and (fx>= (xa-list-len ins) 4)
+                            (member (car ins) '(add-i sub-i add-i12 sub-i12 adds-i subs-i adds-i12 subs-i12 ror-i32 ror-i64
+                                                ldur-x ldr-x ldur-w ldr-w ldursw-x ldrsw-x ldur-h ldr-h ldursh-x ldrsh-x
+                                                ldur-b ldr-b ldursb-x ldrsb-x ldur-d ldr-d ubfm sbfm
+                                                and-bm and-bm0 orr-bm orr-bm0 eor-bm eor-bm0 tst-bm tst-bm0))
+                            (equal (cdr (cdr (cdr (at ev lo)))) (cdr (cdr (cdr ins)))))
+                       (and (fx= (xa-list-len ins) 5)
+                            (or (member (car ins) '(csel csinc csinv csneg))
+                                (and (member (car ins) '(add-r-lsl add-r-lsr add-r-asr sub-r-lsl sub-r-lsr sub-r-asr
+                                                         and-r-lsl and-r-lsr and-r-asr orr-r-lsl orr-r-lsr orr-r-asr
+                                                         eor-r-lsl eor-r-lsr eor-r-asr ldr-rx ldr-rw ldrsw-rx ldr-rh ldrsh-rx
+                                                         ldr-rb ldrsb-rx ldp-off))
+                                     (equal (nth 4 (at ev lo)) (nth 4 ins)))))))
+              (eq (xa-be-a64-ev-sh-base (car ins)) (car (at ev lo))) (eq (car ins) (xa-be-a64-ev-sh-base (car (at ev lo))))))
      lo)
     (t (xa-be-a64-ev-same-op ins ev evo (fx+ lo 1) hi))))
 
@@ -1903,9 +1905,17 @@
     ((or (member (car (at iv s)) '(lbl mov-rr fmov-dd)) (xa-be-a64-ev-br-p (at iv s))) (xa-be-a64-ev-ops-of iv (fx+ s 1) e acc))
     (t (xa-be-a64-ev-ops-of iv (fx+ s 1) e (cons (car (at iv s)) acc)))))
 
-;; True when list `a` is a prefix of list `b`.
+;; Unshifted base opcode of a peephole-fused shifted ALU/compare op, or nil.
+(def- xa-be-a64-ev-sh-base (op)
+  (case op ((add-r-lsl add-r-lsr add-r-asr) 'add-r) ((sub-r-lsl sub-r-lsr sub-r-asr) 'sub-r)
+    ((and-r-lsl and-r-lsr and-r-asr) 'and-r) ((orr-r-lsl orr-r-lsr orr-r-asr) 'orr-r) ((eor-r-lsl eor-r-lsr eor-r-asr) 'eor-r)
+    ((cmp-r-lsl cmp-r-lsr cmp-r-asr) 'cmp-r) ((tst-r-lsl tst-r-lsr tst-r-asr) 'tst-r) (else nil)))
+
+;; True when list `a` is a prefix of list `b` (exact op or shifted<->unshifted ALU/compare base match).
 (def- xa-be-a64-ev-ops-prefix-p (a b)
-  (cond ((null a) t) ((null b) nil) ((eq (car a) (car b)) (xa-be-a64-ev-ops-prefix-p (cdr a) (cdr b))) (t nil)))
+  (cond ((null a) t) ((null b) nil)
+    ((or (eq (car a) (car b)) (eq (xa-be-a64-ev-sh-base (car a)) (car b)) (eq (car a) (xa-be-a64-ev-sh-base (car b))))
+     (xa-be-a64-ev-ops-prefix-p (cdr a) (cdr b))) (t nil)))
 
 ;; True when v[s, e) holds a branch.
 (def- xa-be-a64-ev-br-in-p (iv s e)
@@ -2352,20 +2362,40 @@
                 (cons (cat " (" (cat (str j) (cat " " (cat og (if (string-eq-at og 0 "(rt trap") " 0)" " 1)"))))) acc)
                 bound))))))))
 
-;; `(site ...)` texts on `acc`: every recognized cold-safepoint save plan of xa-be-a64-csp-ev-plan (`(rt alloc)` slow
-;; paths and bridge saves included), and an empty `(site J (plan))` for each bound AIR call converted to a cold
-;; safepoint (MIR flag 256, `bound`) whose call saves nothing.
+;; True when `v[j, n)` tears down its local frame (`mov-rr 31 29; ldp-post 29 30 31 2`) straight-line before any cut/store.
+(def- xa-be-a64-ev-td-after-p (v j n)
+  (cond ((fx>= j n) nil)
+    ((and (fx< (fx+ j 1) n) (equal (at v j) '(mov-rr 31 29)) (equal (at v (fx+ j 1)) '(ldp-post 29 30 31 2))) t)
+    ((or (xa-be-a64-csp-ev-scut-p (at v j)) (pairp (xa-be-a64-csp-ev-st-span (at v j)))) nil)
+    (t (xa-be-a64-ev-td-after-p v (fx+ j 1) n))))
+(def- xa-be-a64-ev-site-ok-p (v sp k s n e gc-p)
+  (or (xa-be-a64-csp-ev-site-p v sp k s n e gc-p)
+      (and gc-p
+           (let* ((off (nth 2 e)) (si (xa-be-a64-csp-ev-last-store sp (fx- k 1) s off))
+                  (ri (if (and (fx>= si 0) (member e (xa-be-a64-csp-ev-acc-ents v sp si nil))
+                               (xa-be-a64-csp-ev-no-load-p sp (fx+ si 1) k off))
+                        (xa-be-a64-csp-ev-first-touch v sp (fx+ k 1) n off t) -1)))
+             (and (fx>= ri 0) (member e (xa-be-a64-csp-ev-acc-ents v sp ri t)) (xa-be-a64-ev-td-after-p v (fx+ ri 1) n))))))
+(def- xa-be-a64-ev-plan (ss v sp k s n nn acc)
+  (if (null ss) acc
+    (let ((e (car ss)))
+      (xa-be-a64-ev-plan (cdr ss) v sp k s n nn
+        (if (and (not (member e acc)) (xa-be-a64-ev-site-ok-p v sp k s n e (equal (xa-be-a64-csp-ev-class e nn) "val"))) (cons e acc) acc)))))
+(def- xa-be-a64-ev-bl-sites (v sp i n nn acc skip)
+  (cond ((fx>= i n) acc)
+    ((and (eq (car (at v i)) 'bl) (not (has skip i)))
+     (let* ((s (xa-be-a64-csp-ev-run-start v (fx- i 1)))
+            (pl (xa-be-a64-ev-plan (xa-be-a64-csp-ev-saves v sp s i nil) v sp i s n nn nil)))
+       (xa-be-a64-ev-bl-sites v sp (fx+ i 1) n nn
+         (if (null pl) acc (cons (cat " (site " (cat (str i) (cat " (plan" (cat (xa-join-rev (xa-be-a64-csp-ev-plan-text pl nn nil)) "))")))) acc)) skip)))
+    (t (xa-be-a64-ev-bl-sites v sp (fx+ i 1) n nn acc skip))))
+;; `(site ...)` texts on `acc` (recognized cold-safepoint saves incl. mini-frame teardowns, plus empty plans for converted sites).
 (def- xa-be-a64-ev-sites (v sp n nn bound acc)
-  (if (null bound)
-    acc
-    (let* ((b (car bound))
-           (j (nth 0 b)))
+  (if (null bound) acc
+    (let* ((b (car bound)) (j (nth 0 b)) (s (xa-be-a64-csp-ev-run-start v (fx- j 1))))
       (xa-be-a64-ev-sites v sp n nn (cdr bound)
-        (if (and (not (fx= (fxand (nth 4 b) 256) 0))
-                 (null (xa-be-a64-csp-ev-plan (xa-be-a64-csp-ev-saves v sp (xa-be-a64-csp-ev-run-start v (fx- j 1)) j nil)
-                         v sp j (xa-be-a64-csp-ev-run-start v (fx- j 1)) n nn nil)))
-          (cons (cat " (site " (cat (str j) " (plan))")) acc)
-          acc)))))
+        (if (and (not (fx= (fxand (nth 4 b) 256) 0)) (null (xa-be-a64-ev-plan (xa-be-a64-csp-ev-saves v sp s j nil) v sp j s n nn nil)))
+          (cons (cat " (site " (cat (str j) " (plan))")) acc) acc)))))
 
 ;; Set of the machine call indices of the bound AIR calls `bound` (`(j bid idx path flags)`) that are no cold safepoint
 ;; (MIR flag 256 clear): their frame stores and loads are spills, never a save plan.
@@ -2947,7 +2977,7 @@
          (seq (xa-be-a64-ev-seq runs afn n nil 0 (map) nil))
          (imap (xa-be-a64-ev-seq-text seq afn runs nil))
          (sp (xa-be-a64-csp-ev-spans v 0 n nil nil nil))
-         (sites (xa-be-a64-ev-sites v sp n (car fp) (cdr cr) (xa-be-a64-csp-ev-sites v sp 0 n (car fp) nil (xa-be-a64-ev-ordinary (cdr cr) (map)))))
+         (sites (xa-be-a64-ev-sites v sp n (car fp) (cdr cr) (xa-be-a64-ev-bl-sites v sp 0 n (car fp) nil (xa-be-a64-ev-ordinary (cdr cr) (map)))))
          (hs (xa-be-a64-ev-sel-runs seq nil nil))
          (csp (xa-cat5 (xa-cat4 "(csp-v1 " (str (car fp)) " " (str (cdr fp)))
                 (xa-cat4 " (imap (fn " (xa-ir-sexp-esc (str (xa-air-fn-name afn))) ")" (xa-join-rev imap))

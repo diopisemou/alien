@@ -315,9 +315,15 @@
       nil
       (cat "@" (str s) ": duplicate range is no copy of its instruction's hot range"))))
 
-;; True when list `a` is a prefix of list `b` (`equal` elements).
+;; True when list `a` is a prefix of list `b` (exact opcode match or peephole-fused shifted<->unshifted ALU/compare base).
 (def- xav-a64-csp-prefix-p ((a list) (b list)) -> bool
-  (cond ((null a) t) ((null b) nil) ((equal (car a) (car b)) (xav-a64-csp-prefix-p (cdr a) (cdr b))) (t nil)))
+  (cond
+    ((null a) t)
+    ((null b) nil)
+    ((let ((oa (car a)) (ob (car b)))
+       (or (equal oa ob) (eq (xav-a64-csp-sh-base oa) ob) (eq oa (xav-a64-csp-sh-base ob))))
+     (xav-a64-csp-prefix-p (cdr a) (cdr b)))
+    (t nil)))
 
 ;; True when v[s, e) holds a branch.
 (def- xav-a64-csp-has-br-p ((v vec) (s i64) (e i64)) -> bool
@@ -2351,23 +2357,27 @@
               (put (xav-a64-st-clone st) 23 (if (fx= nv 0) (del es w) (put es w nv))))))
         st))))
 
-;; Drop each spilled `4000+off` consts marker whose `x29` word `[off, off + 8)` store `ins` may overwrite (any span on a
-;; stack base, every key on a frame pointer of unknown offset), skipping in O(1) when no `4000` spill sentinel is present.
+;; Drop each spilled `4000+off` (`ro`) and `7000+off` (`ubnd`) consts marker whose `x29` word `[off, off + 8)` store `ins`
+;; may overwrite (any span on a stack base, every key on a frame pointer of unknown offset), skipping in O(1) when absent.
 (def xav-a64-consts-slot-inval ((c xai-int-int-map) (ins list) (st vec)) -> xai-int-int-map
-  (if (not (has c 4000))
+  (if (not (or (has c 4000) (has c 7000)))
     c
     (bind (is-st base lo hi) (xav-a64-store-span ins)
       (if (not is-st)
         c
         (bind (is-stk boff) (xav-a64-stk-base-off base st)
           (let ((fpo (at st 3)) (alo (fx+ boff lo)) (ahi (fx+ boff hi))
-                (all (and (not is-stk) (fx< base 31) (xav-a64-frame-ptr-reg-p base st))))
+                (all (and (not is-stk) (fx< base 31) (not (fx= base 28)) (not (has (at st 14) base))
+                          (xav-a64-frame-ptr-reg-p base st))))
             (if (and (not is-stk) (not all))
               c
               (map-fold (lambda ((m xai-int-int-map) (k i64) _v) -> xai-int-int-map
-                          (if (and (fx>= k 3000) (fx< k 4000)
-                                   (or all (and (fx< (fx+ fpo (fx- k 4000)) ahi) (fx> (fx+ fpo (fx- k 3992)) alo))))
-                            (del m k) m))
+                          (let ((off (cond ((and (fx>= k 3000) (fx< k 4000)) (fx- k 4000))
+                                           ((and (fx>= k 6000) (fx< k 7000)) (fx- k 7000))
+                                           (t 0))))
+                            (if (and (fx< off 0)
+                                     (or all (and (fx< (fx+ fpo off) ahi) (fx> (fx+ fpo (fx+ off 8)) alo))))
+                              (del m k) m)))
                 c c))))))))
 
 ;; Track MV `:ok`/`:err` discriminant keys (`100..101`) and `rt_alloc_clo` exact target markers after `bl`, `cset`

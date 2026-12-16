@@ -750,9 +750,132 @@
       'fail
       (let* ((ta (xa-air-term-args (xa-be-leaf-rb-term b)))
              (keep (if (eq d 'true) (nth 1 ta) (nth 2 ta)))
-             (tm (xa-air-mk-term "jump" (list keep) (xa-air-term-src (xa-be-leaf-rb-term b)) (xa-air-term-attrs (xa-be-leaf-rb-term b)))))
-        (xa-be-leaf-iv-puts (xa-be-leaf-rw-prune (xa-be-leaf-rw-log (xa-be-leaf-rw-set-term ref1 bn tm) (list 'R1 bn d)))
-          (list "tch" nil "tch-stale" nil))))))
+             (tm (xa-air-mk-term "jump" (list keep) (xa-air-term-src (xa-be-leaf-rb-term b)) (xa-air-term-attrs (xa-be-leaf-rb-term b))))
+             (r1 (xa-be-leaf-iv-puts (xa-be-leaf-rw-prune (xa-be-leaf-rw-log (xa-be-leaf-rw-set-term ref1 bn tm) (list 'R1 bn d)))
+                   (list "tch" nil "tch-stale" nil))))
+        (xa-be-leaf-rw-r1c-sweep r1)))))
+
+;; Signed `i64` comparison opcode for `-Os` generic numeric comparison runtime symbol `rs` (`neg-p` for `l.eq w 7`).
+(def xa-be-leaf-rw-r1c-cmp (rs neg-p)
+  (cond
+    ((equal rs "rt_b_lt") (if neg-p "l.ge" "l.lt"))
+    ((equal rs "rt_b_le") (if neg-p "l.gt" "l.le"))
+    ((equal rs "rt_b_gt") (if neg-p "l.le" "l.gt"))
+    ((equal rs "rt_b_ge") (if neg-p "l.lt" "l.ge"))
+    ((equal rs "rt_b_num_eq") (if neg-p "l.ne" "l.eq"))
+    (t nil)))
+
+;; Flip a signed `i64` comparison opcode when swapping operand order `(imm, var) -> (var, imm)`.
+(def xa-be-leaf-rw-r1c-flip (op)
+  (cond ((equal op "l.lt") "l.gt") ((equal op "l.le") "l.ge")
+        ((equal op "l.gt") "l.lt") ((equal op "l.ge") "l.le") (t op)))
+
+;; Fast O(N) pre-scan: true when any non-cold block of `ref` contains a 2-arg `rt_b_{lt,le,gt,ge,num_eq}` call.
+(def xa-be-leaf-rw-r1c-has-p (ref ns)
+  (cond
+    ((null ns) nil)
+    ((let ((b (xa-be-leaf-rw-blk ref (car ns))))
+       (and b (not (xa-be-leaf-rw-cold-p b)) (xa-be-leaf-rw-r1c-has-is-p (xa-be-leaf-rb-insts b))))
+     t)
+    (t (xa-be-leaf-rw-r1c-has-p ref (cdr ns)))))
+(def xa-be-leaf-rw-r1c-has-is-p (is)
+  (cond
+    ((null is) nil)
+    ((and (xa-be-leaf-rw-r1c-cmp (xa-be-leaf-rw-rt-sym (car is)) nil)
+          (fx= (xa-list-len (xa-air-inst-args (car is))) 3)) t)
+    (t (xa-be-leaf-rw-r1c-has-is-p (cdr is)))))
+
+;; Tagged 64-bit word `k * 8` when `nm` is an in-range fixnum `h.const (i k)`, else nil.
+(def xa-be-leaf-rw-r1c-const (ref nm)
+  (let* ((di (xa-be-leaf-rw-dop ref nm "h.const"))
+         (a0 (if (and di (equal (xa-be-leaf-rw-dty di) "val")) (xa-be-leaf-rw-arg di 0) nil)))
+    (if (and (pairp a0) (eq (car a0) 'imm-i) (xa-be-leaf-iv-fix-p (nth 1 a0))) (* (nth 1 a0) 8) nil)))
+
+;; Match `i0 = (call.rt rt_b_{lt,le,gt,ge,num_eq} a b)` -> single-use `i1 = (l.val.bits dn)` -> single-use
+;; `i2 = (l.ne|l.eq w (i 7))` in block `bn` when `an` proves `Z(a) && Z(b)`; returns `(dn w i2 cmp-op a b)` or nil.
+(def xa-be-leaf-rw-r1c-match (ref an bn i0)
+  (let* ((rs (xa-be-leaf-rw-rt-sym i0))
+         (dn (if (and (xa-be-leaf-rw-r1c-cmp rs nil) (fx= (xa-list-len (xa-air-inst-args i0)) 3)
+                      (equal (xa-be-leaf-rw-dty i0) "val"))
+               (xa-be-leaf-rw-d0 i0) nil))
+         (a (if dn (xa-be-leaf-rw-arg i0 1) nil)) (b (if dn (xa-be-leaf-rw-arg i0 2) nil))
+         (anm (if a (xa-be-leaf-rw-vname a) nil)) (bnm (if b (xa-be-leaf-rw-vname b) nil)))
+    (if (not (and dn anm bnm (equal (xa-be-leaf-rw-ty ref anm) "val") (equal (xa-be-leaf-rw-ty ref bnm) "val")
+                  (let ((va (xa-be-leaf-rw-av an bn a)) (vb (xa-be-leaf-rw-av an bn b)))
+                    (and (vecp va) (xa-be-leaf-iv-z va) (vecp vb) (xa-be-leaf-iv-z vb)))
+                  (fx= (xa-be-leaf-rw-nuses ref dn) 1)))
+      nil
+      (let* ((ss1 (xa-be-leaf-rw-sites ref dn))
+             (s1 (if (and (pairp ss1) (null (cdr ss1)) (equal (nth 0 (car ss1)) bn) (eq (nth 1 (car ss1)) 'inst)) (car ss1) nil))
+             (i1 (if s1 (nth 2 s1) nil))
+             (w (if (and i1 (equal (xa-be-leaf-rw-op i1) "l.val.bits") (equal (xa-be-leaf-rw-dty i1) "i64")
+                         (xa-be-leaf-rw-var-p (xa-be-leaf-rw-arg i1 0) dn))
+                  (xa-be-leaf-rw-d0 i1) nil)))
+        (if (not (and w (fx= (xa-be-leaf-rw-nuses ref w) 1)))
+          nil
+          (let* ((ss2 (xa-be-leaf-rw-sites ref w))
+                 (s2 (if (and (pairp ss2) (null (cdr ss2)) (equal (nth 0 (car ss2)) bn) (eq (nth 1 (car ss2)) 'inst)) (car ss2) nil))
+                 (i2 (if s2 (nth 2 s2) nil))
+                 (op2 (if (and i2 (equal (xa-be-leaf-rw-dty i2) "b1")) (xa-be-leaf-rw-op i2) ""))
+                 (ok2 (and (or (equal op2 "l.ne") (equal op2 "l.eq"))
+                           (or (and (xa-be-leaf-rw-var-p (xa-be-leaf-rw-arg i2 0) w) (xa-be-leaf-rw-imm-p (xa-be-leaf-rw-arg i2 1) 7))
+                               (and (xa-be-leaf-rw-var-p (xa-be-leaf-rw-arg i2 1) w) (xa-be-leaf-rw-imm-p (xa-be-leaf-rw-arg i2 0) 7))))))
+            (if ok2 (list dn w i2 (xa-be-leaf-rw-r1c-cmp rs (equal op2 "l.eq")) a b) nil)))))))
+
+;; Rewrite one matched `-Os` fixnum comparison `m = (dn w i2 cmp a b)` in block `bn`, logging `(R1c bn dn "call.rt")`.
+(def xa-be-leaf-rw-r1c-apply (ref bn m)
+  (let* ((dn (nth 0 m)) (w (nth 1 m)) (i2 (nth 2 m)) (cmp (nth 3 m)) (a (nth 4 m)) (b (nth 5 m))
+         (ka (xa-be-leaf-rw-r1c-const ref (xa-be-leaf-rw-vname a)))
+         (kb (xa-be-leaf-rw-r1c-const ref (xa-be-leaf-rw-vname b)))
+         (ds2 (xa-air-inst-dsts i2)))
+    (cond
+      ((and (null ka) (not (null kb)))
+       (let* ((fr (xa-be-leaf-rw-fresh ref (cat dn "_w"))) (wn (car fr))
+              (news (list (xa-air-mk-inst (list (list wn "i64")) "l.val.bits" (list a) nil nil nil)
+                          (xa-air-mk-inst ds2 cmp (list (list 'var wn) (list 'imm-i kb)) nil nil nil))))
+         (xa-be-leaf-rw-del-def (xa-be-leaf-rw-del-def (xa-be-leaf-rw-repl-inst-many (cdr fr) bn i2 news) w 'R1c) dn 'R1c)))
+      ((and (not (null ka)) (null kb))
+       (let* ((fr (xa-be-leaf-rw-fresh ref (cat dn "_w"))) (wn (car fr))
+              (news (list (xa-air-mk-inst (list (list wn "i64")) "l.val.bits" (list b) nil nil nil)
+                          (xa-air-mk-inst ds2 (xa-be-leaf-rw-r1c-flip cmp) (list (list 'var wn) (list 'imm-i ka)) nil nil nil))))
+         (xa-be-leaf-rw-del-def (xa-be-leaf-rw-del-def (xa-be-leaf-rw-repl-inst-many (cdr fr) bn i2 news) w 'R1c) dn 'R1c)))
+      ((not (null kb))
+       (let* ((fr (xa-be-leaf-rw-fresh ref (cat dn "_w"))) (wn (car fr))
+              (news (list (xa-air-mk-inst (list (list wn "i64")) "l.val.bits" (list a) nil nil nil)
+                          (xa-air-mk-inst ds2 cmp (list (list 'var wn) (list 'imm-i kb)) nil nil nil))))
+         (xa-be-leaf-rw-del-def (xa-be-leaf-rw-del-def (xa-be-leaf-rw-repl-inst-many (cdr fr) bn i2 news) w 'R1c) dn 'R1c)))
+      (t
+       (let* ((fa (xa-be-leaf-rw-fresh ref (cat dn "_a"))) (wa (car fa))
+              (fb (xa-be-leaf-rw-fresh (cdr fa) (cat dn "_b"))) (wb (car fb))
+              (news (list (xa-air-mk-inst (list (list wa "i64")) "l.val.bits" (list a) nil nil nil)
+                          (xa-air-mk-inst (list (list wb "i64")) "l.val.bits" (list b) nil nil nil)
+                          (xa-air-mk-inst ds2 cmp (list (list 'var wa) (list 'var wb)) nil nil nil))))
+         (xa-be-leaf-rw-del-def (xa-be-leaf-rw-del-def (xa-be-leaf-rw-repl-inst-many (cdr fb) bn i2 news) w 'R1c) dn 'R1c))))))
+
+;; (R1c) Lower proven-fixnum `-Os` `rt_b_{lt,le,gt,ge,num_eq}` comparisons after R1 folds/prunes a branch.
+(def xa-be-leaf-rw-r1c-sweep (ref)
+  (if (not (and (xa-air-v-has-attr-p (get ref "attrs") "opt-size")
+                (xa-be-leaf-rw-r1c-has-p ref (get ref "order"))))
+    ref
+    (let* ((ra (xa-be-leaf-rw-an (xa-be-leaf-rw-dirty ref))) (r0 (car ra)) (an (cdr ra)))
+      (if (eq an 'fail)
+        ref
+        (let ((res (xa-be-leaf-rw-r1c-blks r0 an (get r0 "order") nil)))
+          (if (cdr res) (xa-be-leaf-rw-dirty (car res)) ref))))))
+(def xa-be-leaf-rw-r1c-blks (ref an ns chg)
+  (if (null ns)
+    (cons ref chg)
+    (let* ((bn (car ns)) (b (xa-be-leaf-rw-blk ref bn))
+           (r1 (if (and b (not (xa-be-leaf-rw-cold-p b)))
+                 (xa-be-leaf-rw-r1c-is ref an bn (xa-be-leaf-rb-insts b) chg) (cons ref chg))))
+      (xa-be-leaf-rw-r1c-blks (car r1) an (cdr ns) (cdr r1)))))
+(def xa-be-leaf-rw-r1c-is (ref an bn is chg)
+  (if (null is)
+    (cons ref chg)
+    (let ((m (xa-be-leaf-rw-r1c-match ref an bn (car is))))
+      (if (null m)
+        (xa-be-leaf-rw-r1c-is ref an bn (cdr is) chg)
+        (xa-be-leaf-rw-r1c-is (xa-be-leaf-rw-r1c-apply ref bn m) an bn (cdr is) t)))))
 
 ;; (R1b) Constant-BigInt comparison collapse at block hn: checks structural `H -> (F, C)` + `bigs` match FIRST
 ;; before computing/reading the post-fixpoint `an` to prove `Z(x) == true`.

@@ -950,6 +950,68 @@
                  (fx> (len os-nest) 0) (s/contains os-nest "cmp\tx16, x26"))))
         (progn (print "  [SKIP] Wave B2 objdump alloc disassembly check (no objdump)") t)))))
 
+;; Section 7: `-Os` vs `-O2` TC-free leaf C-ABI parity on `(def my-gt ((p int)) -> int (if (> p 0) 1 0))`
+;; across `i64`/`c-ptr`/`u64`/`int` signatures (x86-64 + AArch64 `--verify-ir` + live x86-64 C-host boundary execution).
+(def- os-check-r1c-leaf-os ((dir str) (alien str) (nm (or str nil))) -> bool (!io !fs !fs-ro !exec !try)
+  (let ((src (cat dir "/r1c_leaf.aln"))
+        (cc (os-tool '("cc" "clang" "gcc") '("/usr/bin/cc" "/usr/bin/gcc")))
+        (o-x64-s (cat dir "/r1c_x64_os.o"))
+        (o-x64-2 (cat dir "/r1c_x64_o2.o"))
+        (o-a64-s (cat dir "/r1c_a64_os.o"))
+        (o-a64-2 (cat dir "/r1c_a64_o2.o")))
+    (write-file src
+      (cat "(def my-gt ((p int)) -> int (if (> p 0) 1 0))\n"
+           "(def my-lt ((p int) (q int)) -> int (if (< p q) 1 0))\n"
+           "(export-c \"my_gt_i64\" my-gt ((p i64)) -> i64)\n"
+           "(export-c \"my_gt_cptr\" my-gt ((p c-ptr)) -> i64)\n"
+           "(export-c \"my_gt_u64\" my-gt ((p u64)) -> i64)\n"
+           "(export-c \"my_gt_int\" my-gt ((p int)) -> int)\n"
+           "(export-c \"my_lt_i64\" my-lt ((p i64) (q i64)) -> i64)\n"))
+    (os-run (list alien "--lib" "-O2" "--verify-ir" "--target" "x86-64-linux" "--file" src "--out-obj" o-x64-2))
+    (os-run (list alien "--lib" "-Os" "--verify-ir" "--target" "x86-64-linux" "--file" src "--out-obj" o-x64-s))
+    (os-run (list alien "--lib" "-O2" "--verify-ir" "--target" "aarch64-linux" "--file" src "--out-obj" o-a64-2))
+    (os-run (list alien "--lib" "-Os" "--verify-ir" "--target" "aarch64-linux" "--file" src "--out-obj" o-a64-s))
+    (if (not (null nm))
+      (let ((nx (os-run (list nm o-x64-s)))
+            (na (os-run (list nm o-a64-s))))
+        (os-chk "x86-64 --lib -Os emits TC-free xa_lf_fast_* for my_gt (i64/c-ptr/u64/int) & my_lt"
+          (and (s/contains nx "xa_lf_fast_my_gt_i64") (s/contains nx "xa_lf_fast_my_gt_cptr")
+               (s/contains nx "xa_lf_fast_my_gt_u64") (s/contains nx "xa_lf_fast_my_gt_int")
+               (s/contains nx "xa_lf_fast_my_lt_i64")))
+        (os-chk "AArch64 --lib -Os emits TC-free xa_lf_fast_* for my_gt (i64/c-ptr/u64/int) & my_lt"
+          (and (s/contains na "xa_lf_fast_my_gt_i64") (s/contains na "xa_lf_fast_my_gt_cptr")
+               (s/contains na "xa_lf_fast_my_gt_u64") (s/contains na "xa_lf_fast_my_gt_int")
+               (s/contains na "xa_lf_fast_my_lt_i64"))))
+      (progn (print "  [SKIP] r1c nm check (no nm)") t))
+    (if (not (null cc))
+      (let ((hc (cat dir "/r1c_host.c"))
+            (hb (cat dir "/r1c_host")))
+        (write-file hc
+          (cat "#include <stdint.h>\n#include <stdio.h>\n"
+               "extern void alien_lib_init(void);\n"
+               "extern int64_t my_gt_i64(int64_t); extern int64_t my_gt_cptr(void*);\n"
+               "extern int64_t my_gt_u64(uint64_t); extern int64_t my_gt_int(int64_t);\n"
+               "extern int64_t my_lt_i64(int64_t, int64_t);\n"
+               "int main(void) {\n"
+               "  alien_lib_init();\n"
+               "  int64_t vs[] = { INT64_MIN, -(1LL<<60)-1, -(1LL<<60), -1, 0, 1, (1LL<<60)-1, (1LL<<60), INT64_MAX };\n"
+               "  for (int i = 0; i < 9; i++) {\n"
+               "    int64_t v = vs[i];\n"
+               "    if (my_gt_i64(v) != (v > 0)) return 1;\n"
+               "    if (my_gt_int(v) != (v > 0)) return 2;\n"
+               "    if (my_lt_i64(v, 0) != (v < 0)) return 3;\n"
+               "  }\n"
+               "  uint64_t us[] = { 0, 1, (1ULL<<56)-1, (1ULL<<56), (1ULL<<60)-1, (1ULL<<60), UINT64_MAX };\n"
+               "  for (int i = 0; i < 7; i++) {\n"
+               "    if (my_gt_u64(us[i]) != (us[i] > 0)) return 4;\n"
+               "    if (my_gt_cptr((void*)(uintptr_t)us[i]) != (us[i] > 0)) return 5;\n"
+               "  }\n"
+               "  puts(\"R1C_HOST_OK\"); return 0;\n}\n"))
+        (os-run (list cc hc o-x64-s "-o" hb "-lpthread" "-lm"))
+        (os-chk "x86-64 --lib -Os live C-host boundary parity (my_gt i64/c-ptr/u64/int & my_lt)"
+          (equal (s/trim (os-run (list hb))) "R1C_HOST_OK")))
+      (progn (print "  [SKIP] r1c live C-host check (no cc)") t))))
+
 (def xa-cli-main () -> i64 (!io !fs !fs-ro !exec !try)
   (let* ((env-b (sh/getenv "BUILD"))
          (build (if (and (stringp env-b) (fx> (len env-b) 0)) env-b "build"))
@@ -967,6 +1029,7 @@
     (os-check-wave-b1-flag-guards comp)
     (os-check-wave-b2-exports dir alien nm)
     (os-check-wave-b2-a64-body dir alien comp)
+    (os-check-r1c-leaf-os dir alien nm)
     (sh/rm-rf dir)
     (print "=== a64_os_size_and_tramp_test: ALL PASSED ===")
     0))

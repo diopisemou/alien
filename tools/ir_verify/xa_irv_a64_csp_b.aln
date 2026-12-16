@@ -721,13 +721,23 @@
                -1)))
     (if (and (fx>= ri 0) (not (null (member e (xav-a64-csp-acc-ents v sp ri t))))) ri -1)))
 
+;; True when `v[j, n)` tears down its local frame (`(mov-rr 31 29); (ldp-post 29 30 31 2)`) straight-line before any
+;; call, branch, label, or store (a cold-stub mini-frame popped immediately after reloading needs no nil scrub).
+(def- xav-a64-csp-teardown-after-p ((v vec) (j i64) (n i64)) -> bool
+  (cond
+    ((fx>= j n) nil)
+    ((and (fx< (fx+ j 1) n) (equal (at v j) '(mov-rr 31 29)) (equal (at v (fx+ j 1)) '(ldp-post 29 30 31 2))) t)
+    ((or (xav-a64-csp-site-cut-p (at v j)) (pairp (xav-a64-csp-store-span (at v j)))) nil)
+    (t (xav-a64-csp-teardown-after-p v (fx+ j 1) n))))
+
 ;; True when the GC slot `off` reloaded at `ri` is next stored with the nil scrub from `x16` / `x17` (set to nil after the
-;; call at `k`).
+;; call at `k`), or its local frame is torn down straight-line before any call/branch/store.
 (def- xav-a64-csp-scrubbed-p ((v vec) (sp vec) (ri i64) (off i64) (k i64)) -> bool
-  (let ((sc (xav-a64-csp-first-touch v sp (fx+ ri 1) (vec-len v) off nil)))
-    (and (fx>= sc 0)
-         (let ((r (xav-a64-csp-word-src v sp sc off)))
-           (and (or (fx= r 16) (fx= r 17)) (xav-a64-csp-nil-src-p v (fx- sc 1) k r))))))
+  (or (xav-a64-csp-teardown-after-p v (fx+ ri 1) (vec-len v))
+      (let ((sc (xav-a64-csp-first-touch v sp (fx+ ri 1) (vec-len v) off nil)))
+        (and (fx>= sc 0)
+             (let ((r (xav-a64-csp-word-src v sp sc off)))
+               (and (or (fx= r 16) (fx= r 17)) (xav-a64-csp-nil-src-p v (fx- sc 1) k r)))))))
 
 ;; Class of a plan entry: `fp` for a D register, `val` for a GC slot, `raw` otherwise.
 (def- xav-a64-csp-class ((rg any) (off i64) (nn i64)) -> str
