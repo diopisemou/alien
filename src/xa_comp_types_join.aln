@@ -2645,7 +2645,7 @@
         ((and (pairp t0) (equal (car t0) "u"))
          (xa-gtyp-non-pair-loop (cons (nth 1 t0) (cons (nth 2 t0) rem))))
         ((xa-gtyp-or-p t0)
-         (if (xa-gtyp-non-pair-any-p (nth 1 t0)) t (xa-gtyp-non-pair-loop rem)))
+         (if (xa-gtyp-non-pair-any-p (nth 1 t0)) t nil))
         (t (xa-gtyp-non-pair-loop rem))))))
 
 ;; Tests whether any member of a closed union is statically known not to be a pair or list, so an
