@@ -1149,7 +1149,7 @@
   (cond
     ((or (null exp) (equal exp "any") (equal act "any") (equal act "lam-p") (equal act "bot") (equal act exp)) t)
     ((and (equal act "nil") (or (equal exp "bool") (equal exp "list") (and (pairp exp) (eq (car exp) 'list-of)))) t)
-    ((and (equal act "pair") (equal exp "list")) t)
+    ((and (or (equal act "pair") (equal act "qlist")) (equal exp "list")) t)
     ((and (pairp act) (eq (car act) 'list-of) (equal exp "list")) t)
     (t nil)))
 
@@ -1163,23 +1163,66 @@
     ((xa-fev-ty-compat-p (car atys) (car ptys)) (xa-fev-tchk-uargs-p (cdr atys) (cdr ptys)))
     (t nil)))
 
-;; Join two branch static types conservatively, preserving `"lam-p"` polymorphism taint as `"unk"` when mixed.
+;; Join two branch static types conservatively, preserving `"qunk"` / `"lam-p"` taint, propagating `"qlist"` taint,
+;; widening `i64`/`int`/`f64` along the numeric lattice, and tainting non-nullable joins with `"nil"` as `"qunk"`.
 (def- xa-fev-ty-join (t1 t2)
   (cond
     ((equal t1 "bot") t2)
     ((equal t2 "bot") t1)
     ((equal t1 t2) t1)
+    ((or (equal t1 "qunk") (equal t2 "qunk")) "qunk")
     ((or (equal t1 "unk") (equal t2 "unk") (equal t1 "lam-p") (equal t2 "lam-p")) "unk")
+    ((or (equal t1 "any") (equal t2 "any")) "any")
+    ((or (equal t1 "qlist") (equal t2 "qlist"))
+     (let ((o (if (equal t1 "qlist") t2 t1)))
+       (cond
+         ((equal o "nil") "qunk")
+         ((or (equal o "pair") (equal o "list") (and (pairp o) (eq (car o) 'list-of))) "qlist")
+         (t "any"))))
+    ((and (pairp t1) (eq (car t1) 'list-of) (pairp t2) (eq (car t2) 'list-of))
+     (cons 'list-of "any"))
     ((and (or (equal t1 "pair") (equal t1 "list") (and (pairp t1) (eq (car t1) 'list-of)))
           (or (equal t2 "pair") (equal t2 "list") (and (pairp t2) (eq (car t2) 'list-of))))
      "list")
-    ((and (equal t1 "nil") (or (equal t2 "bool") (equal t2 "list") (and (pairp t2) (eq (car t2) 'list-of)))) t2)
-    ((and (equal t2 "nil") (or (equal t1 "bool") (equal t1 "list") (and (pairp t1) (eq (car t1) 'list-of)))) t1)
+    ((or (and (equal t1 "i64") (equal t2 "int")) (and (equal t1 "int") (equal t2 "i64"))) "int")
+    ((or (and (or (equal t1 "int") (equal t1 "num")) (or (equal t2 "i64") (equal t2 "int") (equal t2 "f64") (equal t2 "num")))
+         (and (or (equal t2 "int") (equal t2 "num")) (or (equal t1 "i64") (equal t1 "int") (equal t1 "f64") (equal t1 "num"))))
+     "num")
+    ((equal t1 "nil")
+     (if (or (equal t2 "bool") (equal t2 "list") (and (pairp t2) (eq (car t2) 'list-of))) t2 "qunk"))
+    ((equal t2 "nil")
+     (if (or (equal t1 "bool") (equal t1 "list") (and (pairp t1) (eq (car t1) 'list-of))) t1 "qunk"))
     (t "any")))
 
-;; Join a list of branch static types conservatively into `acc`.
-(def- xa-fev-ty-join-all (ts acc)
-  (if (null ts) acc (xa-fev-ty-join-all (cdr ts) (xa-fev-ty-join acc (car ts)))))
+;; Join `(or ...)` operand types: non-final `"nil"` falls through without widening, while a final `"nil"` after a
+;; non-nullable scalar or `"qlist"` yields `"qunk"` (modeling `(? T)`) so concrete return/arg checks fail closed.
+(def- xa-fev-or-join (ts acc)
+  (let ((a (car ts)))
+    (cond
+      ((null (cdr ts))
+       (if (equal a "nil")
+         (cond
+           ((equal acc "bot") "nil")
+           ((or (equal acc "bool") (equal acc "nil") (equal acc "list") (equal acc "any")
+                (and (pairp acc) (eq (car acc) 'list-of)))
+            acc)
+           (t "qunk"))
+         (xa-fev-ty-join acc a)))
+      ((equal a "nil") (xa-fev-or-join (cdr ts) acc))
+      (t (xa-fev-or-join (cdr ts) (xa-fev-ty-join acc a))))))
+
+;; Result type of non-empty `(and ...)`: `"nil"` last operand types as `"bool"` (matching sandbox), single-arg `(and e)`
+;; preserves `e`, and multi-arg `(and ... e)` preserves bool/list/list-of/any while tainting nullable scalars/qlists `"qunk"`.
+(def- xa-fev-and-ty (ty)
+  (let ((lt (car (reverse ty))))
+    (cond
+      ((equal lt "nil") "bool")
+      ((null (cdr ty)) lt)
+      ((equal lt "bot") "nil")
+      ((or (equal lt "bool") (equal lt "list") (equal lt "any")
+           (and (pairp lt) (eq (car lt) 'list-of)))
+       lt)
+      (t "qunk"))))
 
 ;; Check every argument type in `atys` against helper parameter types `ptys`.
 (def- xa-fev-tchk-args-p (atys ptys)
@@ -1193,12 +1236,15 @@
 (def- xa-fev-tchk-all-p (atys exp)
   (cond ((null atys) t) ((xa-fev-ty-compat-p (car atys) exp) (xa-fev-tchk-all-p (cdr atys) exp)) (t nil)))
 
-;; Static result type for list/pair accessors (`car`/`cdr`/`caar`/`cadr`/`cdar`/`cddr`) preserving `(list T)` element types
-;; and tainting unannotated lambda parameters (`"lam-p"`) as `"unk"` so polymorphic dead-branch mismatches fall back.
+;; Static result type for list/pair accessors (`car`/`cdr`/`caar`/`cadr`/`cdar`/`cddr`) preserving `(list T)` element types,
+;; returning `"nil"` on `"nil"`, tainting `"qlist"` car/cdr as `"qunk"` (and failing closed on nested/compound accessors over
+;; `"qlist"` or `"qunk"`), and keeping `"lam-p"`/`"unk"` chains polymorphic as `"unk"`.
 (def- xa-fev-bi-list-acc (hn ty)
   (cond
-    ((equal ty "lam-p") "unk")
-    ((equal ty "unk") "unk")
+    ((equal ty "nil") "nil")
+    ((equal ty "qunk") nil)
+    ((or (equal ty "lam-p") (equal ty "unk")) "unk")
+    ((equal ty "qlist") (if (or (equal hn "car") (equal hn "cdr")) "qunk" nil))
     ((and (pairp ty) (eq (car ty) 'list-of))
      (let ((el (cdr ty)))
        (cond
@@ -1206,18 +1252,42 @@
          ((or (equal hn "cdr") (equal hn "cddr")) ty)
          ((equal hn "caar")
           (cond ((and (pairp el) (eq (car el) 'list-of)) (cdr el))
+                ((equal el "nil") "nil")
                 ((or (equal el "any") (equal el "list") (equal el "pair") (equal el "bot")) "any")
                 (t nil)))
          (t
           (cond ((and (pairp el) (eq (car el) 'list-of)) el)
+                ((equal el "nil") "nil")
                 ((or (equal el "any") (equal el "list") (equal el "pair") (equal el "bot")) "any")
                 (t nil))))))
-    ((or (equal ty "any") (equal ty "list") (equal ty "pair") (equal ty "nil") (equal ty "bot")) "any")
+    ((or (equal ty "any") (equal ty "list") (equal ty "pair") (equal ty "bot")) "any")
     (t nil)))
+
+;; Conservative static result type for `append` / `__xa_b_append` over argument types `atys`: returns `(list-of . T)`
+;; when all non-`nil` arguments share the exact same `(list-of . T)`, `nil` (fail closed to sandbox) when any
+;; `(list-of . T)` mixes with a different type (e.g. erased quoted `"qlist"`, `"list"`, `"any"`, or another element
+;; type), `"qlist"` when any operand or the call itself is quasiquote-tainted, and `"list"` otherwise.
+(def- xa-fev-append-tchk (atys cur has-non-nil has-qq)
+  (if (null atys)
+    (cond
+      ((null cur) (if has-qq "qlist" "list"))
+      (has-non-nil nil)
+      (t cur))
+    (let ((a (car atys)))
+      (cond
+        ((equal a "nil") (xa-fev-append-tchk (cdr atys) cur has-non-nil has-qq))
+        ((and (pairp a) (eq (car a) 'list-of))
+         (cond
+           ((null cur) (xa-fev-append-tchk (cdr atys) a has-non-nil has-qq))
+           ((equal a cur) (xa-fev-append-tchk (cdr atys) cur has-non-nil has-qq))
+           (t nil)))
+        ((or (equal a "qlist") (equal a "qunk")) (xa-fev-append-tchk (cdr atys) cur t t))
+        (t (xa-fev-append-tchk (cdr atys) cur t has-qq))))))
 
 ;; Static type check + result type for builtin `hn0` applied to `atys`; strips `__xa_b_` prefix emitted by `xa-qq-expand-args`.
 (def- xa-fev-bi-tchk (hn0 atys)
-  (let ((hn (if (and (fx> (len hn0) 7) (string-eq-at hn0 0 "__xa_b_")) (sub hn0 7 (len hn0)) hn0)))
+  (let* ((is-qq (and (fx> (len hn0) 7) (string-eq-at hn0 0 "__xa_b_")))
+         (hn (if is-qq (sub hn0 7 (len hn0)) hn0)))
     (cond
     ((equal hn "error") "bot")
     ((xa-str-in hn "cat" "string-append" "string-downcase") (if (xa-fev-tchk-all-p atys "str") "str" nil))
@@ -1226,20 +1296,31 @@
     ((equal hn "string-eq-at") (if (xa-fev-tchk-args-p atys (list "str" "i64" "str")) "bool" nil))
     ((xa-str-in hn "char-code-at" "byte") (if (xa-fev-tchk-args-p atys (list "str" "i64")) "i64" nil))
     ((equal hn "string-length") (if (xa-fev-tchk-args-p atys (list "str")) "i64" nil))
-    ((xa-str-in hn "len" "length") (if (xa-fev-fn-ty-p (car atys)) nil "i64"))
+    ((equal hn "len")
+     (let ((a0 (car atys)))
+       (if (or (equal a0 "str") (equal a0 "list") (equal a0 "pair") (equal a0 "qlist")
+               (equal a0 "nil") (equal a0 "any") (equal a0 "lam-p") (equal a0 "unk") (equal a0 "bot")
+               (and (pairp a0) (eq (car a0) 'list-of)))
+         "i64"
+         nil)))
+    ((equal hn "length") (if (xa-fev-fn-ty-p (car atys)) nil "i64"))
     ((equal hn "at")
-     (if (and (not (xa-fev-fn-ty-p (car atys))) (xa-fev-ty-compat-p (nth 1 atys) "i64"))
+     (if (xa-fev-ty-compat-p (nth 1 atys) "i64")
        (let ((a0 (car atys)))
          (cond ((equal a0 "str") "i64")
+               ((equal a0 "nil") "nil")
                ((and (pairp a0) (eq (car a0) 'list-of)) (cdr a0))
+               ((equal a0 "qlist") "qunk")
                ((or (equal a0 "unk") (equal a0 "lam-p")) "unk")
-               (t "any")))
+               ((or (equal a0 "any") (equal a0 "list") (equal a0 "pair") (equal a0 "bot")) "any")
+               (t nil)))
        nil))
     ((xa-str-in hn "str" "format-sexp") "str")
     ((equal hn "symbol-to-string") (if (xa-fev-tchk-args-p atys (list "sym")) "str" nil))
     ((xa-str-in hn "bytes-byte" "bytes-u32") (if (xa-fev-tchk-args-p atys (list "i64")) "str" nil))
     ((equal hn "bytes-concat") (if (xa-fev-tchk-args-p atys (list "list")) "str" nil))
-    ((xa-str-in hn "sym" "string-to-symbol") "sym")
+    ((equal hn "string-to-symbol") (if (xa-fev-tchk-args-p atys (list "str")) "sym" nil))
+    ((equal hn "sym") "sym")
     ((xa-str-in hn "fx+" "fx-" "fx*" "fx/" "fxmod" "-" "/" "mod") (if (xa-fev-tchk-args-p atys (list "i64" "i64")) "i64" nil))
     ((or (equal hn "+") (equal hn "*")) (if (xa-fev-tchk-all-p atys "i64") "i64" nil))
     ((xa-str-in hn "fx=" "fx<" "fx>" "fx<=" "fx>=" "=" "<" ">" "<=" ">=") (if (xa-fev-tchk-args-p atys (list "i64" "i64")) "bool" nil))
@@ -1247,17 +1328,32 @@
     ((equal hn "nth")
      (if (xa-fev-ty-compat-p (car atys) "i64")
        (let ((a1 (nth 1 atys)))
-         (cond ((and (pairp a1) (eq (car a1) 'list-of)) (cdr a1))
+         (cond ((equal a1 "nil") "nil")
+               ((and (pairp a1) (eq (car a1) 'list-of)) (cdr a1))
+               ((equal a1 "qlist") "qunk")
                ((or (equal a1 "unk") (equal a1 "lam-p")) "unk")
-               (t "any")))
+               ((or (equal a1 "any") (equal a1 "list") (equal a1 "pair") (equal a1 "bot")) "any")
+               (t nil)))
        nil))
     ((xa-str-in hn "car" "cdr" "caar" "cadr" "cdar" "cddr") (xa-fev-bi-list-acc hn (car atys)))
     ((equal hn "__xam_mg") (if (xa-fev-tchk-args-p atys (list "i64" "str")) "sym" nil))
     ((equal hn "__xam_len") (if (xa-fev-ty-compat-p (nth 1 atys) "i64") "i64" nil))
     ((equal hn "__xam_drop") (if (xa-fev-ty-compat-p (car atys) "i64") "any" nil))
-    ((equal hn "reverse") (let ((a0 (car atys))) (if (and (pairp a0) (eq (car a0) 'list-of)) a0 "list")))
-    ((equal hn "list") "list")
-    ((equal hn "cons") "pair")
+    ((equal hn "reverse")
+     (let ((a0 (car atys)))
+       (cond ((and (pairp a0) (eq (car a0) 'list-of)) a0)
+             ((equal a0 "nil") "nil")
+             ((or (equal a0 "qlist") (equal a0 "qunk")) "qlist")
+             (t "list"))))
+    ((equal hn "append") (if (null atys) "any" (xa-fev-append-tchk atys nil nil is-qq)))
+    ((equal hn "list") (if (null atys) "nil" "qlist"))
+    ((equal hn "cons")
+     (let ((a0 (car atys)) (a1 (nth 1 atys)))
+       (if (and (pairp a1) (eq (car a1) 'list-of))
+         (if (and (xa-fev-ty-compat-p a0 (cdr a1)) (not (equal a0 "lam-p")))
+           a1
+           nil)
+         "qlist")))
     (t "any"))))
 
 ;; Tail-recursive conservative static type checker over pre-passed expressions (invoked only when typed helpers exist
@@ -1267,7 +1363,7 @@
     ((null e) (xa-fev-tchk-co "nil" fn-map req kstk))
     ((eq e t) (xa-fev-tchk-co "bool" fn-map req kstk))
     ((f64p e) (xa-fev-tchk-co "f64" fn-map req kstk))
-    ((numberp e) (xa-fev-tchk-co (let ((d (xa-typ-int-lit-type e))) (cond ((equal d 1) "i64") ((or (equal d 0) (equal d "i64b")) "any") (t "int"))) fn-map req kstk))
+    ((numberp e) (xa-fev-tchk-co (if (xa-fixnum-fits e) "i64" "int") fn-map req kstk))
     ((stringp e) (xa-fev-tchk-co "str" fn-map req kstk))
     ((symbolp e) (xa-fev-tchk-co (let ((v (get tenv e))) (if (null v) "any" v)) fn-map req kstk))
     (t
@@ -1279,8 +1375,8 @@
               (cond
                 ((and (pairp req) (eq (car req) 'list-of) (fx> (xa-fev-val-ty-fuel q req 65536) 0)) req)
                 ((null q) "nil") ((eq q t) "bool") ((symbolp q) "sym") ((stringp q) "str") ((f64p q) "f64")
-                ((numberp q) (let ((d (xa-typ-int-lit-type q))) (cond ((equal d 1) "i64") ((or (equal d 0) (equal d "i64b")) "any") (t "int"))))
-                ((pairp q) "list") (t "any"))
+                ((numberp q) (if (xa-fixnum-fits q) "i64" "int"))
+                ((pairp q) "qlist") (t "any"))
               fn-map req kstk)))
          ((eq hd 'lambda)
           (let ((pnames (car args)) (body (nth 1 args)))
@@ -1342,8 +1438,8 @@
       (xa-fev-tchk-co (if has-def (if (equal acc-ty "bot") "nil" acc-ty) (xa-fev-ty-join acc-ty "nil")) fn-map req kstk))
     (let* ((cl (car cls)) (ct (car cl)) (cb (cdr cl)))
       (if (and (eq ct 'else) (not (has tenv 'else)))
-        (xa-fev-tchk-seq cb tenv fn-map req (cons (list 3 (cdr cls) acc-ty t tenv req) kstk))
-        (xa-fev-tchk-ev ct tenv fn-map nil (cons (list 9 cb (cdr cls) acc-ty (or has-def (eq ct t)) tenv req) kstk))))))
+        (xa-fev-tchk-seq cb tenv fn-map req (cons (list 3 (cdr cls) acc-ty t has-def tenv req) kstk))
+        (xa-fev-tchk-ev ct tenv fn-map nil (cons (list 9 cb (cdr cls) acc-ty (or has-def (eq ct t)) has-def tenv req) kstk))))))
 
 ;; Type-check `case` clause bodies against `req` and account for implicit nil fallthrough when no default clause exists.
 (def- xa-fev-tchk-case (cls acc-ty has-def tenv fn-map req kstk)
@@ -1372,30 +1468,52 @@
     ((and (not (null req)) (not (xa-fev-ty-compat-p ty req))) nil)
     ((null kstk) ty)
     (t
-     (let* ((fr (car kstk)) (rem (cdr kstk)) (k (car fr)))
+     (let* ((fr (car kstk))
+            (rem (cdr kstk))
+            (k (car fr)))
        (cond
-         ((fx= k 0) (xa-fev-tchk-ev (nth 1 fr) (nth 3 fr) fn-map (nth 4 fr) (cons (list 1 (nth 2 fr) (nth 3 fr) (nth 4 fr)) rem)))
-         ((fx= k 1) (xa-fev-tchk-ev (nth 1 fr) (nth 2 fr) fn-map (nth 3 fr) (cons (list 11 ty (nth 3 fr)) rem)))
+         ((fx= k 0) (xa-fev-tchk-ev (nth 1 fr) (nth 3 fr) fn-map (nth 4 fr) (cons (list 1 (nth 2 fr) (nth 3 fr) (nth 4 fr) (equal ty "nil")) rem)))
+         ((fx= k 1) (xa-fev-tchk-ev (nth 1 fr) (nth 2 fr) fn-map (nth 3 fr) (cons (list 11 ty (nth 3 fr) (nth 4 fr)) rem)))
          ((fx= k 2)
           (let* ((is-st (nth 6 fr)) (td (nth 2 fr)) (nenv (put (nth 5 fr) (nth 1 fr) ty)))
             (if (null td)
               (xa-fev-tchk-seq (nth 3 fr) nenv fn-map (nth 7 fr) rem)
               (xa-fev-tchk-ev (nth 1 (car td)) (if is-st nenv (nth 4 fr)) fn-map nil
                 (cons (list 2 (car (car td)) (cdr td) (nth 3 fr) (nth 4 fr) nenv is-st (nth 7 fr)) rem)))))
-         ((fx= k 3) (xa-fev-tchk-cond (nth 1 fr) (xa-fev-ty-join (nth 2 fr) ty) (nth 3 fr) (nth 4 fr) fn-map (nth 5 fr) rem))
+         ((fx= k 3)
+          (xa-fev-tchk-cond (nth 1 fr)
+            (cond ((eq (nth 4 fr) 'nil-test) "qunk") ((nth 4 fr) (nth 2 fr)) (t (xa-fev-ty-join (nth 2 fr) ty)))
+            (nth 3 fr) (nth 5 fr) fn-map (nth 6 fr) rem))
          ((fx= k 4) (xa-fev-tchk-case (nth 1 fr) "bot" nil (nth 2 fr) fn-map (nth 3 fr) rem))
          ((fx= k 5)
           (let ((nd (cons ty (nth 1 fr))) (td (nth 2 fr)))
             (if (null td) (xa-fev-tchk-co (reverse nd) fn-map nil rem) (xa-fev-tchk-ev (car td) (nth 3 fr) fn-map nil (cons (list 5 nd (cdr td) (nth 3 fr)) rem)))))
          ((fx= k 6) (xa-fev-tchk-call (nth 1 fr) ty fn-map (nth 2 fr) rem))
-         ((fx= k 7) (xa-fev-tchk-co (cond ((nth 1 fr) (xa-fev-ty-join-all ty "bot")) ((equal (car (reverse ty)) "bool") "bool") (t "any")) fn-map (nth 2 fr) rem))
+         ((fx= k 7) (xa-fev-tchk-co (if (nth 1 fr) (xa-fev-or-join ty "bot") (xa-fev-and-ty ty)) fn-map (nth 2 fr) rem))
          ((fx= k 8) (xa-fev-tchk-seq (nth 1 fr) (nth 2 fr) fn-map (nth 3 fr) rem))
          ((fx= k 9)
           (if (null (nth 1 fr))
-            (xa-fev-tchk-cond (nth 2 fr) (xa-fev-ty-join (nth 3 fr) ty) (nth 4 fr) (nth 5 fr) fn-map (nth 6 fr) rem)
-            (xa-fev-tchk-seq (nth 1 fr) (nth 5 fr) fn-map (nth 6 fr) (cons (list 3 (nth 2 fr) (nth 3 fr) (nth 4 fr) (nth 5 fr) (nth 6 fr)) rem))))
+            (if (and (not (null (nth 7 fr))) (not (equal ty "nil")) (not (xa-fev-ty-compat-p ty (nth 7 fr))))
+              nil
+              (xa-fev-tchk-cond (nth 2 fr) (if (or (nth 5 fr) (equal ty "nil")) (nth 3 fr) (xa-fev-ty-join (nth 3 fr) ty)) (nth 4 fr) (nth 6 fr) fn-map (nth 7 fr) rem))
+            (xa-fev-tchk-seq (nth 1 fr)
+              (nth 6 fr)
+              fn-map
+              (nth 7 fr)
+              (cons
+                (list 3
+                  (nth 2 fr)
+                  (nth 3 fr)
+                  (nth 4 fr)
+                  (cond
+                    ((nth 5 fr) t)
+                    ((equal ty "nil") 'nil-test)
+                    (t nil))
+                  (nth 6 fr)
+                  (nth 7 fr))
+                rem))))
          ((fx= k 10) (xa-fev-tchk-case (nth 1 fr) (xa-fev-ty-join (nth 2 fr) ty) (nth 3 fr) (nth 4 fr) fn-map (nth 5 fr) rem))
-         ((fx= k 11) (xa-fev-tchk-co (xa-fev-ty-join (nth 1 fr) ty) fn-map (nth 2 fr) rem))
+         ((fx= k 11) (xa-fev-tchk-co (if (and (nth 3 fr) (not (equal (nth 1 fr) ty))) "qunk" (xa-fev-ty-join (nth 1 fr) ty)) fn-map (nth 2 fr) rem))
          ((fx= k 12) (xa-fev-tchk-co (cons 'fn (cons (nth 1 fr) ty)) fn-map (nth 2 fr) rem))
          (t (xa-fev-tchk-co (nth 1 fr) fn-map (nth 2 fr) rem)))))))
 
