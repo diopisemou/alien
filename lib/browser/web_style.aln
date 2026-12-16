@@ -6,7 +6,7 @@
   (export Sty make-sty sty-p
           sty-s sty-has-box sty-vars sty-href sty-click sty-anc
           sty-anc-cls sty-anc-tag sty-depth
-          sty-fg sty-fs sty-lh sty-disp sty-align sty-flags sty-list-ty sty-op
+          sty-fg sty-fs sty-lh sty-disp sty-align sty-flags sty-list-ty sty-op sty-vcache
           RuleEntry make-ruleentry ruleentry-anc-mask ruleentry-fast-kind ruleentry-fast-tag
           ruleentry-fast-sub ruleentry-fast-anc2 ruleentry-cr
           RuleBuckets make-rulebuckets empty-rulebuckets
@@ -36,7 +36,8 @@
   ;; flags bitmask: 1=bold, 2=mono, 4=ul, 8=pre, 16=upper, 32=link, 64=shadow.
   (struct Sty (s (map str i64)) (has-box bool) (vars (map str str)) (href str) (click str) (anc i64)
     (anc-cls (map str i64)) (anc-tag (map str i64)) (depth i64)
-    (fg i64) (fs i64) (lh i64) (disp i64) (align i64) (flags i64) (list-ty i64) (op i64))
+    (fg i64) (fs i64) (lh i64) (disp i64) (align i64) (flags i64) (list-ty i64) (op i64)
+    (vcache (map str (map str str))))
 
   ;; Pre-classified compiled rule: anc-mask (56-bit ancestor bloom), fast-kind (0=full css_selector,
   ;; 1=*, 2=tag, 3=#id, 4=.cls, 5=tag.cls, 6=tag#id, 7=.c B, 8=.c tag.B, 9=t B, 10=t tag.B,
@@ -44,18 +45,11 @@
   (struct RuleEntry (anc-mask i64) (fast-kind i64) (fast-tag str) (fast-sub str) (fast-anc2 str) (cr css/CssRule))
 
   ;; Split selector bucket index: avoids per-element prefix string allocations (`t:`, `#`, `.`).
-  (struct RuleBuckets
-    (univ (list RuleEntry))
-    (by-tag (map str (list RuleEntry)))
-    (by-id (map str (list RuleEntry)))
-    (by-cls (map str (list RuleEntry)))
-    (has-univ bool)
-    (has-tag bool)
-    (has-id bool)
-    (has-cls bool))
+  (struct RuleBuckets (univ (list RuleEntry)) (by-tag (map str (list RuleEntry))) (by-id (map str (list RuleEntry)))
+    (by-cls (map str (list RuleEntry))) (has-univ bool) (has-tag bool) (has-id bool) (has-cls bool) (has-cprop bool))
 
   ;; Empty selector bucket index.
-  (def empty-rulebuckets () -> RuleBuckets (make-rulebuckets nil (map) (map) (map) nil nil nil nil))
+  (def empty-rulebuckets () -> RuleBuckets (make-rulebuckets nil (map) (map) (map) nil nil nil nil nil))
 
   ;; Sentinel for `margin: auto`.
   (def AUTO () -> i64 -9999)
@@ -117,7 +111,7 @@
     (make-sty (sty-s st) (sty-has-box st) (sty-vars st) (sty-href st) (sty-click st) (sty-anc st)
               (sty-anc-cls st) (sty-anc-tag st) (sty-depth st)
               (sty-fg st) (sty-fs st) (sty-lh st) (sty-disp st) (sty-align st) (set-bit (sty-flags st) bit v)
-              (sty-list-ty st) (sty-op st)))
+              (sty-list-ty st) (sty-op st) (sty-vcache st)))
 
   ;; Style with key k set to v (single make-sty call site, zero HAMT allocation for hot keys).
   (def sp ((st Sty) (k str) (v i64)) -> Sty
@@ -146,7 +140,7 @@
           (make-sty (if hot s0 (put s0 k v)) (if hot hb t)
             (sty-vars st) (sty-href st) (sty-click st) (sty-anc st) (sty-anc-cls st) (sty-anc-tag st) (sty-depth st)
             (if is-fg v fg) (if is-fs v fs) (if is-lh v lh) (if is-dp v dp)
-            (if is-al v al) fl (if is-lt v lt) (if is-op v op))))))
+            (if is-al v al) fl (if is-lt v lt) (if is-op v op) (sty-vcache st))))))
 
   ;; Style with all four margins (k "m") or paddings (k "p") set in a single Sty allocation.
   (def sp4 ((st Sty) (k str) (t0 i64) (r0 i64) (b0 i64) (l0 i64)) -> Sty
@@ -156,7 +150,7 @@
                  (put (put (put (put m0 "pt" t0) "pr" r0) "pb" b0) "pl" l0))))
       (make-sty m1 t (sty-vars st) (sty-href st) (sty-click st) (sty-anc st)
                 (sty-anc-cls st) (sty-anc-tag st) (sty-depth st)
-                (sty-fg st) (sty-fs st) (sty-lh st) (sty-disp st) (sty-align st) (sty-flags st) (sty-list-ty st) (sty-op st))))
+                (sty-fg st) (sty-fs st) (sty-lh st) (sty-disp st) (sty-align st) (sty-flags st) (sty-list-ty st) (sty-op st) (sty-vcache st))))
 
   ;; True when style flag k is set.
   (def sflag ((st Sty) (k str)) -> bool (not (fx= (sg st k 0) 0)))
@@ -327,8 +321,8 @@
   (def inherit ((p Sty)) -> Sty
     (let* ((cd (if (sty-has-box p) (get-or (sty-s p) "cdepth" 0) 0)) (m (if (fx= cd 0) (map) (map "cdepth" cd)))
            (rop (if (not (fx= (fxand (sty-flags p) 128) 0)) (sg p "rop" (sty-op p)) (sty-op p))))
-      (make-sty m (not (fx= cd 0)) (inh-vars (sty-vars p)) (sty-href p) (sty-click p) (sty-anc p) (sty-anc-cls p) (sty-anc-tag p) (fx+ (sty-depth p) 1) (sty-fg p) (sty-fs p) (sty-lh p) 0 (sty-align p) (fxand (sty-flags p) 191) (sty-list-ty p) rop)))
-  (def root-style ((d bool)) -> Sty (make-sty (map) nil (map) "" "" 0 (map) (map) 0 (c-text d) 16 155 0 0 0 0 255))
+      (make-sty m (not (fx= cd 0)) (inh-vars (sty-vars p)) (sty-href p) (sty-click p) (sty-anc p) (sty-anc-cls p) (sty-anc-tag p) (fx+ (sty-depth p) 1) (sty-fg p) (sty-fs p) (sty-lh p) 0 (sty-align p) (fxand (sty-flags p) 191) (sty-list-ty p) rop (map))))
+  (def root-style ((d bool)) -> Sty (make-sty (map) nil (map) "" "" 0 (map) (map) 0 (c-text d) 16 155 0 0 0 0 255 (map)))
 
   ;; Default display of an element tag before CSS (first-byte dispatched).
   (def default-display ((tg str)) -> i64
@@ -571,8 +565,10 @@
                     (s1 (if (and do-r (fx>= r0 0)) (sp st "rgap" r0) st)))
                (if (and do-c (fx>= c1 0)) (sp s1 "gap" c1) s1)))))
         ((equal p "grid-template-columns")
-         (let ((gt (css/css-grid-template v)) (st1 (set-vars st (put (del (sty-vars st) " __v19_gt") " __v19_gtc" v))))
-           (sp (sp st1 "cols" (car gt)) "cmin" (cdr gt))))
+         (if (w17/v17-has-var? v)
+           (sp (sp (del-var (del-var st " __v19_gt") " __v19_gtc") "cols" 0) "cmin" 0)
+           (let ((gt (css/css-grid-template v)) (st1 (set-vars st (put (del (sty-vars st) " __v19_gt") " __v19_gtc" v))))
+             (sp (sp st1 "cols" (car gt)) "cmin" (cdr gt)))))
         ((equal p "grid-template") (set-vars st (put (del (sty-vars st) " __v19_gtc") " __v19_gt" v)))
         ((or (equal p "grid-template-areas") (equal p "grid-template") (equal p "grid-area"))
          (set-vars st (put (sty-vars st) (cond ((equal p "grid-area") " __v19_ga") ((equal p "grid-template") " __v19_gt") (t " __v19_gta")) v)))
@@ -591,7 +587,7 @@
         ((equal p "clear") (sp st "clr" (if (or (equal v "left") (equal v "right") (equal v "both")) 1 0)))
         ((equal p "flex-direction") (sp st "fdir" (if (has-sub? v "column") 1 0)))
         ((equal p "flex-wrap") (sp st "wrap" (if (and (has-sub? v "wrap") (not (has-sub? v "nowrap"))) 1 0)))
-        ((equal p "flex-flow") (sp (sp st "fdir" (if (has-sub? v "column") 1 0)) "wrap" (if (and (has-sub? v "wrap") (not (has-sub? v "nowrap"))) 1 0)))
+        ((equal p "flex-flow") (apply-layout (apply-layout st "flex-direction" v vw) "flex-wrap" v vw))
         ((equal p "justify-content")
          (sp st "jc" (cond ((equal v "center") 1) ((equal v "space-between") 2)
                            ((or (equal v "flex-end") (equal v "end") (equal v "right")) 3)
@@ -623,10 +619,15 @@
             ((fx= pc 0) (sp (sp st "fbp" 0) "fb" 0))
             (t (sp (sp st "fbp" 0) "fb" (if (fx< px 0) -1 px))))))
 
+  ;; Map CSS overflow keyword to code (0 visible, 1 hidden/clip, 2 scroll, 3 auto, -1 unknown).
+  (def- ovf-code ((w str)) -> i64
+    (cond ((equal w "visible") 0) ((or (equal w "hidden") (equal w "clip")) 1)
+          ((equal w "scroll") 2) ((equal w "auto") 3) (t -1)))
+
   ;; Store/remove internal V15 style metadata in sty-vars (space-prefixed keys cannot collide with CSS --vars).
   (def- set-vars ((st Sty) (vs (map str str))) -> Sty
     (make-sty (sty-s st) t vs (sty-href st) (sty-click st) (sty-anc st) (sty-anc-cls st) (sty-anc-tag st)
-              (sty-depth st) (sty-fg st) (sty-fs st) (sty-lh st) (sty-disp st) (sty-align st) (sty-flags st) (sty-list-ty st) (sty-op st)))
+              (sty-depth st) (sty-fg st) (sty-fs st) (sty-lh st) (sty-disp st) (sty-align st) (sty-flags st) (sty-list-ty st) (sty-op st) (sty-vcache st)))
   (def- del-var ((st Sty) (k str)) -> Sty (if (has (sty-vars st) k) (set-vars st (del (sty-vars st) k)) st))
 
   (def- apply-border ((st Sty) (p str) (v str) (fs i64)) -> Sty
@@ -740,18 +741,12 @@
              ((equal p "object-fit") (set-vars st (put (sty-vars st) " __v17_ofit" v)))
              ((equal p "overflow-wrap") (sp st "wbrk" (w14/v14-parse-word-break v)))
              ((or (equal p "overflow") (equal p "overflow-x") (equal p "overflow-y"))
-              (let* ((ws (words-go v 0 (len v) nil))
-                     (fw (if (null ws) "" (car ws)))
-                     (oc (cond ((equal fw "visible") 0) ((or (equal fw "hidden") (equal fw "clip")) 1)
-                               ((equal fw "scroll") 2) ((equal fw "auto") 3) (t -1))))
+              (let* ((ws (words-go v 0 (len v) nil)) (oc (if (null ws) -1 (ovf-code (car ws)))))
                 (cond
                   ((fx< oc 0) st)
                   ((equal p "overflow")
-                   (let* ((sw (if (and (not (null ws)) (not (null (cdr ws)))) (car (cdr ws)) ""))
-                          (oc2 (cond ((equal sw "visible") 0) ((or (equal sw "hidden") (equal sw "clip")) 1)
-                                     ((equal sw "scroll") 2) ((equal sw "auto") 3) (t -1)))
-                          (oy (if (fx>= oc2 0) oc2 oc)))
-                     (sp (sp st "ovfx" oc) "ovfy" oy)))
+                   (let ((oc2 (if (null (cdr ws)) -1 (ovf-code (car (cdr ws))))))
+                     (sp (sp st "ovfx" oc) "ovfy" (if (fx>= oc2 0) oc2 oc))))
                   ((equal p "overflow-x") (sp st "ovfx" oc))
                   (t (sp st "ovfy" oc)))))
              (t st)))
@@ -798,14 +793,14 @@
                       ((or (equal p "background") (equal p "background-color")) "imp:bg") ((equal p "border-color") "imp:bc") (t ""))))
          (if (fx= (len k) 0) st (sp st k 1))))))
 
-  ;; Phase 1a: collect custom properties `--*` first so `font-size: var(--sz); --sz: 24px;` resolves cleanly.
-  (def- apply-decls-vars ((st Sty) (ds (list css/CssDecl))) -> Sty
-    (if (null ds)
-      st
-      (let* ((d (car ds)) (p (css/cssdecl-prop d)) (dv (css/cssdecl-val d)))
-        (if (and (fx>= (len p) 2) (fx= (byte p 0) 45) (fx= (byte p 1) 45))
-          (apply-decls-vars (set-vars st (put (sty-vars st) p dv)) (cdr ds))
-          (apply-decls-vars st (cdr ds))))))
+  ;; Phase 1a: compute W3C CSS Custom Properties Level 1 values for this element (reusing parent vcache on hit).
+  (def- apply-decls-vars ((st Sty) (ds (list css/CssDecl)) (ebud i64) (vc (? (map str str)))) -> Sty
+    (let* ((vs0 (sty-vars st)) (vs1 (if (not (null vc)) vc (css/css-apply-custom-props-b vs0 ds ebud))))
+      (if (eq vs1 vs0) st (set-vars st vs1))))
+
+  ;; Resolve var() in a declaration value against st's already-computed custom properties.
+  (def- res-var ((dv str) (st Sty)) -> str
+    (if (fx< (bytes-find-byte dv 0 40) 0) dv (css/css-resolve-var-computed dv (sty-vars st))))
 
   ;; Phase 1b: resolve `font-size` / `font` against immutable parent-fs and actual vw.
   (def- apply-decls-p1 ((st Sty) (ds (list css/CssDecl)) (parent-fs i64) (vw i64)) -> Sty
@@ -813,8 +808,7 @@
       st
       (let* ((d (car ds)) (p (css/cssdecl-prop d)) (dv (css/cssdecl-val d)))
         (if (or (equal p "font-size") (equal p "font"))
-          (let ((rv (if (fx< (bytes-find-byte dv 0 40) 0) dv (css/css-resolve-var dv (sty-vars st)))))
-            (apply-decls-p1 (apply-font-vp st p rv parent-fs vw) (cdr ds) parent-fs vw))
+          (apply-decls-p1 (apply-font-vp st p (res-var dv st) parent-fs vw) (cdr ds) parent-fs vw)
           (apply-decls-p1 st (cdr ds) parent-fs vw)))))
 
   ;; Phase 2 of two-phase cascade: apply all non-var, non-font-size layout/visual declarations against finalized font-size.
@@ -824,17 +818,18 @@
       (let* ((d (car ds)) (p (css/cssdecl-prop d)) (dv (css/cssdecl-val d)))
         (if (or (and (fx>= (len p) 2) (fx= (byte p 0) 45) (fx= (byte p 1) 45)) (equal p "font-size"))
           (apply-decls-p2 st (cdr ds) vw)
-          (let* ((rv (if (fx< (bytes-find-byte dv 0 40) 0) dv (css/css-resolve-var dv (sty-vars st))))
-                 (st1 (apply-decl st p rv vw))
+          (let* ((st1 (apply-decl st p (res-var dv st) vw))
                  (st2 (if (and (css/cssdecl-important d) (not (eq st1 st))) (mark-imp-dim st1 p t) st1)))
             (apply-decls-p2 st2 (cdr ds) vw))))))
 
   (def- res-cc ((st Sty) (ks (list str)) (fg i64)) -> Sty
     (if (null ks) st (res-cc (if (fx= (sg st (car ks) 0) -2) (sp st (car ks) fg) st) (cdr ks) fg)))
-  (def apply-decls ((st Sty) (ds (list css/CssDecl)) (vw i64)) -> Sty
+  ;; Two-phase cascade with custom-property byte budget and optional precomputed sibling custom-property map.
+  (def- apply-decls-b ((st Sty) (ds (list css/CssDecl)) (vw i64) (ebud i64) (vc (? (map str str)))) -> Sty
     (if (null ds) st
-      (let* ((st2 (apply-decls-p2 (apply-decls-p1 (apply-decls-vars st ds) ds (sty-fs st) vw) ds vw)))
+      (let* ((st2 (apply-decls-p2 (apply-decls-p1 (apply-decls-vars st ds ebud vc) ds (sty-fs st) vw) ds vw)))
         (if (sty-has-box st2) (res-cc st2 (list "bg" "bc" "blc" "brc" "btc" "bbc") (sty-fg st2)) st2))))
+  (def apply-decls ((st Sty) (ds (list css/CssDecl)) (vw i64)) -> Sty (apply-decls-b st ds vw 65536 nil))
 
   ;; camelCase -> kebab-case loop.
   (def- kebab-go ((s str) (i i64) (n i64) (sb !strbuf)) -> str
@@ -1058,22 +1053,23 @@
   ;; Build split selector buckets from compiled rules (uncompilable rules skipped).
   (def- bucketize-go ((crs (list css/CssRule)) (univ (list RuleEntry))
                       (btag (map str (list RuleEntry))) (bid (map str (list RuleEntry)))
-                      (bcls (map str (list RuleEntry)))) -> RuleBuckets
+                      (bcls (map str (list RuleEntry))) (has-cp bool)) -> RuleBuckets
     (if (null crs)
       (make-rulebuckets univ btag bid bcls
                         (not (null univ)) (not (null (map-keys btag)))
-                        (not (null (map-keys bid))) (not (null (map-keys bcls))))
+                        (not (null (map-keys bid))) (not (null (map-keys bcls))) has-cp)
       (let* ((cr (car crs))
              (sel (css/cssrule-selector cr)))
         (if (not (w16/v16-selector-valid? sel))
-          (bucketize-go (cdr crs) univ btag bid bcls)
+          (bucketize-go (cdr crs) univ btag bid bcls has-cp)
           (let* ((ent (classify-rule cr))
+                 (cp1 (or has-cp (css/css-has-custom-decl? (css/cssrule-decls cr))))
                  (k (css/css-rule-bucket-key sel))
                  (kn (len k)))
             (cond
               ((and (fx> kn 2) (fx= (byte k 0) 116) (fx= (byte k 1) 58))
                (let ((tk (sub k 2 kn)))
-                 (bucketize-go (cdr crs) univ (put btag tk (cons ent (get-or btag tk nil))) bid bcls)))
+                 (bucketize-go (cdr crs) univ (put btag tk (cons ent (get-or btag tk nil))) bid bcls cp1)))
               ((and (fx> kn 1) (fx= (byte k 0) 35))
                (let* ((ik (sub k 1 kn))
                       (bid1 (put bid ik (cons ent (get-or bid ik nil))))
@@ -1081,7 +1077,7 @@
                               (let ((qk (cat (bytes-byte 0) (fast-lo ik))))
                                 (put bid1 qk (cons ent (get-or bid1 qk nil))))
                               bid1)))
-                 (bucketize-go (cdr crs) univ btag bid2 bcls)))
+                 (bucketize-go (cdr crs) univ btag bid2 bcls cp1)))
               ((and (fx> kn 1) (fx= (byte k 0) 46))
                (let* ((ck (sub k 1 kn))
                       (bcls1 (put bcls ck (cons ent (get-or bcls ck nil))))
@@ -1089,12 +1085,12 @@
                                (let ((qk (cat (bytes-byte 0) (fast-lo ck))))
                                  (put bcls1 qk (cons ent (get-or bcls1 qk nil))))
                                bcls1)))
-                 (bucketize-go (cdr crs) univ btag bid bcls2)))
-              (t (bucketize-go (cdr crs) (cons ent univ) btag bid bcls))))))))
+                 (bucketize-go (cdr crs) univ btag bid bcls2 cp1)))
+              (t (bucketize-go (cdr crs) (cons ent univ) btag bid bcls cp1))))))))
 
   ;; Selector bucket index of compiled rules paired with their fast-match tags and 56-bit ancestor bloom masks.
   (def bucketize-rules ((crs (list css/CssRule))) -> RuleBuckets
-    (bucketize-go crs nil (map) (map) (map)))
+    (bucketize-go crs nil (map) (map) (map) nil))
 
   ;; Match a bucket's RuleEntry list against (tg, anc, anc-cls, anc-tag, hdoc, nid, quirks), respecting max-work.
   (def- match-bucket ((xs (list RuleEntry)) (tg str) (anc i64) (acls (map str i64)) (atag (map str i64))
@@ -1158,40 +1154,52 @@
                            (match-bucket qb tg anc acls atag hdoc nid quirks (cdr r1) max-work (car r1)))))))
             (match-cls-buckets bcls (cdr cls) (cons c seen) tg anc acls atag hdoc nid quirks (cdr r2) max-work (car r2)))))))
 
-  ;; Cascade declarations for an html5 element using split buckets + fast-path matching + bloom filter.
-  (def- cascade-html-fast ((bk RuleBuckets) (tg str) (idv str) (cls (list str)) (anc i64)
-                           (acls (map str i64)) (atag (map str i64))
-                           (hdoc h5/HtmlDoc) (nid i64) (idecls (list css/CssDecl)) (lims lim/BrowserLimits))
-      -> (list css/CssDecl)
-    (let* ((mw (lim/browserlimits-max-selector-work lims))
-           (quirks (fx= (h5/htmldoc-quirks hdoc) 1))
+  ;; Match and specificity-sort rules for an html5 element using split buckets + fast-path matching + bloom filter.
+  (def- match-html-rules ((bk RuleBuckets) (tg str) (idv str) (cls (list str)) (anc i64)
+                          (acls (map str i64)) (atag (map str i64))
+                          (hdoc h5/HtmlDoc) (nid i64) (lims lim/BrowserLimits)) -> (list css/CssRule)
+    (let* ((mw (lim/browserlimits-max-selector-work lims)) (quirks (fx= (h5/htmldoc-quirks hdoc) 1))
            (r0 (if (rulebuckets-has-univ bk) (match-bucket (rulebuckets-univ bk) tg anc acls atag hdoc nid quirks 0 mw nil) (cons nil 0)))
            (tb (if (rulebuckets-has-tag bk) (get-or (rulebuckets-by-tag bk) tg nil) nil))
            (r1 (if (null tb) r0 (match-bucket tb tg anc acls atag hdoc nid quirks (cdr r0) mw (car r0))))
            (r2 (if (and (rulebuckets-has-id bk) (fx> (len idv) 0))
-                 (let* ((bid (rulebuckets-by-id bk))
-                        (ik (if quirks (fast-lo idv) idv))
-                        (ib (get-or bid ik nil))
+                 (let* ((bid (rulebuckets-by-id bk)) (ik (if quirks (fast-lo idv) idv)) (ib (get-or bid ik nil))
                         (ra (if (null ib) r1 (match-bucket ib tg anc acls atag hdoc nid quirks (cdr r1) mw (car r1)))))
                    (if (not quirks) ra
                      (let ((qib (get-or bid (cat (bytes-byte 0) ik) nil)))
                        (if (null qib) ra (match-bucket qib tg anc acls atag hdoc nid quirks (cdr ra) mw (car ra))))))
                  r1))
            (r3 (if (and (rulebuckets-has-cls bk) (not (null cls)))
-                 (match-cls-buckets (rulebuckets-by-cls bk) cls nil tg anc acls atag hdoc nid quirks (cdr r2) mw (car r2))
-                 r2))
+                 (match-cls-buckets (rulebuckets-by-cls bk) cls nil tg anc acls atag hdoc nid quirks (cdr r2) mw (car r2)) r2))
            (ms (if (fx>= (cdr r3) mw) nil (car r3))))
-      (if (null ms)
-        (if (null idecls)
-          nil
-          (let ((isp (css/css-split-imp-rev idecls nil nil)))
-            (if (null (cdr isp)) (reverse (car isp)) (append (reverse (car isp)) (reverse (cdr isp))))))
-        (let* ((sorted (if (null (cdr ms)) ms (css/css-sort-rules (reverse ms) (len ms))))
-               (pr (css/css-flatten-rule-decls sorted nil nil)))
-          (if (null idecls)
-            (if (null (cdr pr)) (car pr) (append (car pr) (cdr pr)))
-            (let ((isp (css/css-split-imp-rev idecls nil nil)))
-              (append (car pr) (append (reverse (car isp)) (append (cdr pr) (reverse (cdr isp)))))))))))
+      (if (or (null ms) (null (cdr ms))) ms (css/css-sort-rules (reverse ms) (len ms)))))
+
+  ;; Precompute shared custom-property maps for up to 8 repeated `(rules, style)` keys among the first rem child nodes.
+  (def- build-child-vcache ((cs (list lh/LegacyNode)) (rem i64) (bk RuleBuckets) (has-rs bool) (hdoc h5/HtmlDoc)
+                            (anc i64) (acls (map str i64)) (atag (map str i64)) (lims lim/BrowserLimits)
+                            (base (map str str)) (ebud i64) (seen (map str bool)) (vc (map str (map str str)))
+                            (vc-n i64)) -> (map str (map str str))
+    (if (or (null cs) (fx<= rem 0) (fx>= vc-n 8))
+      vc
+      (let* ((c (car cs)) (tg (lh/legacynode-tag c)) (nid (lh/legacynode-dom-id c)))
+        (if (or (equal tg "#text") (skip-tag? tg) (fx< nid 0))
+          (build-child-vcache (cdr cs) rem bk has-rs hdoc anc acls atag lims base ebud seen vc vc-n)
+          (let* ((at (lh/legacynode-attrs c)) (has-a (fx> (len at) 0)) (inl (if has-a (get-or at "style" "") ""))
+                 (may-cp (and (or (not has-a) (not (has at "dir")))
+                              (or (and has-rs (rulebuckets-has-cprop bk))
+                                  (and (fx>= (len inl) 4) (fx>= (string-find inl "--" 0) 0)))))
+                 (st (if (not may-cp)
+                       (cons seen (cons vc vc-n))
+                       (let* ((cr (if (and has-rs has-a) (get-or at "class" "") ""))
+                              (ms (if has-rs (match-html-rules bk tg (if has-a (get-or at "id" "") "") (if (fx= (len cr) 0) nil (class-list cr)) anc acls atag hdoc nid lims) nil))
+                              (vk (css/css-rules-vkey ms inl (strbuf-new 24))))
+                         (cond
+                           ((has vc vk) (cons seen (cons vc vc-n)))
+                           ((not (has seen vk)) (cons (put seen vk t) (cons vc vc-n)))
+                           (t (let* ((ds (css/css-flatten-rules-decls ms (if (fx= (len inl) 0) nil (css/css-parse-decls-fast inl))))
+                                     (add? (css/css-has-custom-decl? ds)))
+                                (cons seen (cons (if add? (put vc vk (css/css-apply-custom-props-b base ds ebud)) vc) (if add? (fx+ vc-n 1) vc-n))))))))))
+            (build-child-vcache (cdr cs) (fx- rem 1) bk has-rs hdoc anc acls atag lims base ebud (car st) (car (cdr st)) (cdr (cdr st))))))))
 
   ;; Add element classes to ancestor class depth map at depth d.
   (def- add-anc-cls ((cls (list str)) (d i64) (m (map str i64))) -> (map str i64)
@@ -1239,29 +1247,35 @@
            (anc (sty-anc parent))
            (acls (sty-anc-cls parent))
            (atag (sty-anc-tag parent))
+           (ms (if (and has-rules (not cls-ov?) (not (null hdoc)) (fx>= nid 0))
+                 (match-html-rules buckets tg idv cls anc acls atag hdoc nid lims) nil))
            (decls (cond
-                    ((not has-rules)
-                     (if (null idecls)
-                       nil
-                       (let ((isp (css/css-split-imp-rev idecls nil nil)))
-                         (if (null (cdr isp)) (reverse (car isp)) (append (reverse (car isp)) (reverse (cdr isp)))))))
+                    ((not has-rules) (css/css-flatten-rules-decls nil idecls))
                     (cls-ov? (css/css-cascade-decls-for-elem sheet tg idv cls idecls lims))
-                    ((and (not (null hdoc)) (fx>= nid 0))
-                     (cascade-html-fast buckets tg idv cls anc acls atag hdoc nid idecls lims))
+                    ((and (not (null hdoc)) (fx>= nid 0)) (css/css-flatten-rules-decls ms idecls))
                     (t idecls)))
            (ovd (if has-ov (get-or sov key nil) nil))
            (all-d (cond ((null ovd) decls) ((null decls) ovd) (t (append decls ovd))))
-           (st2 (vis-hide (if (null all-d) st0 (apply-decls st0 all-d vw))))
+           (dom-n (if (null hdoc) 1 (h5/html-node-count hdoc)))
+           (pvc (sty-vcache parent))
+           (vc-hit (if (and (fx> (len pvc) 0) (not has-ov) (not cls-ov?) (not (null hdoc)) (fx>= nid 0) (or (not has-a) (not (has attrs "dir"))))
+                     (let ((vk (css/css-rules-vkey ms inl (strbuf-new 24)))) (if (has pvc vk) (get pvc vk) nil)) nil))
+           (st2 (vis-hide (if (null all-d) st0 (apply-decls-b st0 all-d vw (w17/v17-elem-var-budget (sty-depth parent) dom-n) vc-hit))))
            (d1 (fx+ (sty-depth parent) 1))
-           (need-anc (and has-rules (has-elem-child? (lh/legacynode-children nd))))
+           (kids (lh/legacynode-children nd))
+           (need-anc (and has-rules (has-elem-child? kids)))
            (child-anc (if need-anc (fxor anc (elem-bloom tg idv cls)) anc))
            (child-acls (if (and need-anc (not (null cls))) (add-anc-cls cls d1 acls) acls))
-           (child-atag (if (and need-anc (not (has atag tg))) (put atag tg d1) atag)))
+           (child-atag (if (and need-anc (not (has atag tg))) (put atag tg d1) atag))
+           (child-vc (if (and (not has-over) (not (null hdoc)) (not (null kids)) (not (null (cdr kids))))
+                       (build-child-vcache kids 16 buckets has-rules hdoc child-anc child-acls child-atag lims
+                                           (inh-vars (sty-vars st2)) (w17/v17-elem-var-budget d1 dom-n) (map) (map) 0)
+                       (map))))
       (make-sty (sty-s st2) (sty-has-box st2) (sty-vars st2)
                 (if (equal resolved-href "") (sty-href parent) resolved-href)
                 (if is-click key (sty-click parent)) child-anc child-acls child-atag d1
                 (sty-fg st2) (sty-fs st2) (sty-lh st2) (sty-disp st2) (sty-align st2)
-                (sty-flags st2) (sty-list-ty st2) (sty-op st2))))
+                (sty-flags st2) (sty-list-ty st2) (sty-op st2) child-vc)))
 
   ;; --- Pure DOM text, stylesheet join, integer math and UTF-8 helpers ---
 
