@@ -183,13 +183,19 @@
        (xa-air-opt-licm-be-succs (cdr ss) b idom (put hm h (cons b (get hm h))))))
     (t (xa-air-opt-licm-be-succs (cdr ss) b idom hm))))
 
-;; Collects the header -> latches map over all reachable blocks in RPO.
-(def xa-air-opt-licm-backedges (rpo blocks blkidx idom hm)
+;; Collects the header -> latches map over `rpo` using precomputed O(1) dominance `dom`.
+(def- xa-air-opt-licm-backedges-loop (rpo blocks blkidx dom hm)
   (if (null rpo)
     hm
     (let ((b (car rpo)))
-      (xa-air-opt-licm-backedges (cdr rpo) blocks blkidx idom
-        (xa-air-opt-licm-be-succs (xa-air-opt-blk-succs-opt (vec-ref blocks b) blkidx nil) b idom hm)))))
+      (xa-air-opt-licm-backedges-loop (cdr rpo) blocks blkidx dom
+        (xa-air-opt-licm-be-succs (xa-air-opt-blk-succs-opt (vec-ref blocks b) blkidx nil) b dom hm)))))
+
+;; Collects the header -> latches map over all reachable blocks in RPO (precomputing O(1) Euler dominance when `nb > 4`).
+(def xa-air-opt-licm-backedges (rpo blocks blkidx idom hm)
+  (let* ((nb (if (vecp blocks) (vec-len blocks) 0))
+         (dom (if (and (fx> nb 4) (mapp idom)) (xa-air-v-dom-euler idom nb) idom)))
+    (xa-air-opt-licm-backedges-loop rpo blocks blkidx dom hm)))
 
 ;; Loop headers in reverse RPO, so inner loops are processed before the loops that contain them.
 (def xa-air-opt-licm-headers (rpo hm acc)

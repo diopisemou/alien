@@ -2343,31 +2343,24 @@
                      (bv (if (fx= (map-len (nth 1 r)) 0) bv0 (xa-air-opt-apply-subst-blks bv0 0 nb (nth 1 r) nil))))
                 (xa-air-opt-l-cfg-dce (xa-air-opt-rebuild-fn fn bv))))))))))
 
-;; Keep GC-/call-invariant dom-prop `ptr-m` keys across calls and merges (incl. immutable length & `ult` facts).
-;; First-byte dispatched invariant-key test for `xa-air-opt-dp-keep-ptr-inv2`.
-(def- xa-air-opt-dp-ptr-inv-key-p (k) -> bool
-  (if (not (stringp k)) nil
-    (let ((n (len k)))
-      (if (fx< n 3) nil
-        (let ((c0 (char-code-at k 0)))
-          (cond
-            ((fx= c0 108) (or (string-eq-at k 0 "lv:") (string-eq-at k 0 "lb:")
-                              (and (fx>= n 4) (or (string-eq-at k 0 "ls3:") (string-eq-at k 0 "lb8:") (string-eq-at k 0 "lbv:")))))
-            ((fx= c0 117) (or (string-eq-at k 0 "ul:") (string-eq-at k 0 "um:")
-                              (and (fx>= n 4) (string-eq-at k 0 "ubv:")) (and (fx>= n 5) (string-eq-at k 0 "ub8v:"))))
-            ((fx= c0 115) (and (fx>= n 5) (or (string-eq-at k 0 "s104:") (string-eq-at k 0 "shl3:"))))
-            ((fx= c0 114) (and (fx>= n 4) (string-eq-at k 0 "ref:")))
-            ((fx= c0 97) (string-eq-at k 0 "ak:"))
-            ((fx= c0 112) (string-eq-at k 0 "pv:"))
-            (t nil)))))))
+;; Insert volatile (call/merge-cleared) key `k -> v` into dom-prop map `m`, recording `k` in `'__vol__` for O(1) clearing.
+(def xa-air-opt-dp-put-vol (m k v)
+  (put (put m k v) '__vol__ (cons k (get m '__vol__))))
 
+;; Insert key `k -> v` into dom-prop `add-m`, tracking non-`"vl:"`/`"vb:"` keys in `'__vol__` for O(1) clearing.
+(def xa-air-opt-dp-put-add (m k v)
+  (if (and (stringp k) (fx>= (len k) 3) (or (string-eq-at k 0 "vl:") (string-eq-at k 0 "vb:")))
+    (put m k v)
+    (xa-air-opt-dp-put-vol m k v)))
+
+;; Delete every tracked volatile key in `ks` from `m`.
+(def xa-air-opt-dp-del-vol (ks m)
+  (if (null ks) m (xa-air-opt-dp-del-vol (cdr ks) (del m (car ks)))))
+
+;; Keep GC-/call-invariant dom-prop `ptr-m` keys across calls and merges in O(V) = O(1) amortized time via `'__vol__`.
 (def xa-air-opt-dp-keep-ptr-inv2 (ptr-m)
-  (cond
-    ((fx= (map-len ptr-m) 0) ptr-m)
-    ((map-fold (lambda (ok k _v) (if ok (xa-air-opt-dp-ptr-inv-key-p k) nil)) t ptr-m)
-     ptr-m)
-    (t
-     (map-fold (lambda (out k v) (if (xa-air-opt-dp-ptr-inv-key-p k) (put out k v) out)) (map) ptr-m))))
+  (let ((vs (get ptr-m '__vol__)))
+    (if (null vs) ptr-m (xa-air-opt-dp-del-vol vs (del ptr-m '__vol__)))))
 
 ;; Track immutable string/packed-vec length (`lv:`/`ls3:`/`lb:`/`lb8:`/`lbv:`), derived bounds (`ubv:`/`ub8v:`), and `ak:`.
 (def xa-air-opt-dp-track-rel (d0 dty op args valtbl ptr-m)

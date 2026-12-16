@@ -1529,6 +1529,40 @@
                                     (and (null (car er)) (fx= (xa-air-opt-rn-count (cdr er)) 0))) "rpo-empty-blocks")
              (xa-air-opt-st-check (xa-air-opt-st-hcase-kept-p) "h-l-hcase-targets-kept"))))
 
+;; Direct unit pin for O(B+E) PWF dead-after interval merge, dom-prop `__vol__` clearing, and CHK root-0 merge.
+(def- xa-air-opt-pwf-dom-linear-st-p () -> bool
+  (let* ((rpo '(0 1 2 3 4 5 6 7))
+         (rn (xa-air-opt-build-rpo-num rpo 0 (map)))
+         ;; Overlapping retreating edges: 4 -> 1 ([1,4]) and 6 -> 3 ([3,6]) merge into [1,6].
+         (preds (put (put (put (put (put (put (put (map)
+                   1 (list (list 0 0 nil) (list 4 0 (list (list 'var "v_loop")))))
+                   2 (list (list 1 0 nil)))
+                   3 (list (list 2 0 nil) (list 6 0 nil)))
+                   4 (list (list 3 0 nil)))
+                   5 (list (list 4 0 nil)))
+                   6 (list (list 5 0 nil)))
+                   7 (list (list 6 0 nil))))
+         (sites (list (list 2 2 2 2 "v_in" 'i32 nil) (list 7 7 7 7 "v_out" 'i32 nil)))
+         (da (xa-air-pwf-dead-after rpo preds rn sites))
+         (da-ok (and (equal (get da "v_in") 6) (equal (get da "v_loop") 6) (equal (get da "v_out") 7)
+                     (xa-air-pwf-live-at-p "v_in" 6 da) (not (xa-air-pwf-live-at-p "v_in" 7 da))))
+         ;; Dom-prop `__vol__` clearing retains invariant keys and drops tracked volatile keys + sentinel.
+         (pm0 (xa-air-opt-dp-put-vol (xa-air-opt-dp-put-vol (put (put (map) "lv:a" "r") "s104:r" t) "hdr:h" "r") "pfi:x" "p"))
+         (pm1 (xa-air-opt-dp-keep-ptr-inv2 pm0))
+         (pm-ok (and (equal (get pm1 "lv:a") "r") (eq (get pm1 "s104:r") t)
+                     (null (get pm1 "hdr:h")) (null (get pm1 "pfi:x")) (null (get pm1 '__vol__))
+                     (eq (xa-air-opt-dp-keep-ptr-inv2 pm1) pm1)))
+         (am0 (xa-air-opt-dp-put-add (xa-air-opt-dp-put-add (xa-air-opt-dp-put-add (map) "vl:r" "l0") "vb:x" "b0") "s3:l0" "s0"))
+         (am1 (xa-air-opt-dp-keep-vl am0))
+         (am-ok (and (equal (get am1 "vl:r") "l0") (equal (get am1 "vb:x") "b0")
+                     (null (get am1 "s3:l0")) (null (get am1 '__vol__))
+                     (eq (xa-air-opt-dp-keep-vl am1) am1)))
+         ;; CHK root-0 absorbing merge on shared trap block 3 reached from entry 0 and deep blocks 1, 2.
+         (id0 (put (put (put (map) 0 0) 1 0) 2 1))
+         (chk-ok (and (fx= (xa-air-v-chk-merge-preds '(1 2) 0 id0 rn) 0)
+                      (fx= (xa-air-v-chk-merge-preds '(2) 1 id0 rn) 1))))
+    (and da-ok pm-ok am-ok chk-ok)))
+
 ;; Check that known runtime returns lose their guards without misclassifying byte strings or wide integers.
 (def- xa-air-opt-st-ffi-facts-p ()
   (let* ((p (xa-air-parse-str
@@ -2718,6 +2752,7 @@
                 "r17-unroll-const-suppress-wasm-compact-and-opt-size")
               (xa-air-opt-licm-st-check ptw-prov-ok "ptw-provenance-alias-guard")
               (xa-air-opt-licm-st-check rg-ok "c3-sl-loop-retguard-fix-kept")
-              (xa-air-opt-licm-st-check (xa-air-opt-r2-st-guards-p) "r2-trm-width-and-r3-sink-refine"))
+              (xa-air-opt-licm-st-check (xa-air-opt-r2-st-guards-p) "r2-trm-width-and-r3-sink-refine")
+              (xa-air-opt-licm-st-check (xa-air-opt-pwf-dom-linear-st-p) "pwf-da-dp-vol-chk-root0"))
         nil)
       (xa-air-opt-l-c3-selftest))))

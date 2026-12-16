@@ -964,10 +964,9 @@
 
 ;; True when `from-b -> tid` is the unique non-backedge entry into natural loop header `tid`.
 (def xa-air-opt-l-dp-loop-entry-p (from-b tid preds-m idom)
-  (and (equal (get idom tid) from-b)
+  (and (not (fx= tid from-b)) (equal (get idom tid) from-b)
        (let ((ps (get preds-m tid)))
-         (and (pairp ps) (not (xa-air-v-dom-p tid from-b idom))
-              (xa-air-opt-l-dp-all-entry-or-be-p ps from-b tid idom)))))
+         (and (pairp ps) (xa-air-opt-l-dp-all-entry-or-be-p ps from-b tid idom)))))
 
 ;; Walks instructions i..n-1 of one block updating local state `st = #(lsubst ubnd zext32 add1 ptr-m add-m cmp-m srng)`
 ;; and global CSE map `gsubst`. Returns `(new-insts st1 gsubst1 chg)`.
@@ -1029,7 +1028,7 @@
               (xa-air-opt-l-dp-insts insts (fx+ i 1) n (vec lsubst ubnd zext32 add1 ptr-m1 add-m0 cmp-m srng2)
                 (put gsubst d0 (list 'var fv)) valtbl no-tc-p blocks shl3-bad (if chg acc (xa-air-opt-gvn-prefix insts 0 i nil)) t))
              (t
-              (xa-air-opt-l-dp-insts insts (fx+ i 1) n (vec lsubst ubnd zext32 add1 ptr-m1 (put add-m0 fv d0) cmp-m srng2)
+              (xa-air-opt-l-dp-insts insts (fx+ i 1) n (vec lsubst ubnd zext32 add1 ptr-m1 (xa-air-opt-dp-put-add add-m0 fv d0) cmp-m srng2)
                 gsubst valtbl no-tc-p blocks shl3-bad keep-acc sub-chg)))))
         ((and one (equal op "l.i64.to.ptr") (equal dty "ptr") (null facts) (null attrs)
               (pairp args) (eq (xa-air-v-op-tag (car args)) 'var))
@@ -1039,7 +1038,7 @@
              (xa-air-opt-l-dp-insts insts (fx+ i 1) n (vec lsubst ubnd zext32 add1 ptr-m1 add-m0 cmp-m srng)
                (put gsubst d0 (list 'var hit)) valtbl no-tc-p blocks shl3-bad (if chg acc (xa-air-opt-gvn-prefix insts 0 i nil)) t)
              (xa-air-opt-l-dp-insts insts (fx+ i 1) n
-               (vec lsubst ubnd zext32 add1 (put ptr-m1 pk d0) add-m0 cmp-m srng)
+               (vec lsubst ubnd zext32 add1 (xa-air-opt-dp-put-vol ptr-m1 pk d0) add-m0 cmp-m srng)
                gsubst valtbl no-tc-p blocks shl3-bad keep-acc sub-chg))))
         ((and one (equal op "l.ptr.add") (equal dty "ptr") (null facts) (null attrs))
          (let* ((pk (xa-air-opt-l-dp-ptr-key args))
@@ -1048,7 +1047,7 @@
              (xa-air-opt-l-dp-insts insts (fx+ i 1) n (vec lsubst ubnd zext32 add1 ptr-m1 add-m0 cmp-m srng)
                (put gsubst d0 (list 'var hit)) valtbl no-tc-p blocks shl3-bad (if chg acc (xa-air-opt-gvn-prefix insts 0 i nil)) t)
              (xa-air-opt-l-dp-insts insts (fx+ i 1) n
-               (vec lsubst ubnd zext32 add1 (if (null pk) ptr-m1 (put ptr-m1 pk d0)) add-m0 cmp-m srng)
+               (vec lsubst ubnd zext32 add1 (if (null pk) ptr-m1 (xa-air-opt-dp-put-vol ptr-m1 pk d0)) add-m0 cmp-m srng)
                gsubst valtbl no-tc-p blocks shl3-bad keep-acc sub-chg))))
         ((and one (or (equal op "l.add") (equal op "l.sub")) (equal dty "i64") (null facts) (null attrs))
          (let* ((ak (if (equal op "l.add") (xa-air-opt-l-dp-add-key args) (xa-air-opt-l-dp-sub-key args)))
@@ -1058,7 +1057,7 @@
                (put gsubst d0 (list 'var hit)) valtbl no-tc-p blocks shl3-bad (if chg acc (xa-air-opt-gvn-prefix insts 0 i nil)) t)
              (let ((am (if (equal op "l.add") (xa-air-opt-l-dp-add-meta d0 args ubnd zext32 add1) (cons ubnd add1))))
                (xa-air-opt-l-dp-insts insts (fx+ i 1) n
-                 (vec lsubst (car am) zext32 (cdr am) ptr-m1 (if (null ak) add-m0 (put add-m0 ak d0)) cmp-m srng2)
+                 (vec lsubst (car am) zext32 (cdr am) ptr-m1 (if (null ak) add-m0 (xa-air-opt-dp-put-vol add-m0 ak d0)) cmp-m srng2)
                  gsubst valtbl no-tc-p blocks shl3-bad keep-acc sub-chg)))))
         ((and one (equal dty "i64") (xa-air-opt-l-dp-u32-op-p op args valtbl))
          (xa-air-opt-l-dp-insts insts (fx+ i 1) n (vec lsubst ubnd (put zext32 d0 t) add1 ptr-m1 add-m0 cmp-m srng2)
@@ -2814,7 +2813,8 @@
     (if (fx< nb 3) 0
       (let* ((blkidx (xa-air-fn-blkidx fn)) (pri (xa-air-opt-blks-pri blocks blkidx))
              (rpo (nth 1 pri)) (idom (nth 2 pri))
-             (be-m (xa-air-cs-back-edges rpo blocks blkidx idom (map)))
+             (dom (if (fx> nb 4) (xa-air-v-dom-euler idom nb) idom))
+             (be-m (xa-air-cs-back-edges rpo blocks blkidx dom (map)))
              (dm (xa-air-cs-loop-depths (map-keys be-m) be-m (nth 0 pri) (map))))
         (xa-air-opt-sf-lcost-blks rpo blocks dm 0)))))
 

@@ -2385,7 +2385,7 @@
     (let ((x (car xs)))
       (xa-o2-cse-td-bump-xs (cdr xs) (xa-o2-cse-td-bump1 (if (symbolp x) (str x) x) vers)))))
 ;; Snapshots `(nm . ver)` pairs for every watched name in `watched` against current `vers`.
-(def- xa-o2-cse-td-snap (watched vers acc)
+(def xa-o2-cse-td-snap (watched vers acc)
   (if (null watched) acc
     (let ((nm (car watched)))
       (xa-o2-cse-td-snap (cdr watched) vers (cons (cons nm (xa-o2-cse-td-ver vers nm)) acc)))))
@@ -2407,7 +2407,7 @@
       (sym (nth 0 hit)) expr)))
 
 ;; Explicit-stack list driver for top-down versioned CSE and copy-prop substitution.
-(def- xa-o2-cse-td-list (xs avail cpenv vers kstk)
+(def xa-o2-cse-td-list (xs avail cpenv vers kstk)
   (cond ((null xs) (xa-o2-cse-td-cont nil kstk))
         ((and (fx= (map-len avail) 0) (fx= (map-len cpenv) 0)) (xa-o2-cse-td-cont xs kstk))
         (t (xa-o2-cse-td-eval (car xs) avail cpenv vers (cons (vec 0 nil (cdr xs) avail cpenv vers) kstk)))))
@@ -2518,7 +2518,7 @@
           (xa-o2-letstar-has-cp-p (cdr rbnds))))))
 
 ;; Builds forward list of booleans `suffix-has-ffi[k]` (true when any later binding RHS or `curbody` has FFI/impure calls).
-(def- xa-o2-letstar-suffix-ffi (rbnds cur-ffi funs ctxinfo acc)
+(def xa-o2-letstar-suffix-ffi (rbnds cur-ffi funs ctxinfo acc)
   (if (null rbnds) acc
     (xa-o2-letstar-suffix-ffi (cdr rbnds)
       (or cur-ffi (xa-o2-cse-scope-has-ffi-p (list (nth 1 (car rbnds))) funs ctxinfo)) funs ctxinfo (cons cur-ffi acc))))
