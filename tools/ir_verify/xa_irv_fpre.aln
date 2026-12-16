@@ -1077,7 +1077,7 @@
 ;; Trusted stub names allowed in `(stub NAME tramp ...)` records (all compiler trampolines + HW crypto/PQC/ECC/FFI leaves).
 (def- xav-fp-known-stub-p ((nm str)) -> bool
   (or (equal nm "_start") (equal nm "m4b_detect_cpu_features") (equal nm "m4b_detect_sse42") (equal nm "m4b_detect_sse41") (equal nm "m4b_detect_avx512vl_dq")
-      (equal nm "m4b_cstr_eq") (equal nm "m4b_cstr_len") (equal nm "m4b_write_u64")
+      (equal nm "m4b_cstr_eq") (equal nm "m4b_cstr_len") (equal nm "m4b_write_u64") (equal nm "m4b_gc_kv")
       (equal nm "m4b_print_gc_stats") (equal nm "m4b_parse_cli_dashdash") (equal nm "m4b_run_cli_call")
       (equal nm "rt_gc_entry") (equal nm "rt_call_clo") (equal nm "rt_tail_guard")
       (equal nm "rt_tail_guard_ret") (equal nm "rt_tail_guard_chk") (equal nm "rt_x64_wr_slow") (equal nm "rt_call_clo_vec")
