@@ -220,6 +220,79 @@
       (fast-check-p "r3d6" r3-d6 nil 30000)
       (fast-check-p "r3d8" r3-d8 nil 30000))))
 
+;; Builds a depth-`d` nested `pfold` `(cons ... a)` tower source string with leaf `leaf` over collection `xs`.
+(def- mk-ptower-open ((i i64) (d i64) (leaf str) (acc str)) -> str
+  (if (fx> i d)
+    (cat acc leaf)
+    (mk-ptower-open (fx+ i 1) d leaf (cat acc "(pfold (lambda (x" (str i) ") x" (str i) ") (lambda (a" (str i) " v" (str i) ") (cons "))))
+
+;; Closes a depth-`d` nested `pfold` tower source string opened by `mk-ptower-open`.
+(def- mk-ptower-close ((i i64) (acc str)) -> str
+  (if (fx<= i 0)
+    acc
+    (mk-ptower-close (fx- i 1) (cat acc " a" (str i) ")) nil xs)"))))
+
+;; Builds `let` bindings referencing outer accumulators `a1 .. a<n>` so nested folds cannot share memo keys.
+(def- mk-cap-refs ((i i64) (n i64) (acc str)) -> str
+  (if (fx> i n)
+    acc
+    (mk-cap-refs (fx+ i 1) n (cat acc " (let ((_u" (str i) " a" (str i) ")) 0)"))))
+
+;; True when `src` fails `--check-only` with `extra` flags, prints `needle`, and finishes within `lim-ms` ms.
+(def- fast-rej-p ((tag str) (src str) (extra (list str)) (needle str) (lim-ms i64)) -> bool (!io !fs !exec)
+  (let* ((t0 (sys-time-ns))
+         (r (run-alien tag src (append extra (list "--check-only"))))
+         (dt-ms (/ (- (sys-time-ns) t0) 1000000)))
+    (and (not (fx= (car r) 0)) (fx>= (string-find (cdr r) needle 0) 0) (<= dt-ms lim-ms))))
+
+;; Runs generic fold-tower timing gates, list-closure soundness under `--strict-types`, and nested step-budget caps.
+(def- run-generic-and-widen-checks () -> (list bool) (!io !fs !exec)
+  (let* ((gtw8
+           (cat "(def (tw a) ((m (map sym a)))\n  "
+             (mk-tower-close 8 (mk-tower-open 1 8 "v8" "")) ")\n"
+             "(def main () -> i64 (if (pairp (tw (map ':a 1))) 1 0))\n"))
+         (gtw10
+           (cat "(def (tw a) ((m (map sym a)))\n  "
+             (mk-tower-close 10 (mk-tower-open 1 10 "v10" "")) ")\n"
+             "(def main () -> i64 (if (pairp (tw (map ':a 1))) 1 0))\n"))
+         (gtw8-strict
+           (cat "(def (tw a) ((m (map sym a))) -> " (mk-list-ty 8 "a") "\n  "
+             (mk-tower-close 8 (mk-tower-open 1 8 "v8" "")) ")\n"
+             "(def main () -> i64 (if (pairp (tw (map ':a 1))) 1 0))\n"))
+         (gptw8-strict
+           (cat "(def (tw a) ((xs (vec a))) -> " (mk-list-ty 8 "a") " (!actors)\n  "
+             (mk-ptower-close 8 (mk-ptower-open 1 8 "v8" "")) ")\n"
+             "(def main () -> i64 (!actors) (if (pairp (tw (vec 1))) 1 0))\n"))
+         (gptw8-tup
+           (cat "(def (tw a) ((xs (tuple a a))) (!actors)\n  "
+             (mk-ptower-close 8 (mk-ptower-open 1 8 "v8" "")) ")\n"
+             "(def main () -> i64 (!actors) (if (pairp (tw (vec 1 2))) 1 0))\n"))
+         (cap8
+           (cat "(def tw ((m (map sym i64)))\n  "
+             (mk-tower-close 8 (mk-tower-open 1 8 (cat "(progn" (mk-cap-refs 1 7 "") " v8)") "")) ")\n"
+             "(def main () -> i64 0)\n"))
+         (list-unclosed
+           (cat "(struct (W a) (v a))\n"
+             "(def run ((m (map sym i64))) -> i64\n"
+             "  (let ((_r (map-fold (lambda (acc (k sym) (v i64)) (cons (make-W (car acc)) acc)) (cons 1 nil) m)))\n"
+             "    0))\n"
+             "(def main () -> i64 (run (map ':a 1)))\n"))
+         (or-pair-strict
+           (cat "(def run ((xs (or (list i64) (list str))) (ps (or (pair i64 i64) (pair str str)))) -> i64\n"
+             "  (if (and (null (cdr xs)) (not (null (car ps)))) 1 0))\n"
+             "(def main () -> i64 (run (cons 1 nil) (cons 1 2)))\n")))
+    (list
+      (fast-check-p "gtw8" gtw8 nil 1000)
+      (fast-check-p "gtw10" gtw10 nil 1000)
+      (fast-check-p "gtw8s" gtw8-strict (list "--strict-types") 1000)
+      (fast-check-p "gptw8s" gptw8-strict (list "--strict-types") 1000)
+      (fast-check-p "gptw8t" gptw8-tup nil 1000)
+      (fast-rej-p "cap8d" cap8 nil "exceeded step budget" 1000)
+      (strict-rej-p "listnc" list-unclosed "did not converge" "")
+      (strict-ok-p "orps" or-pair-strict "1"))))
+
 ;; Entry point running all fold widening, memoization, and soundness checks.
 (def main () -> (list bool) (!io !fs !exec)
-  (append (run-core-checks) (append (run-seal-checks) (run-route-checks))))
+  (append (run-core-checks)
+    (append (run-seal-checks)
+      (append (run-route-checks) (run-generic-and-widen-checks)))))
