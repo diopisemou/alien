@@ -1215,6 +1215,26 @@
     ((or (equal ty "any") (equal ty "list") (equal ty "pair") (equal ty "nil") (equal ty "bot")) "any")
     (t nil)))
 
+;; Conservative static result type for `append` / `__xa_b_append` over argument types `atys`: returns `(list-of . T)`
+;; when all non-`nil` arguments share the exact same `(list-of . T)`, `nil` (fail closed to sandbox) when any
+;; `(list-of . T)` mixes with a different type (e.g. erased quoted `"list"`, `"any"`, or another element type), and
+;; `"list"` otherwise (matching `xa-gtyp-eval-append` without bypassing dead-branch type checks).
+(def- xa-fev-append-tchk (atys cur has-non-nil)
+  (if (null atys)
+    (cond
+      ((null cur) "list")
+      (has-non-nil nil)
+      (t cur))
+    (let ((a (car atys)))
+      (cond
+        ((equal a "nil") (xa-fev-append-tchk (cdr atys) cur has-non-nil))
+        ((and (pairp a) (eq (car a) 'list-of))
+         (cond
+           ((null cur) (xa-fev-append-tchk (cdr atys) a has-non-nil))
+           ((equal a cur) (xa-fev-append-tchk (cdr atys) cur has-non-nil))
+           (t nil)))
+        (t (xa-fev-append-tchk (cdr atys) cur t))))))
+
 ;; Static type check + result type for builtin `hn0` applied to `atys`; strips `__xa_b_` prefix emitted by `xa-qq-expand-args`.
 (def- xa-fev-bi-tchk (hn0 atys)
   (let ((hn (if (and (fx> (len hn0) 7) (string-eq-at hn0 0 "__xa_b_")) (sub hn0 7 (len hn0)) hn0)))
@@ -1256,8 +1276,16 @@
     ((equal hn "__xam_len") (if (xa-fev-ty-compat-p (nth 1 atys) "i64") "i64" nil))
     ((equal hn "__xam_drop") (if (xa-fev-ty-compat-p (car atys) "i64") "any" nil))
     ((equal hn "reverse") (let ((a0 (car atys))) (if (and (pairp a0) (eq (car a0) 'list-of)) a0 "list")))
+    ((equal hn "append") (if (null atys) "any" (xa-fev-append-tchk atys nil nil)))
     ((equal hn "list") "list")
-    ((equal hn "cons") "pair")
+    ((equal hn "cons")
+     (let ((a0 (car atys)) (a1 (nth 1 atys)))
+       (if (and (pairp a1) (eq (car a1) 'list-of))
+         (if (and (xa-fev-ty-compat-p a0 (cdr a1))
+                  (not (equal a0 "any")) (not (equal a0 "lam-p")) (not (equal a0 "unk")))
+           a1
+           nil)
+         "pair")))
     (t "any"))))
 
 ;; Tail-recursive conservative static type checker over pre-passed expressions (invoked only when typed helpers exist
