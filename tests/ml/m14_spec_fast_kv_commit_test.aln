@@ -1,0 +1,229 @@
+;;; tests/ml/m14_spec_fast_kv_commit_test.aln -- Regression tests for InferEngine speculative fast-path
+;;; (CPU_LLAMA_SPEC_RUN, lm_head.f16 lazy caching, kcur=k-draft, spec-verify EOS/length Radix KV commits,
+;;; partial-prefix mismatch parity) alongside O(1) Okasaki waiting-q preservation.
+;;;
+;;; Run from repo root:
+;;;   build/alien -O2 --lib-dir lib --file tests/ml/m14_spec_fast_kv_commit_test.aln --run main
+
+(import sh :as sh)
+(import ml.runtime :as rt)
+(import ml.tensor :as ten)
+(import ml.sampling :as samp)
+(import ml.hf_llama :as llama)
+(import ml.kv_pager :as kp)
+(import ml.infer_model :as mdl)
+(import ml.infer_engine :as eng)
+
+;; Fails with label unless condition holds.
+(def- assert-true ((label str) (ok-v bool)) -> bool
+  (if ok-v t (error (cat "ASSERTION FAILED: " label))))
+
+;; Fails with label unless expected i64 equals actual i64.
+(def- assert-eq-i64 ((label str) (want i64) (got i64)) -> bool
+  (if (fx= want got)
+    t
+    (error (cat "ASSERTION FAILED (" label "): expected " (str want) " got " (str got)))))
+
+;; Fails with label unless expected sym equals actual sym.
+(def- assert-eq-sym ((label str) (want sym) (got sym)) -> bool
+  (if (eq want got)
+    t
+    (error (cat "ASSERTION FAILED (" label "): expected " (str want) " got " (str got)))))
+
+;; Fails with label unless expected i64 list equals actual i64 list.
+(def- assert-eq-i64s ((label str) (want (list i64)) (got (list i64))) -> bool
+  (if (equal want got)
+    t
+    (error (cat "ASSERTION FAILED (" label "): expected " (format-sexp want) " got " (format-sexp got)))))
+
+;; Fails unless expected str equals actual str.
+(def- assert-eq-str ((label str) (want str) (got str)) -> bool
+  (if (equal want got)
+    t
+    (error (cat "ASSERTION FAILED (" label "): expected " want " got " got))))
+
+;; Unwraps (ok . val) for a typed result pair or raises with label.
+(def- (unwrap-ok a) ((label str) (r (pair sym a))) -> a
+  (if (eq (car r) 'ok)
+    (cdr r)
+    (error (cat "ASSERTION FAILED (" label "): " (format-sexp r)))))
+
+;; Builds a greedy neutral sampling config with eos-id.
+(def- greedy-cfg ((eos i64)) -> samp/SamplingConfig
+  (samp/make-samplingconfig 0.0 0 1.0 0.0 1.0 0.0 0.0 42 (list eos) nil))
+
+;; Returns first n elements of an i64 list.
+(def- take-n ((xs (list i64)) (n i64) (acc (list i64))) -> (list i64)
+  (if (or (fx<= n 0) (null xs))
+    (reverse acc)
+    (take-n (cdr xs) (fx- n 1) (cons (car xs) acc))))
+
+;; Asserts daemon active_handles equals want.
+(def- assert-handles! ((label str) (sess rt/RtSession) (want i64)) -> bool (!io !net !try)
+  (let ((info (unwrap-ok "rt-info" (rt/rt-info sess))))
+    (assert-eq-str (cat label " active_handles") (str want) (map-get-or info "active_handles" "-1"))))
+
+;; Submits n waiting requests onto eng, returning (eng' . fifo-req-ids).
+(def- submit-n-reqs! ((eng eng/InferEngine) (scfg samp/SamplingConfig) (n i64)
+                      (acc (list i64))) -> (pair eng/InferEngine (list i64)) (!io !fs !net !try)
+  (if (fx<= n 0)
+    (cons eng (reverse acc))
+    (let ((r (unwrap-ok "submit req" (eng/infer-submit-request! eng '(1 2) "" scfg nil 2))))
+      (submit-n-reqs! (car r) scfg (fx- n 1) (cons (cdr r) acc)))))
+
+;; Steps scheduler until no active or waiting requests remain (bounded by fuel).
+(def- drain-sched! ((eng eng/InferEngine) (fuel i64)) -> eng/InferEngine (!io !fs !net !try)
+  (if (fx<= fuel 0)
+    eng
+    (let ((eng1 (unwrap-ok "sched step" (eng/infer-step-scheduler! eng))))
+      (if (and (null (eng/inferengine-waiting eng1))
+               (fx= (map-get-or (eng/infer-engine-stats eng1) "waiting" -1) 0))
+        (let ((eng2 (unwrap-ok "sched step 2" (eng/infer-step-scheduler! eng1))))
+          (if (fx<= fuel 1) eng2 (drain-sched! eng2 (fx- fuel 2))))
+        (drain-sched! eng1 (fx- fuel 1))))))
+
+;; Runs standalone greedy generation for one prompt and tears down the engine cleanly.
+(def- run-standalone! ((sess rt/RtSession) (cfg mdl/InferModelConfig)
+                       (params (map str ten/Tensor))
+                       (prompt (list i64)) (scfg samp/SamplingConfig) (max-new i64))
+  -> (list i64) (!io !fs !net !try)
+  (let* ((e0 (unwrap-ok "std init" (eng/infer-engine-init-live! sess cfg params 'none 16 4 nil)))
+         (rg (unwrap-ok "std gen" (eng/infer-generate-batch! e0 (list prompt) "" scfg nil max-new)))
+         (toks (eng/rolloutresult-gen-ids (car (cdr rg))))
+         (_td (unwrap-ok "std td" (eng/infer-engine-teardown! (car rg)))))
+    toks))
+
+;; Case 1: same-session tied-embedding ggml_q8_0 draft + f32 target exercises CPU_LLAMA_SPEC_RUN,
+;; lazy lm_head.f16 caching on draft snapshot, full Radix KV commit, and zero handle leaks.
+(def- test-daemon-fast-and-f16! ((sess rt/RtSession)) -> bool (!io !fs !net !try)
+  (let* ((cfg (mdl/make-infermodelconfig 'llama 1 1 1 32 32 32 32 128 1.0e-5 10000.0 0 '(31) t))
+         (scfg (greedy-cfg 31))
+         (params (llama/llama-init-params (llama/make-llamaconfig 32 32 32 1 1 1 128 1.0e-5 10000.0 t) 7))
+         (ns (kp/make-cachenamespace 1 "" 0 'none))
+         (toks-std (run-standalone! sess cfg params '(1) scfg 8))
+         (e-d (unwrap-ok "c1 d init" (eng/infer-engine-init-live! sess cfg params 'ggml_q8_0 16 4 nil)))
+         (e-t (unwrap-ok "c1 t init" (eng/infer-engine-init-live! sess cfg params 'none 16 4 nil)))
+         (r (unwrap-ok "c1 spec" (eng/infer-spec-generate! e-d e-t '(1) scfg 4 8)))
+         (toks (nth 0 r))
+         (acc (nth 1 r))
+         (drf (nth 2 r))
+         (rnd (nth 3 r))
+         (d-after (nth 5 r))
+         (t-after (nth 6 r))
+         (d-ws (car (eng/inferengine-weight-snaps d-after)))
+         (has-f16 (has (mdl/modelweights-fp-handles (eng/weightsnapshot-weights d-ws)) "lm_head.f16"))
+         (mt (kp/pager-match-prefix (eng/inferengine-pager t-after) ns (append '(1) toks))))
+    (assert-eq-i64s "c1 daemon toks == standalone" toks-std toks)
+    (assert-true "c1 daemon cached lm_head.f16 on tied ggml draft" has-f16)
+    (assert-eq-i64 "c1 daemon rounds == 2" 2 rnd)
+    (assert-eq-i64 "c1 daemon drafted == 5" 5 drf)
+    (assert-eq-i64 "c1 daemon accepted == 5" 5 acc)
+    (assert-true "c1 daemon target Radix KV committed >= 8 toks" (fx>= (at (cdr mt) 2) 8))
+    (unwrap-ok "c1 td d" (eng/infer-engine-teardown! d-after))
+    (unwrap-ok "c1 td t" (eng/infer-engine-teardown! t-after))
+    (assert-handles! "c1 zero leaks" sess 0)
+    (print "  [OK] Case 1: CPU_LLAMA_SPEC_RUN + lm_head.f16 cache + Radix KV commit + zero leaks")
+    t))
+
+;; Case 2 & 3: verify/stepwise path on 'length stop and mid-round 'stop (EOS) verifies kcur=k-draft
+;; and end-of-run Radix KV prefix commits on both target and draft engines.
+(def- test-verify-kv-commit-and-eos! ((sess rt/RtSession)) -> bool (!io !fs !net !try)
+  (let* ((cfg (mdl/make-infermodelconfig 'llama 1 1 1 32 32 32 32 128 1.0e-5 10000.0 0 '(31) nil))
+         (scfg (greedy-cfg 31))
+         (params (llama/llama-init-params (llama/make-llamaconfig 32 32 32 1 1 1 128 1.0e-5 10000.0 nil) 7))
+         (ns (kp/make-cachenamespace 1 "" 0 'none))
+         (toks-std (run-standalone! sess cfg params '(1 2 3 4) scfg 6))
+         ;; Case 2: 'length stop (max_new=6, k_draft=4, 100% agree -> rounds=1, drafted=4, accepted=4)
+         (e-d2 (unwrap-ok "c2 d init" (eng/infer-engine-init-live! sess cfg params 'none 16 4 nil)))
+         (e-t2 (unwrap-ok "c2 t init" (eng/infer-engine-init-live! sess cfg params 'none 16 4 nil)))
+         (r2 (unwrap-ok "c2 spec" (eng/infer-spec-generate! e-d2 e-t2 '(1 2 3 4) scfg 4 6)))
+         (d2-after (nth 5 r2))
+         (t2-after (nth 6 r2))
+         (mt2 (kp/pager-match-prefix (eng/inferengine-pager t2-after) ns (append '(1 2 3 4) (nth 0 r2))))
+         (md2 (kp/pager-match-prefix (eng/inferengine-pager d2-after) ns (append '(1 2 3 4) (nth 0 r2))))
+         ;; Case 3: mid-round EOS stop on 5th distinct generated token (a=3)
+         (eos-tok (nth 4 toks-std))
+         (scfg-eos (greedy-cfg eos-tok))
+         (e-d3 (unwrap-ok "c3 d init" (eng/infer-engine-init-live! sess cfg params 'none 16 4 nil)))
+         (e-t3 (unwrap-ok "c3 t init" (eng/infer-engine-init-live! sess cfg params 'none 16 4 nil)))
+         (r3 (unwrap-ok "c3 spec" (eng/infer-spec-generate! e-d3 e-t3 '(1 2 3 4) scfg-eos 4 6)))
+         (d3-after (nth 5 r3))
+         (t3-after (nth 6 r3))
+         (mt3 (kp/pager-match-prefix (eng/inferengine-pager t3-after) ns (append '(1 2 3 4) (nth 0 r3)))))
+    (assert-eq-i64s "c2 length toks == standalone" toks-std (nth 0 r2))
+    (assert-eq-sym "c2 length reason == 'length" 'length (nth 4 r2))
+    (assert-eq-i64 "c2 kcur=k-draft rounds == 1" 1 (nth 3 r2))
+    (assert-eq-i64 "c2 drafted == 4" 4 (nth 2 r2))
+    (assert-eq-i64 "c2 accepted == 4" 4 (nth 1 r2))
+    (assert-true "c2 target Radix KV committed >= 8 toks" (fx>= (at (cdr mt2) 2) 8))
+    (assert-true "c2 draft Radix KV committed >= 8 toks" (fx>= (at (cdr md2) 2) 8))
+    (assert-eq-sym "c3 eos reason == 'stop" 'stop (nth 4 r3))
+    (assert-eq-i64s "c3 eos toks == prefix5" (take-n toks-std 5 nil) (nth 0 r3))
+    (assert-eq-i64 "c3 eos rounds == 1" 1 (nth 3 r3))
+    (assert-true "c3 eos target Radix KV committed >= 8 toks" (fx>= (at (cdr mt3) 2) 8))
+    (unwrap-ok "c2 td d" (eng/infer-engine-teardown! d2-after))
+    (unwrap-ok "c2 td t" (eng/infer-engine-teardown! t2-after))
+    (unwrap-ok "c3 td d" (eng/infer-engine-teardown! d3-after))
+    (unwrap-ok "c3 td t" (eng/infer-engine-teardown! t3-after))
+    (assert-handles! "c2+c3 zero leaks" sess 0)
+    (print "  [OK] Case 2+3: spec-verify kcur=k-draft + Radix KV commit on 'length and mid-round 'stop (EOS)")
+    t))
+
+;; Case 4 & 5: mismatched draft partial-prefix commit parity + Okasaki waiting-q preservation.
+(def- test-mismatch-and-waiting-q! ((sess rt/RtSession)) -> bool (!io !fs !net !try)
+  (let* ((cfg (mdl/make-infermodelconfig 'llama 1 1 1 32 32 32 32 128 1.0e-5 10000.0 0 '(31) nil))
+         (scfg (greedy-cfg 31))
+         (p-tgt (llama/llama-init-params (llama/make-llamaconfig 32 32 32 1 1 1 128 1.0e-5 10000.0 nil) 7))
+         (p-drf (llama/llama-init-params (llama/make-llamaconfig 32 32 32 1 1 1 128 1.0e-5 10000.0 nil) 19))
+         (toks-std (run-standalone! sess cfg p-tgt '(1 2 3 4) scfg 10))
+         (e-d (unwrap-ok "c4 d init" (eng/infer-engine-init-live! sess cfg p-drf 'none 16 4 nil)))
+         (e-t (unwrap-ok "c4 t init" (eng/infer-engine-init-live! sess cfg p-tgt 'none 16 4 nil)))
+         (r (unwrap-ok "c4 spec" (eng/infer-spec-generate! e-d e-t '(1 2 3 4) scfg 4 10)))
+         (d-after (nth 5 r))
+         (t-after (nth 6 r))
+         ;; Okasaki waiting-q: submit 5, cancel front, back, middle, verify FIFO order + drain
+         (sub (submit-n-reqs! t-after scfg 5 nil))
+         (eq0 (car sub))
+         (rids (cdr sub))
+         (eq1 (unwrap-ok "c5 cancel front" (eng/infer-cancel-request! eq0 (nth 0 rids))))
+         (eq2 (unwrap-ok "c5 cancel back" (eng/infer-cancel-request! eq1 (nth 4 rids))))
+         (eq3 (unwrap-ok "c5 cancel mid" (eng/infer-cancel-request! eq2 (nth 2 rids))))
+         (wait-ids (eng/inferengine-waiting eq3))
+         (wait-cnt (map-get-or (eng/infer-engine-stats eq3) "waiting" -1))
+         (eq4 (drain-sched! eq3 8)))
+    (assert-eq-i64s "c4 mismatch toks == standalone" toks-std (nth 0 r))
+    (assert-true "c4 mismatch rejected some proposals" (fx< (nth 1 r) (nth 2 r)))
+    (assert-eq-i64s "c5 waiting-q FIFO after front/back/mid cancel" (list (nth 1 rids) (nth 3 rids)) wait-ids)
+    (assert-eq-i64 "c5 waiting-q stats count == 2" 2 wait-cnt)
+    (assert-true "c5 waiting-q empty after scheduler drain" (null (eng/inferengine-waiting eq4)))
+    (unwrap-ok "c4 td d" (eng/infer-engine-teardown! d-after))
+    (unwrap-ok "c5 td t" (eng/infer-engine-teardown! eq4))
+    (assert-handles! "c4+c5 zero leaks" sess 0)
+    (print "  [OK] Case 4+5: mismatched-draft partial-prefix parity + Okasaki waiting-q FIFO & drain")
+    t))
+
+;; Resolves optional ALIEN_ML_RT_BIN env override or builds a fresh temp daemon.
+(def- resolve-rt-bin! ((tmp str)) -> str (!io !fs !fs-ro !exec !try)
+  (let ((env-rt (sh/getenv "ALIEN_ML_RT_BIN")))
+    (if (and (stringp env-rt) (fx> (len env-rt) 0) (sh/file-p env-rt) (sh/exec-p env-rt))
+      env-rt
+      (unwrap-ok "build daemon" (rt/rt-build-daemon (sh/path-join tmp "rt") nil)))))
+
+;; Entrypoint running all speculative fast-path, KV-commit, and waiting-q regressions.
+(def main () -> i64 (!io !fs !fs-ro !net !exec !try)
+  (let* ((tmp (sh/mktemp-dir "m14_spec_kv_"))
+         (res (xa-try
+                (lambda ()
+                  (let* ((rt-bin (resolve-rt-bin! tmp))
+                         (sess (unwrap-ok "start cpu" (rt/rt-start rt-bin "cpu"))))
+                    (print (cat "=== M14 Spec Fast-Path & KV Commit Test (rt=" rt-bin ") ==="))
+                    (test-daemon-fast-and-f16! sess)
+                    (test-verify-kv-commit-and-eos! sess)
+                    (test-mismatch-and-waiting-q! sess)
+                    (unwrap-ok "stop cpu" (rt/rt-stop sess))
+                    (print "M14_SPEC_FAST_KV_COMMIT_PASSED")
+                    t))))
+         (_rm (sh/rm-rf tmp)))
+    (if (and (vecp res) (eq (at res 0) 'ok))
+      0
+      (error (cat "M14_SPEC_FAST_KV_COMMIT FAILED: " (format-sexp res))))))
