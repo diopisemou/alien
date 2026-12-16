@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 91 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 93 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_air_rt_w1d_aead_base_data/0, xa_air_rt_w1d_aead_data/0, xa_air_rt_w1d_keccak_data/0, xa_air_rt_w1d_aes_bp_sbox/4, xa_air_rt_w1d_aes_sr/1, xa_air_rt_w1d_aes_isr/1, xa_air_rt_w1d_aes_rr1/1, xa_air_rt_w1d_aes_rr2/1, xa_air_rt_w1d_kk_rc_halves/0, xa_air_rt_w1d_kk_rc_bytes/2, xa_air_rt_w1d_kk_rho/0, xa_air_rt_w1d_kk_v/2, xa_air_rt_w1d_kk_rotl/2, xa_air_rt_w1d_kk_loads/2, xa_air_rt_w1d_kk_stores/2, xa_air_rt_w1d_kk_theta/3, xa_air_rt_w1d_kk_rhopi/3, xa_air_rt_w1d_kk_chi/2, xa_air_rt_w1d_keccak_f1600_routine/0, xa_air_rt_w1d_keccak_routines/0, xa_air_rt_w1d_pq_mldsa_zetas/0, xa_air_rt_w1d_pq_mlkem_zetas/0, xa_air_rt_w1d_pq_i32_bytes/2, xa_air_rt_w1d_pq_aux4/5, xa_air_rt_w1d_pq_zs/3, xa_air_rt_w1d_pq_aux_tbl/5, xa_air_rt_w1d_pq_aux_vals/0, xa_air_rt_w1d_pq_mul_zetas/3, xa_air_rt_w1d_pq_data/0, xa_air_rt_w1d_pq_ntt_routines/0, xa_air_rt_w1d_sha512_k_halves/0, xa_air_rt_w1d_sha512_iv_halves/0, xa_air_rt_w1d_sha384_iv_halves/0, xa_air_rt_w1d_sha512_data/0, xa_air_rt_w1d_rotr64/2, xa_air_rt_w1d_sha512_block_routine/0, xa_air_rt_w1d_sha512_routines/0, xa_air_rt_w1d_ecc_data/0, xa_air_rt_w1d_ecc_routines/0, xa_air_rt_w1d_aead_stubs_for/1, xa_air_rt_w1d_aead_nonx64_stubs/0, xa_air_rt_w1d_aead_a64_stubs/0, xa_air_rt_w1d_aead_routines/0, xa_air_rt_w1d_aead_routines_lazy/0]).
+-export([xa_air_rt_w1d_aead_base_data/0, xa_air_rt_w1d_aead_data/0, xa_air_rt_w1d_keccak_data/0, xa_air_rt_w1d_aes_bp_sbox/4, xa_air_rt_w1d_aes_sr/1, xa_air_rt_w1d_aes_isr/1, xa_air_rt_w1d_aes_rr1/1, xa_air_rt_w1d_aes_rr2/1, xa_air_rt_w1d_aes_rot_call/2, xa_air_rt_w1d_kk_rc_halves/0, xa_air_rt_w1d_kk_rc_bytes/2, xa_air_rt_w1d_kk_rho/0, xa_air_rt_w1d_kk_v/2, xa_air_rt_w1d_kk_rotl/2, xa_air_rt_w1d_kk_loads/2, xa_air_rt_w1d_kk_stores/2, xa_air_rt_w1d_kk_theta/3, xa_air_rt_w1d_kk_rhopi/3, xa_air_rt_w1d_kk_chi/2, xa_air_rt_w1d_keccak_f1600_routine/0, xa_air_rt_w1d_keccak_routines/0, xa_air_rt_w1d_pq_mldsa_zetas/0, xa_air_rt_w1d_pq_mlkem_zetas/0, xa_air_rt_w1d_pq_i32_bytes/2, xa_air_rt_w1d_pq_aux4/5, xa_air_rt_w1d_pq_zs/3, xa_air_rt_w1d_pq_aux_tbl/5, xa_air_rt_w1d_pq_aux_vals/0, xa_air_rt_w1d_pq_mul_zetas/3, xa_air_rt_w1d_pq_data/0, xa_air_rt_w1d_pq_ntt_routines/0, xa_air_rt_w1d_sha512_k_halves/0, xa_air_rt_w1d_sha512_iv_halves/0, xa_air_rt_w1d_sha384_iv_halves/0, xa_air_rt_w1d_sha512_data/0, xa_air_rt_w1d_rotr64/2, xa_air_rt_w1d_sha512_block_routine/0, xa_air_rt_w1d_sha512_routines/0, xa_air_rt_w1d_ecc_data/0, xa_air_rt_w1d_ecc_routines/0, xa_air_rt_w1d_aead_stubs_for/1, xa_air_rt_w1d_aead_nonx64_stubs/0, xa_air_rt_w1d_aead_a64_stubs/0, xa_air_rt_w1d_aead_routines/0, xa_air_rt_w1d_aead_routines_lazy/0]).
 
 %% Data definitions for AEAD, Keccak and SHA-512: lazy CPUID flag words, public AES Rcon, Keccak iota constants,
 %% SHA-512 round constants and initial values, and error strings.
@@ -10,7 +10,7 @@ xa_air_rt_w1d_aead_base_data() ->
     Ds1 = "rt_d_aead_no_hw\tALIEN_NO_HW_AEAD|rt_d_a64_sha2\tALIEN_A64_SHA2|",
     Da1 = xa_air_rt_parse_str_data_rev(Ds1, 0, al_len(Ds1), Da0),
     Da2 = al_cons([data, "rt_d_sha_hw_probed", "raw", [0, 0, 0, 0, 0, 0, 0, 0]], Da1),
-    Ds3 = "rt_d_aead_bad_key\tAEAD: invalid key length\n|rt_d_aead_bad_nonce\tAEAD: invalid nonce length\n|rt_d_aead_bad_blk\tAES-128-ECB: block must be 16 bytes\n|rt_d_aes256_ecb_bad_key\tAES-256-ECB: key must be 32 bytes\n|rt_d_aes256_ecb_bad_blk\tAES-256-ECB: block must be 16 bytes\n|rt_d_aes128_dec_bad_key\tAES-128-ECB-decrypt: key must be 16 bytes\n|rt_d_aes128_dec_bad_blk\tAES-128-ECB-decrypt: block must be 16 bytes\n|rt_d_aes256_dec_bad_key\tAES-256-ECB-decrypt: key must be 32 bytes\n|rt_d_aes256_dec_bad_blk\tAES-256-ECB-decrypt: block must be 16 bytes\n|rt_d_aes128_cbc_bad_key\tAES-128-CBC-MAC: key must be 16 bytes\n|rt_d_aes128_cbc_bad_iv\tAES-128-CBC-MAC: iv must be 16 bytes\n|rt_d_aes128_cbc_bad_blks\tAES-128-CBC-MAC: blocks length must be a multiple of 16 bytes\n|rt_d_aes128_ctr_bad_key\tAES-128-CTR32BE: key must be 16 bytes\n|rt_d_aes128_ctr_bad_iv\tAES-128-CTR32BE: iv must be 16 bytes\n|rt_d_aead_too_long\tAEAD: plaintext exceeds the per-nonce length limit\n|",
+    Ds3 = "rt_d_aead_bad_key\tAEAD: invalid key length\n|rt_d_aead_bad_nonce\tAEAD: invalid nonce length\n|rt_d_aead_bad_blk\tAES-128-ECB: block must be 16 bytes\n|rt_d_aes256_ecb_bad_key\tAES-256-ECB: key must be 32 bytes\n|rt_d_aes256_ecb_bad_blk\tAES-256-ECB: block must be 16 bytes\n|rt_d_aes128_dec_bad_key\tAES-128-ECB-decrypt: key must be 16 bytes\n|rt_d_aes128_dec_bad_blk\tAES-128-ECB-decrypt: block must be 16 bytes\n|rt_d_aes256_dec_bad_key\tAES-256-ECB-decrypt: key must be 32 bytes\n|rt_d_aes256_dec_bad_blk\tAES-256-ECB-decrypt: block must be 16 bytes\n|rt_d_aes128_cbc_bad_key\tAES-128-CBC-MAC: key must be 16 bytes\n|rt_d_aes128_cbc_bad_iv\tAES-128-CBC-MAC: iv must be 16 bytes\n|rt_d_aes128_cbc_bad_blks\tAES-128-CBC-MAC: blocks length must be a multiple of 16 bytes\n|rt_d_aes128_ctr_bad_key\tAES-128-CTR32BE: key must be 16 bytes\n|rt_d_aes128_ctr_bad_iv\tAES-128-CTR32BE: iv must be 16 bytes\n|rt_d_aes128_ccm_bad\tAES-128-CCM*: invalid key, nonce, tag-len, or length\n|rt_d_aead_too_long\tAEAD: plaintext exceeds the per-nonce length limit\n|",
     _Th1 = Da2,
     _Th2 = xa_air_rt_parse_str_data_rev(Ds3, 0, al_len(Ds3), _Th1),
     _Th3 = al_cons([data, "rt_d_aes_rcon", "raw", [1, 2, 4, 8, 16, 32, 64, 128, 27, 54, 0, 0, 0, 0, 0, 0]], _Th2),
@@ -363,6 +363,27 @@ xa_air_rt_w1d_aes_sub_bytes_routine() ->
         ]
     ].
 
+%% Compact bitsliced AES ShiftRows/InvShiftRows/column-rotate helper `rt_w1d_aes_rot(x, k)` (`0=isr, 1=rr1, 2=rr2, 3=sr`),
+%% shared across all 8 bit-planes of `rt_w1d_aes_{enc,dec}_planes` so cold SW fallbacks avoid 56x inline code bloat.
+% local
+xa_air_rt_w1d_aes_rot_routine() ->
+    [
+        routine,
+        "rt_w1d_aes_rot",
+        [[x, i64], [k, i64]],
+        '->',
+        [i64],
+        [attrs, noguard, 'no-tc', noinline],
+        ['if', ['==', k, 0], [ret, xa_air_rt_w1d_aes_isr(x)]],
+        ['if', ['==', k, 1], [ret, xa_air_rt_w1d_aes_rr1(x)]],
+        ['if', ['==', k, 2], [ret, xa_air_rt_w1d_aes_rr2(x)]],
+        [ret, xa_air_rt_w1d_aes_sr(x)]
+    ].
+
+%% Emit a Stage-0 call AST node `(call "rt_w1d_aes_rot" e k)` for `rt_w1d_aes_{enc,dec}_planes`.
+xa_air_rt_w1d_aes_rot_call(E, K) ->
+    [call, "rt_w1d_aes_rot", E, K].
+
 %% Generated routine `rt_w1d_aes_enc_planes(rkp, nr, pl)`: constant-time 4-block bitsliced AES encryption in place.
 % local
 xa_air_rt_w1d_aes_enc_planes_routine() ->
@@ -376,14 +397,16 @@ xa_air_rt_w1d_aes_enc_planes_routine() ->
         [
             'let',
             [[r, i64, 1]],
-            [store, i64, pl, 0, ['xor', [load, i64, pl, 0], [load, i64, rkp, 0]]],
-            [store, i64, pl, 8, ['xor', [load, i64, pl, 8], [load, i64, rkp, 8]]],
-            [store, i64, pl, 16, ['xor', [load, i64, pl, 16], [load, i64, rkp, 16]]],
-            [store, i64, pl, 24, ['xor', [load, i64, pl, 24], [load, i64, rkp, 24]]],
-            [store, i64, pl, 32, ['xor', [load, i64, pl, 32], [load, i64, rkp, 32]]],
-            [store, i64, pl, 40, ['xor', [load, i64, pl, 40], [load, i64, rkp, 40]]],
-            [store, i64, pl, 48, ['xor', [load, i64, pl, 48], [load, i64, rkp, 48]]],
-            [store, i64, pl, 56, ['xor', [load, i64, pl, 56], [load, i64, rkp, 56]]],
+            [
+                '$x9',
+                [j, 0],
+                [
+                    while,
+                    ['<', j, 64],
+                    [store, i64, pl, j, ['xor', [load, i64, pl, j], [load, i64, rkp, j]]],
+                    ['$x23', j, 8]
+                ]
+            ],
             [
                 while,
                 ['<=', r, nr],
@@ -392,14 +415,14 @@ xa_air_rt_w1d_aes_enc_planes_routine() ->
                     'let*',
                     [
                         [ro, i64, [shl, r, 6]],
-                        [u0, i64, xa_air_rt_w1d_aes_sr([load, i64, pl, 0])],
-                        [u1, i64, xa_air_rt_w1d_aes_sr([load, i64, pl, 8])],
-                        [u2, i64, xa_air_rt_w1d_aes_sr([load, i64, pl, 16])],
-                        [u3, i64, xa_air_rt_w1d_aes_sr([load, i64, pl, 24])],
-                        [u4, i64, xa_air_rt_w1d_aes_sr([load, i64, pl, 32])],
-                        [u5, i64, xa_air_rt_w1d_aes_sr([load, i64, pl, 40])],
-                        [u6, i64, xa_air_rt_w1d_aes_sr([load, i64, pl, 48])],
-                        [u7, i64, xa_air_rt_w1d_aes_sr([load, i64, pl, 56])]
+                        [u0, i64, xa_air_rt_w1d_aes_rot_call([load, i64, pl, 0], 3)],
+                        [u1, i64, xa_air_rt_w1d_aes_rot_call([load, i64, pl, 8], 3)],
+                        [u2, i64, xa_air_rt_w1d_aes_rot_call([load, i64, pl, 16], 3)],
+                        [u3, i64, xa_air_rt_w1d_aes_rot_call([load, i64, pl, 24], 3)],
+                        [u4, i64, xa_air_rt_w1d_aes_rot_call([load, i64, pl, 32], 3)],
+                        [u5, i64, xa_air_rt_w1d_aes_rot_call([load, i64, pl, 40], 3)],
+                        [u6, i64, xa_air_rt_w1d_aes_rot_call([load, i64, pl, 48], 3)],
+                        [u7, i64, xa_air_rt_w1d_aes_rot_call([load, i64, pl, 56], 3)]
                     ],
                     [
                         'if',
@@ -407,14 +430,14 @@ xa_air_rt_w1d_aes_enc_planes_routine() ->
                         [
                             'let*',
                             [
-                                [v0, i64, xa_air_rt_w1d_aes_rr1(u0)],
-                                [v1, i64, xa_air_rt_w1d_aes_rr1(u1)],
-                                [v2, i64, xa_air_rt_w1d_aes_rr1(u2)],
-                                [v3, i64, xa_air_rt_w1d_aes_rr1(u3)],
-                                [v4, i64, xa_air_rt_w1d_aes_rr1(u4)],
-                                [v5, i64, xa_air_rt_w1d_aes_rr1(u5)],
-                                [v6, i64, xa_air_rt_w1d_aes_rr1(u6)],
-                                [v7, i64, xa_air_rt_w1d_aes_rr1(u7)],
+                                [v0, i64, xa_air_rt_w1d_aes_rot_call(u0, 1)],
+                                [v1, i64, xa_air_rt_w1d_aes_rot_call(u1, 1)],
+                                [v2, i64, xa_air_rt_w1d_aes_rot_call(u2, 1)],
+                                [v3, i64, xa_air_rt_w1d_aes_rot_call(u3, 1)],
+                                [v4, i64, xa_air_rt_w1d_aes_rot_call(u4, 1)],
+                                [v5, i64, xa_air_rt_w1d_aes_rot_call(u5, 1)],
+                                [v6, i64, xa_air_rt_w1d_aes_rot_call(u6, 1)],
+                                [v7, i64, xa_air_rt_w1d_aes_rot_call(u7, 1)],
                                 [t0, i64, ['xor', u0, v0]],
                                 [t1, i64, ['xor', u1, v1]],
                                 [t2, i64, ['xor', u2, v2]],
@@ -429,7 +452,7 @@ xa_air_rt_w1d_aes_enc_planes_routine() ->
                                 i64,
                                 pl,
                                 0,
-                                ['xor', ['xor', t7, v0], ['xor', xa_air_rt_w1d_aes_rr2(t0), [load, i64, rkp, ro]]]
+                                ['xor', ['xor', t7, v0], ['xor', xa_air_rt_w1d_aes_rot_call(t0, 2), [load, i64, rkp, ro]]]
                             ],
                             [
                                 store,
@@ -439,7 +462,7 @@ xa_air_rt_w1d_aes_enc_planes_routine() ->
                                 [
                                     'xor',
                                     ['xor', ['xor', t0, t7], v1],
-                                    ['xor', xa_air_rt_w1d_aes_rr2(t1), [load, i64, rkp, ['+', ro, 8]]]
+                                    ['xor', xa_air_rt_w1d_aes_rot_call(t1, 2), [load, i64, rkp, ['+', ro, 8]]]
                                 ]
                             ],
                             [
@@ -447,7 +470,11 @@ xa_air_rt_w1d_aes_enc_planes_routine() ->
                                 i64,
                                 pl,
                                 16,
-                                ['xor', ['xor', t1, v2], ['xor', xa_air_rt_w1d_aes_rr2(t2), [load, i64, rkp, ['+', ro, 16]]]]
+                                [
+                                    'xor',
+                                    ['xor', t1, v2],
+                                    ['xor', xa_air_rt_w1d_aes_rot_call(t2, 2), [load, i64, rkp, ['+', ro, 16]]]
+                                ]
                             ],
                             [
                                 store,
@@ -457,7 +484,7 @@ xa_air_rt_w1d_aes_enc_planes_routine() ->
                                 [
                                     'xor',
                                     ['xor', ['xor', t2, t7], v3],
-                                    ['xor', xa_air_rt_w1d_aes_rr2(t3), [load, i64, rkp, ['+', ro, 24]]]
+                                    ['xor', xa_air_rt_w1d_aes_rot_call(t3, 2), [load, i64, rkp, ['+', ro, 24]]]
                                 ]
                             ],
                             [
@@ -468,7 +495,7 @@ xa_air_rt_w1d_aes_enc_planes_routine() ->
                                 [
                                     'xor',
                                     ['xor', ['xor', t3, t7], v4],
-                                    ['xor', xa_air_rt_w1d_aes_rr2(t4), [load, i64, rkp, ['+', ro, 32]]]
+                                    ['xor', xa_air_rt_w1d_aes_rot_call(t4, 2), [load, i64, rkp, ['+', ro, 32]]]
                                 ]
                             ],
                             [
@@ -476,21 +503,33 @@ xa_air_rt_w1d_aes_enc_planes_routine() ->
                                 i64,
                                 pl,
                                 40,
-                                ['xor', ['xor', t4, v5], ['xor', xa_air_rt_w1d_aes_rr2(t5), [load, i64, rkp, ['+', ro, 40]]]]
+                                [
+                                    'xor',
+                                    ['xor', t4, v5],
+                                    ['xor', xa_air_rt_w1d_aes_rot_call(t5, 2), [load, i64, rkp, ['+', ro, 40]]]
+                                ]
                             ],
                             [
                                 store,
                                 i64,
                                 pl,
                                 48,
-                                ['xor', ['xor', t5, v6], ['xor', xa_air_rt_w1d_aes_rr2(t6), [load, i64, rkp, ['+', ro, 48]]]]
+                                [
+                                    'xor',
+                                    ['xor', t5, v6],
+                                    ['xor', xa_air_rt_w1d_aes_rot_call(t6, 2), [load, i64, rkp, ['+', ro, 48]]]
+                                ]
                             ],
                             [
                                 store,
                                 i64,
                                 pl,
                                 56,
-                                ['xor', ['xor', t6, v7], ['xor', xa_air_rt_w1d_aes_rr2(t7), [load, i64, rkp, ['+', ro, 56]]]]
+                                [
+                                    'xor',
+                                    ['xor', t6, v7],
+                                    ['xor', xa_air_rt_w1d_aes_rot_call(t7, 2), [load, i64, rkp, ['+', ro, 56]]]
+                                ]
                             ]
                         ],
                         [
@@ -514,7 +553,7 @@ xa_air_rt_w1d_aes_enc_planes_routine() ->
 %% Portable constant-time bitsliced AES-128/256 key expansion, plane pack/unpack, and single-block encryption.
 % local
 xa_air_rt_w1d_aead_aes_sw() ->
-    [xa_air_rt_w1d_aes_bp_sbox_routine() | [xa_air_rt_w1d_aes_sub_bytes_routine() | al_cons(xa_air_rt_w1d_aes_enc_planes_routine(), [
+    [xa_air_rt_w1d_aes_bp_sbox_routine() | [xa_air_rt_w1d_aes_sub_bytes_routine() | [xa_air_rt_w1d_aes_rot_routine() | al_cons(xa_air_rt_w1d_aes_enc_planes_routine(), [
     [
         routine,
         "rt_w1d_aes_zero_regs",
@@ -864,7 +903,7 @@ xa_air_rt_w1d_aead_aes_sw() ->
             ['call-void', "rt_w1d_aead_zero_buf", rk, 240]
         ]
     ]
-])]].
+])]]].
 
 %% Portable GHASH helpers and buffer wipe (`rt_w1d_ghash_mul_sw`, `rt_w1d_ghash_update_sw`, `rt_w1d_gcm_tag_sw`, `rt_w1d_aead_zero_buf`).
 % local
@@ -4481,7 +4520,8 @@ xa_air_rt_w1d_sha512_data() ->
 xa_air_rt_w1d_rotr64(X, N) ->
     ['or', [shr, X, N], [shl, X, (64 - N)]].
 
-%% Portable `rt_w1d_sha512_block_sw(st, blk, kp)`: expands W[0..79] into a wiped 640-byte stack schedule, then runs
+%% Portable `rt_w1d_sha512_block_sw(st, blk, kp)`: expands W[0..79] into a wiped 664-byte stack schedule+spill
+%% buffer (keeping H[5..7] inside `wbuf[640..663]` so no secret state spills to unscrubbed RA slots), then runs
 %% a compact 80-round constant-time loop with round constants at `kp`.
 xa_air_rt_w1d_sha512_block_routine() ->
     [
@@ -4494,7 +4534,7 @@ xa_air_rt_w1d_sha512_block_routine() ->
         [
             'let',
             [
-                [wbuf, ptr, [alloca, 640]],
+                [wbuf, ptr, [alloca, 664]],
                 [bp, ptr, ['i64->ptr', blk]],
                 [kp, ptr, kp0],
                 [a, i64, [load, i64, st, 0]],
@@ -4502,11 +4542,11 @@ xa_air_rt_w1d_sha512_block_routine() ->
                 [c, i64, [load, i64, st, 16]],
                 [d, i64, [load, i64, st, 24]],
                 [e, i64, [load, i64, st, 32]],
-                [f, i64, [load, i64, st, 40]],
-                [g, i64, [load, i64, st, 48]],
-                [h, i64, [load, i64, st, 56]],
                 [woff, i64, 0]
             ],
+            [store, i64, wbuf, 640, [load, i64, st, 40]],
+            [store, i64, wbuf, 648, [load, i64, st, 48]],
+            [store, i64, wbuf, 656, [load, i64, st, 56]],
             [
                 while,
                 ['<', woff, 128],
@@ -4546,6 +4586,9 @@ xa_air_rt_w1d_sha512_block_routine() ->
                 [
                     'let*',
                     [
+                        [f, i64, [load, i64, wbuf, 640]],
+                        [g, i64, [load, i64, wbuf, 648]],
+                        [h, i64, [load, i64, wbuf, 656]],
                         [
                             t1,
                             i64,
@@ -4568,9 +4611,9 @@ xa_air_rt_w1d_sha512_block_routine() ->
                             ]
                         ]
                     ],
-                    ['set!', h, g],
-                    ['set!', g, f],
-                    ['set!', f, e],
+                    [store, i64, wbuf, 656, g],
+                    [store, i64, wbuf, 648, f],
+                    [store, i64, wbuf, 640, e],
                     ['set!', e, ['+', d, t1]],
                     ['set!', d, c],
                     ['set!', c, b],
@@ -4584,10 +4627,10 @@ xa_air_rt_w1d_sha512_block_routine() ->
             [store, i64, st, 16, ['+', [load, i64, st, 16], c]],
             [store, i64, st, 24, ['+', [load, i64, st, 24], d]],
             [store, i64, st, 32, ['+', [load, i64, st, 32], e]],
-            [store, i64, st, 40, ['+', [load, i64, st, 40], f]],
-            [store, i64, st, 48, ['+', [load, i64, st, 48], g]],
-            [store, i64, st, 56, ['+', [load, i64, st, 56], h]],
-            ['call-void', "rt_w1d_aead_zero_buf", wbuf, 640]
+            [store, i64, st, 40, ['+', [load, i64, st, 40], [load, i64, wbuf, 640]]],
+            [store, i64, st, 48, ['+', [load, i64, st, 48], [load, i64, wbuf, 648]]],
+            [store, i64, st, 56, ['+', [load, i64, st, 56], [load, i64, wbuf, 656]]],
+            ['call-void', "rt_w1d_aead_zero_buf", wbuf, 664]
         ]
     ].
 
@@ -4636,10 +4679,18 @@ xa_air_rt_w1d_sha512_drivers() ->
                     ['$x15', ['==', [call, "rt_sha512_blocks_hw", ['ptr->i64', st], blk, n, ['ptr->i64', kp]], 1], i, n]
                 ],
                 [
-                    while,
+                    'if',
                     ['<', i, n],
-                    ['call-void', "rt_w1d_sha512_block_sw", st, ['+', blk, [shl, i, 7]], kp],
-                    ['set!', i, ['+', i, 1]]
+                    [
+                        progn,
+                        [
+                            while,
+                            ['<', i, n],
+                            ['call-void', "rt_w1d_sha512_block_sw", st, ['+', blk, [shl, i, 7]], kp],
+                            ['set!', i, ['+', i, 1]]
+                        ],
+                        ['call-void', "rt_w1d_aes_scrub_stack"]
+                    ]
                 ]
             ]
         ],

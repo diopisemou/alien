@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 91 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 93 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -27,7 +27,7 @@ pub fn xa_air_rt_w1d_aead_base_data() -> Val {
     let ds1 = "rt_d_aead_no_hw\tALIEN_NO_HW_AEAD|rt_d_a64_sha2\tALIEN_A64_SHA2|";
     let da1 = xa_air_rt_parse_str_data_rev(ds1, 0, ds1.len(), da0);
     let da2 = cons(vec![sym("data"), "rt_d_sha_hw_probed", "raw", vec![0, 0, 0, 0, 0, 0, 0, 0]], da1);
-    let ds3 = "rt_d_aead_bad_key\tAEAD: invalid key length\n|rt_d_aead_bad_nonce\tAEAD: invalid nonce length\n|rt_d_aead_bad_blk\tAES-128-ECB: block must be 16 bytes\n|rt_d_aes256_ecb_bad_key\tAES-256-ECB: key must be 32 bytes\n|rt_d_aes256_ecb_bad_blk\tAES-256-ECB: block must be 16 bytes\n|rt_d_aes128_dec_bad_key\tAES-128-ECB-decrypt: key must be 16 bytes\n|rt_d_aes128_dec_bad_blk\tAES-128-ECB-decrypt: block must be 16 bytes\n|rt_d_aes256_dec_bad_key\tAES-256-ECB-decrypt: key must be 32 bytes\n|rt_d_aes256_dec_bad_blk\tAES-256-ECB-decrypt: block must be 16 bytes\n|rt_d_aes128_cbc_bad_key\tAES-128-CBC-MAC: key must be 16 bytes\n|rt_d_aes128_cbc_bad_iv\tAES-128-CBC-MAC: iv must be 16 bytes\n|rt_d_aes128_cbc_bad_blks\tAES-128-CBC-MAC: blocks length must be a multiple of 16 bytes\n|rt_d_aes128_ctr_bad_key\tAES-128-CTR32BE: key must be 16 bytes\n|rt_d_aes128_ctr_bad_iv\tAES-128-CTR32BE: iv must be 16 bytes\n|rt_d_aead_too_long\tAEAD: plaintext exceeds the per-nonce length limit\n|";
+    let ds3 = "rt_d_aead_bad_key\tAEAD: invalid key length\n|rt_d_aead_bad_nonce\tAEAD: invalid nonce length\n|rt_d_aead_bad_blk\tAES-128-ECB: block must be 16 bytes\n|rt_d_aes256_ecb_bad_key\tAES-256-ECB: key must be 32 bytes\n|rt_d_aes256_ecb_bad_blk\tAES-256-ECB: block must be 16 bytes\n|rt_d_aes128_dec_bad_key\tAES-128-ECB-decrypt: key must be 16 bytes\n|rt_d_aes128_dec_bad_blk\tAES-128-ECB-decrypt: block must be 16 bytes\n|rt_d_aes256_dec_bad_key\tAES-256-ECB-decrypt: key must be 32 bytes\n|rt_d_aes256_dec_bad_blk\tAES-256-ECB-decrypt: block must be 16 bytes\n|rt_d_aes128_cbc_bad_key\tAES-128-CBC-MAC: key must be 16 bytes\n|rt_d_aes128_cbc_bad_iv\tAES-128-CBC-MAC: iv must be 16 bytes\n|rt_d_aes128_cbc_bad_blks\tAES-128-CBC-MAC: blocks length must be a multiple of 16 bytes\n|rt_d_aes128_ctr_bad_key\tAES-128-CTR32BE: key must be 16 bytes\n|rt_d_aes128_ctr_bad_iv\tAES-128-CTR32BE: iv must be 16 bytes\n|rt_d_aes128_ccm_bad\tAES-128-CCM*: invalid key, nonce, tag-len, or length\n|rt_d_aead_too_long\tAEAD: plaintext exceeds the per-nonce length limit\n|";
     let __th_1 = da2;
     let __th_2 = xa_air_rt_parse_str_data_rev(ds3, 0, ds3.len(), __th_1);
     let __th_3 = cons(
@@ -450,101 +450,95 @@ fn xa_air_rt_w1d_aes_sub_bytes_routine() -> Val {
     ]
 }
 
+/// Compact bitsliced AES ShiftRows/InvShiftRows/column-rotate helper `rt_w1d_aes_rot(x, k)` (`0=isr, 1=rr1, 2=rr2, 3=sr`),
+/// shared across all 8 bit-planes of `rt_w1d_aes_{enc,dec}_planes` so cold SW fallbacks avoid 56x inline code bloat.
+// local
+fn xa_air_rt_w1d_aes_rot_routine() -> Val {
+    vec![
+        sym("routine"),
+        "rt_w1d_aes_rot",
+        vec![vec![sym("x"), sym("i64")], vec![sym("k"), sym("i64")]],
+        sym("->"),
+        vec![sym("i64")],
+        vec![sym("attrs"), sym("noguard"), sym("no-tc"), sym("noinline")],
+        vec![sym("if"), vec![sym("=="), sym("k"), 0], vec![sym("ret"), xa_air_rt_w1d_aes_isr(sym("x"))]],
+        vec![sym("if"), vec![sym("=="), sym("k"), 1], vec![sym("ret"), xa_air_rt_w1d_aes_rr1(sym("x"))]],
+        vec![sym("if"), vec![sym("=="), sym("k"), 2], vec![sym("ret"), xa_air_rt_w1d_aes_rr2(sym("x"))]],
+        vec![sym("ret"), xa_air_rt_w1d_aes_sr(sym("x"))]
+    ]
+}
+
+/// Emit a Stage-0 call AST node `(call "rt_w1d_aes_rot" e k)` for `rt_w1d_aes_{enc,dec}_planes`.
+pub fn xa_air_rt_w1d_aes_rot_call(e: Val, k: Val) -> Val {
+    vec![sym("call"), "rt_w1d_aes_rot", e, k]
+}
+
 /// Generated routine `rt_w1d_aes_enc_planes(rkp, nr, pl)`: constant-time 4-block bitsliced AES encryption in place.
 // local
 fn xa_air_rt_w1d_aes_enc_planes_routine() -> Val {
     vec![sym("routine"), "rt_w1d_aes_enc_planes", vec![vec![sym("rkp"), sym("ptr")], vec![sym("nr"), sym("i64")], vec![sym("pl"), sym("ptr")]], sym("->"), None, vec![sym("attrs"), sym("noguard"), sym("no-tc")], vec![sym("let"), vec![vec![sym("r"), sym("i64"), 1]], vec![
-        sym("store"),
-        sym("i64"),
-        sym("pl"),
-        0,
+        sym("$x9"),
+        vec![sym("j"), 0],
         vec![
-            sym("xor"),
-            vec![sym("load"), sym("i64"), sym("pl"), 0],
-            vec![sym("load"), sym("i64"), sym("rkp"), 0]
-        ]
-    ], vec![
-        sym("store"),
-        sym("i64"),
-        sym("pl"),
-        8,
-        vec![
-            sym("xor"),
-            vec![sym("load"), sym("i64"), sym("pl"), 8],
-            vec![sym("load"), sym("i64"), sym("rkp"), 8]
-        ]
-    ], vec![
-        sym("store"),
-        sym("i64"),
-        sym("pl"),
-        16,
-        vec![
-            sym("xor"),
-            vec![sym("load"), sym("i64"), sym("pl"), 16],
-            vec![sym("load"), sym("i64"), sym("rkp"), 16]
-        ]
-    ], vec![
-        sym("store"),
-        sym("i64"),
-        sym("pl"),
-        24,
-        vec![
-            sym("xor"),
-            vec![sym("load"), sym("i64"), sym("pl"), 24],
-            vec![sym("load"), sym("i64"), sym("rkp"), 24]
-        ]
-    ], vec![
-        sym("store"),
-        sym("i64"),
-        sym("pl"),
-        32,
-        vec![
-            sym("xor"),
-            vec![sym("load"), sym("i64"), sym("pl"), 32],
-            vec![sym("load"), sym("i64"), sym("rkp"), 32]
-        ]
-    ], vec![
-        sym("store"),
-        sym("i64"),
-        sym("pl"),
-        40,
-        vec![
-            sym("xor"),
-            vec![sym("load"), sym("i64"), sym("pl"), 40],
-            vec![sym("load"), sym("i64"), sym("rkp"), 40]
-        ]
-    ], vec![
-        sym("store"),
-        sym("i64"),
-        sym("pl"),
-        48,
-        vec![
-            sym("xor"),
-            vec![sym("load"), sym("i64"), sym("pl"), 48],
-            vec![sym("load"), sym("i64"), sym("rkp"), 48]
-        ]
-    ], vec![
-        sym("store"),
-        sym("i64"),
-        sym("pl"),
-        56,
-        vec![
-            sym("xor"),
-            vec![sym("load"), sym("i64"), sym("pl"), 56],
-            vec![sym("load"), sym("i64"), sym("rkp"), 56]
+            sym("while"),
+            vec![sym("<"), sym("j"), 64],
+            vec![
+                sym("store"),
+                sym("i64"),
+                sym("pl"),
+                sym("j"),
+                vec![
+                    sym("xor"),
+                    vec![sym("load"), sym("i64"), sym("pl"), sym("j")],
+                    vec![sym("load"), sym("i64"), sym("rkp"), sym("j")]
+                ]
+            ],
+            vec![sym("$x23"), sym("j"), 8]
         ]
     ], vec![sym("while"), vec![sym("<="), sym("r"), sym("nr")], vec![sym("call-void"), "rt_w1d_aes_bp_sbox_planes", sym("pl"), -1], vec![
         sym("let*"),
         vec![
             vec![sym("ro"), sym("i64"), vec![sym("shl"), sym("r"), 6]],
-            vec![sym("u0"), sym("i64"), xa_air_rt_w1d_aes_sr(vec![sym("load"), sym("i64"), sym("pl"), 0])],
-            vec![sym("u1"), sym("i64"), xa_air_rt_w1d_aes_sr(vec![sym("load"), sym("i64"), sym("pl"), 8])],
-            vec![sym("u2"), sym("i64"), xa_air_rt_w1d_aes_sr(vec![sym("load"), sym("i64"), sym("pl"), 16])],
-            vec![sym("u3"), sym("i64"), xa_air_rt_w1d_aes_sr(vec![sym("load"), sym("i64"), sym("pl"), 24])],
-            vec![sym("u4"), sym("i64"), xa_air_rt_w1d_aes_sr(vec![sym("load"), sym("i64"), sym("pl"), 32])],
-            vec![sym("u5"), sym("i64"), xa_air_rt_w1d_aes_sr(vec![sym("load"), sym("i64"), sym("pl"), 40])],
-            vec![sym("u6"), sym("i64"), xa_air_rt_w1d_aes_sr(vec![sym("load"), sym("i64"), sym("pl"), 48])],
-            vec![sym("u7"), sym("i64"), xa_air_rt_w1d_aes_sr(vec![sym("load"), sym("i64"), sym("pl"), 56])]
+            vec![
+                sym("u0"),
+                sym("i64"),
+                xa_air_rt_w1d_aes_rot_call(vec![sym("load"), sym("i64"), sym("pl"), 0], 3)
+            ],
+            vec![
+                sym("u1"),
+                sym("i64"),
+                xa_air_rt_w1d_aes_rot_call(vec![sym("load"), sym("i64"), sym("pl"), 8], 3)
+            ],
+            vec![
+                sym("u2"),
+                sym("i64"),
+                xa_air_rt_w1d_aes_rot_call(vec![sym("load"), sym("i64"), sym("pl"), 16], 3)
+            ],
+            vec![
+                sym("u3"),
+                sym("i64"),
+                xa_air_rt_w1d_aes_rot_call(vec![sym("load"), sym("i64"), sym("pl"), 24], 3)
+            ],
+            vec![
+                sym("u4"),
+                sym("i64"),
+                xa_air_rt_w1d_aes_rot_call(vec![sym("load"), sym("i64"), sym("pl"), 32], 3)
+            ],
+            vec![
+                sym("u5"),
+                sym("i64"),
+                xa_air_rt_w1d_aes_rot_call(vec![sym("load"), sym("i64"), sym("pl"), 40], 3)
+            ],
+            vec![
+                sym("u6"),
+                sym("i64"),
+                xa_air_rt_w1d_aes_rot_call(vec![sym("load"), sym("i64"), sym("pl"), 48], 3)
+            ],
+            vec![
+                sym("u7"),
+                sym("i64"),
+                xa_air_rt_w1d_aes_rot_call(vec![sym("load"), sym("i64"), sym("pl"), 56], 3)
+            ]
         ],
         vec![
             sym("if"),
@@ -552,14 +546,14 @@ fn xa_air_rt_w1d_aes_enc_planes_routine() -> Val {
             vec![
                 sym("let*"),
                 vec![
-                    vec![sym("v0"), sym("i64"), xa_air_rt_w1d_aes_rr1(sym("u0"))],
-                    vec![sym("v1"), sym("i64"), xa_air_rt_w1d_aes_rr1(sym("u1"))],
-                    vec![sym("v2"), sym("i64"), xa_air_rt_w1d_aes_rr1(sym("u2"))],
-                    vec![sym("v3"), sym("i64"), xa_air_rt_w1d_aes_rr1(sym("u3"))],
-                    vec![sym("v4"), sym("i64"), xa_air_rt_w1d_aes_rr1(sym("u4"))],
-                    vec![sym("v5"), sym("i64"), xa_air_rt_w1d_aes_rr1(sym("u5"))],
-                    vec![sym("v6"), sym("i64"), xa_air_rt_w1d_aes_rr1(sym("u6"))],
-                    vec![sym("v7"), sym("i64"), xa_air_rt_w1d_aes_rr1(sym("u7"))],
+                    vec![sym("v0"), sym("i64"), xa_air_rt_w1d_aes_rot_call(sym("u0"), 1)],
+                    vec![sym("v1"), sym("i64"), xa_air_rt_w1d_aes_rot_call(sym("u1"), 1)],
+                    vec![sym("v2"), sym("i64"), xa_air_rt_w1d_aes_rot_call(sym("u2"), 1)],
+                    vec![sym("v3"), sym("i64"), xa_air_rt_w1d_aes_rot_call(sym("u3"), 1)],
+                    vec![sym("v4"), sym("i64"), xa_air_rt_w1d_aes_rot_call(sym("u4"), 1)],
+                    vec![sym("v5"), sym("i64"), xa_air_rt_w1d_aes_rot_call(sym("u5"), 1)],
+                    vec![sym("v6"), sym("i64"), xa_air_rt_w1d_aes_rot_call(sym("u6"), 1)],
+                    vec![sym("v7"), sym("i64"), xa_air_rt_w1d_aes_rot_call(sym("u7"), 1)],
                     vec![sym("t0"), sym("i64"), vec![sym("xor"), sym("u0"), sym("v0")]],
                     vec![sym("t1"), sym("i64"), vec![sym("xor"), sym("u1"), sym("v1")]],
                     vec![sym("t2"), sym("i64"), vec![sym("xor"), sym("u2"), sym("v2")]],
@@ -579,7 +573,7 @@ fn xa_air_rt_w1d_aes_enc_planes_routine() -> Val {
                         vec![sym("xor"), sym("t7"), sym("v0")],
                         vec![
                             sym("xor"),
-                            xa_air_rt_w1d_aes_rr2(sym("t0")),
+                            xa_air_rt_w1d_aes_rot_call(sym("t0"), 2),
                             vec![sym("load"), sym("i64"), sym("rkp"), sym("ro")]
                         ]
                     ]
@@ -594,7 +588,7 @@ fn xa_air_rt_w1d_aes_enc_planes_routine() -> Val {
                         vec![sym("xor"), vec![sym("xor"), sym("t0"), sym("t7")], sym("v1")],
                         vec![
                             sym("xor"),
-                            xa_air_rt_w1d_aes_rr2(sym("t1")),
+                            xa_air_rt_w1d_aes_rot_call(sym("t1"), 2),
                             vec![sym("load"), sym("i64"), sym("rkp"), vec![sym("+"), sym("ro"), 8]]
                         ]
                     ]
@@ -609,7 +603,7 @@ fn xa_air_rt_w1d_aes_enc_planes_routine() -> Val {
                         vec![sym("xor"), sym("t1"), sym("v2")],
                         vec![
                             sym("xor"),
-                            xa_air_rt_w1d_aes_rr2(sym("t2")),
+                            xa_air_rt_w1d_aes_rot_call(sym("t2"), 2),
                             vec![sym("load"), sym("i64"), sym("rkp"), vec![sym("+"), sym("ro"), 16]]
                         ]
                     ]
@@ -624,7 +618,7 @@ fn xa_air_rt_w1d_aes_enc_planes_routine() -> Val {
                         vec![sym("xor"), vec![sym("xor"), sym("t2"), sym("t7")], sym("v3")],
                         vec![
                             sym("xor"),
-                            xa_air_rt_w1d_aes_rr2(sym("t3")),
+                            xa_air_rt_w1d_aes_rot_call(sym("t3"), 2),
                             vec![sym("load"), sym("i64"), sym("rkp"), vec![sym("+"), sym("ro"), 24]]
                         ]
                     ]
@@ -639,7 +633,7 @@ fn xa_air_rt_w1d_aes_enc_planes_routine() -> Val {
                         vec![sym("xor"), vec![sym("xor"), sym("t3"), sym("t7")], sym("v4")],
                         vec![
                             sym("xor"),
-                            xa_air_rt_w1d_aes_rr2(sym("t4")),
+                            xa_air_rt_w1d_aes_rot_call(sym("t4"), 2),
                             vec![sym("load"), sym("i64"), sym("rkp"), vec![sym("+"), sym("ro"), 32]]
                         ]
                     ]
@@ -654,7 +648,7 @@ fn xa_air_rt_w1d_aes_enc_planes_routine() -> Val {
                         vec![sym("xor"), sym("t4"), sym("v5")],
                         vec![
                             sym("xor"),
-                            xa_air_rt_w1d_aes_rr2(sym("t5")),
+                            xa_air_rt_w1d_aes_rot_call(sym("t5"), 2),
                             vec![sym("load"), sym("i64"), sym("rkp"), vec![sym("+"), sym("ro"), 40]]
                         ]
                     ]
@@ -669,7 +663,7 @@ fn xa_air_rt_w1d_aes_enc_planes_routine() -> Val {
                         vec![sym("xor"), sym("t5"), sym("v6")],
                         vec![
                             sym("xor"),
-                            xa_air_rt_w1d_aes_rr2(sym("t6")),
+                            xa_air_rt_w1d_aes_rot_call(sym("t6"), 2),
                             vec![sym("load"), sym("i64"), sym("rkp"), vec![sym("+"), sym("ro"), 48]]
                         ]
                     ]
@@ -684,7 +678,7 @@ fn xa_air_rt_w1d_aes_enc_planes_routine() -> Val {
                         vec![sym("xor"), sym("t6"), sym("v7")],
                         vec![
                             sym("xor"),
-                            xa_air_rt_w1d_aes_rr2(sym("t7")),
+                            xa_air_rt_w1d_aes_rot_call(sym("t7"), 2),
                             vec![sym("load"), sym("i64"), sym("rkp"), vec![sym("+"), sym("ro"), 56]]
                         ]
                     ]
@@ -780,7 +774,7 @@ fn xa_air_rt_w1d_aes_enc_planes_routine() -> Val {
 /// Portable constant-time bitsliced AES-128/256 key expansion, plane pack/unpack, and single-block encryption.
 // local
 fn xa_air_rt_w1d_aead_aes_sw() -> Val {
-    cons(xa_air_rt_w1d_aes_bp_sbox_routine(), cons(xa_air_rt_w1d_aes_sub_bytes_routine(), cons(xa_air_rt_w1d_aes_enc_planes_routine(), vec![
+    cons(xa_air_rt_w1d_aes_bp_sbox_routine(), cons(xa_air_rt_w1d_aes_sub_bytes_routine(), cons(xa_air_rt_w1d_aes_rot_routine(), cons(xa_air_rt_w1d_aes_enc_planes_routine(), vec![
         vec![
             sym("routine"),
             "rt_w1d_aes_zero_regs",
@@ -1340,7 +1334,7 @@ fn xa_air_rt_w1d_aead_aes_sw() -> Val {
                 vec![sym("call-void"), "rt_w1d_aead_zero_buf", sym("rk"), 240]
             ]
         ]
-    ])))
+    ]))))
 }
 
 /// Portable GHASH helpers and buffer wipe (`rt_w1d_ghash_mul_sw`, `rt_w1d_ghash_update_sw`, `rt_w1d_gcm_tag_sw`, `rt_w1d_aead_zero_buf`).
@@ -6990,7 +6984,8 @@ pub fn xa_air_rt_w1d_rotr64(x: Val, n: Val) -> Val {
     vec![sym("or"), vec![sym("shr"), x, n], vec![sym("shl"), x, (64 - n)]]
 }
 
-/// Portable `rt_w1d_sha512_block_sw(st, blk, kp)`: expands W[0..79] into a wiped 640-byte stack schedule, then runs
+/// Portable `rt_w1d_sha512_block_sw(st, blk, kp)`: expands W[0..79] into a wiped 664-byte stack schedule+spill
+/// buffer (keeping H[5..7] inside `wbuf[640..663]` so no secret state spills to unscrubbed RA slots), then runs
 /// a compact 80-round constant-time loop with round constants at `kp`.
 pub fn xa_air_rt_w1d_sha512_block_routine() -> Val {
     vec![
@@ -7003,7 +6998,7 @@ pub fn xa_air_rt_w1d_sha512_block_routine() -> Val {
         vec![
             sym("let"),
             vec![
-                vec![sym("wbuf"), sym("ptr"), vec![sym("alloca"), 640]],
+                vec![sym("wbuf"), sym("ptr"), vec![sym("alloca"), 664]],
                 vec![sym("bp"), sym("ptr"), vec![sym("i64->ptr"), sym("blk")]],
                 vec![sym("kp"), sym("ptr"), sym("kp0")],
                 vec![sym("a"), sym("i64"), vec![sym("load"), sym("i64"), sym("st"), 0]],
@@ -7011,11 +7006,11 @@ pub fn xa_air_rt_w1d_sha512_block_routine() -> Val {
                 vec![sym("c"), sym("i64"), vec![sym("load"), sym("i64"), sym("st"), 16]],
                 vec![sym("d"), sym("i64"), vec![sym("load"), sym("i64"), sym("st"), 24]],
                 vec![sym("e"), sym("i64"), vec![sym("load"), sym("i64"), sym("st"), 32]],
-                vec![sym("f"), sym("i64"), vec![sym("load"), sym("i64"), sym("st"), 40]],
-                vec![sym("g"), sym("i64"), vec![sym("load"), sym("i64"), sym("st"), 48]],
-                vec![sym("h"), sym("i64"), vec![sym("load"), sym("i64"), sym("st"), 56]],
                 vec![sym("woff"), sym("i64"), 0]
             ],
+            vec![sym("store"), sym("i64"), sym("wbuf"), 640, vec![sym("load"), sym("i64"), sym("st"), 40]],
+            vec![sym("store"), sym("i64"), sym("wbuf"), 648, vec![sym("load"), sym("i64"), sym("st"), 48]],
+            vec![sym("store"), sym("i64"), sym("wbuf"), 656, vec![sym("load"), sym("i64"), sym("st"), 56]],
             vec![
                 sym("while"),
                 vec![sym("<"), sym("woff"), 128],
@@ -7071,6 +7066,9 @@ pub fn xa_air_rt_w1d_sha512_block_routine() -> Val {
                 vec![
                     sym("let*"),
                     vec![
+                        vec![sym("f"), sym("i64"), vec![sym("load"), sym("i64"), sym("wbuf"), 640]],
+                        vec![sym("g"), sym("i64"), vec![sym("load"), sym("i64"), sym("wbuf"), 648]],
+                        vec![sym("h"), sym("i64"), vec![sym("load"), sym("i64"), sym("wbuf"), 656]],
                         vec![
                             sym("t1"),
                             sym("i64"),
@@ -7107,9 +7105,9 @@ pub fn xa_air_rt_w1d_sha512_block_routine() -> Val {
                             ]
                         ]
                     ],
-                    vec![sym("set!"), sym("h"), sym("g")],
-                    vec![sym("set!"), sym("g"), sym("f")],
-                    vec![sym("set!"), sym("f"), sym("e")],
+                    vec![sym("store"), sym("i64"), sym("wbuf"), 656, sym("g")],
+                    vec![sym("store"), sym("i64"), sym("wbuf"), 648, sym("f")],
+                    vec![sym("store"), sym("i64"), sym("wbuf"), 640, sym("e")],
                     vec![sym("set!"), sym("e"), vec![sym("+"), sym("d"), sym("t1")]],
                     vec![sym("set!"), sym("d"), sym("c")],
                     vec![sym("set!"), sym("c"), sym("b")],
@@ -7158,23 +7156,35 @@ pub fn xa_air_rt_w1d_sha512_block_routine() -> Val {
                 sym("i64"),
                 sym("st"),
                 40,
-                vec![sym("+"), vec![sym("load"), sym("i64"), sym("st"), 40], sym("f")]
+                vec![
+                    sym("+"),
+                    vec![sym("load"), sym("i64"), sym("st"), 40],
+                    vec![sym("load"), sym("i64"), sym("wbuf"), 640]
+                ]
             ],
             vec![
                 sym("store"),
                 sym("i64"),
                 sym("st"),
                 48,
-                vec![sym("+"), vec![sym("load"), sym("i64"), sym("st"), 48], sym("g")]
+                vec![
+                    sym("+"),
+                    vec![sym("load"), sym("i64"), sym("st"), 48],
+                    vec![sym("load"), sym("i64"), sym("wbuf"), 648]
+                ]
             ],
             vec![
                 sym("store"),
                 sym("i64"),
                 sym("st"),
                 56,
-                vec![sym("+"), vec![sym("load"), sym("i64"), sym("st"), 56], sym("h")]
+                vec![
+                    sym("+"),
+                    vec![sym("load"), sym("i64"), sym("st"), 56],
+                    vec![sym("load"), sym("i64"), sym("wbuf"), 656]
+                ]
             ],
-            vec![sym("call-void"), "rt_w1d_aead_zero_buf", sym("wbuf"), 640]
+            vec![sym("call-void"), "rt_w1d_aead_zero_buf", sym("wbuf"), 664]
         ]
     ]
 }
@@ -7271,16 +7281,24 @@ fn xa_air_rt_w1d_sha512_drivers() -> Val {
                     ]
                 ],
                 vec![
-                    sym("while"),
+                    sym("if"),
                     vec![sym("<"), sym("i"), sym("n")],
                     vec![
-                        sym("call-void"),
-                        "rt_w1d_sha512_block_sw",
-                        sym("st"),
-                        vec![sym("+"), sym("blk"), vec![sym("shl"), sym("i"), 7]],
-                        sym("kp")
-                    ],
-                    vec![sym("set!"), sym("i"), vec![sym("+"), sym("i"), 1]]
+                        sym("progn"),
+                        vec![
+                            sym("while"),
+                            vec![sym("<"), sym("i"), sym("n")],
+                            vec![
+                                sym("call-void"),
+                                "rt_w1d_sha512_block_sw",
+                                sym("st"),
+                                vec![sym("+"), sym("blk"), vec![sym("shl"), sym("i"), 7]],
+                                sym("kp")
+                            ],
+                            vec![sym("set!"), sym("i"), vec![sym("+"), sym("i"), 1]]
+                        ],
+                        vec![sym("call-void"), "rt_w1d_aes_scrub_stack"]
+                    ]
                 ]
             ]
         ],
