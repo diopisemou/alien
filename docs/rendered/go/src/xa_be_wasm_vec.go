@@ -1487,6 +1487,7 @@ func xaBeWasmCapsRtName(nm any, m any) any {
 				alEqual(nm, "rt_b_sym") ||
 				alEqual(nm, "rt_str_range_to_sym") ||
 				alEqual(nm, "rt_b_slice_to_symbol") ||
+				alEqual(nm, "rt_b_xa_try") ||
 				alTruthy(xaBeWasmStrHasP(nm, "parse_lisp")) ||
 				alEqual(nm, "rt_b_format_program") ||
 				alTruthy(xaBeWasmStrHasP(nm, "wire_dec"))) {
@@ -1573,6 +1574,7 @@ func xaBeWasmCapsRtName(nm any, m any) any {
 		m12 := func() any {
 			if (alTruthy(xaBeWasmStrHasP(nm, "_vec")) ||
 				alTruthy(xaBeWasmStrHasP(nm, "vecx")) ||
+				alEqual(nm, "rt_b_xa_try") ||
 				alTruthy(xaBeWasmStrHasP(nm, "parse_lisp")) ||
 				alTruthy(xaBeWasmStrHasP(nm, "wire_dec"))) {
 				return alPut(m11, "has-vec", true)
@@ -1580,7 +1582,8 @@ func xaBeWasmCapsRtName(nm any, m any) any {
 				return m11
 			}
 		}()
-		m12b := func() any { if (alEqual(nm, "rt_b_spawn") || alEqual(nm, "rt_b_self") || alEqual(nm, "rt_b_make_pid")) { return alPut(m12, "has-pid", true) }; return m12 }()
+		m12a := func() any { if alEqual(nm, "rt_b_xa_try") { return alPut(m12, "uses-try", true) }; return m12 }()
+		m12b := func() any { if (alEqual(nm, "rt_b_spawn") || alEqual(nm, "rt_b_self") || alEqual(nm, "rt_b_make_pid")) { return alPut(m12a, "has-pid", true) }; return m12a }()
 		m13 := func() any { if alTruthy(xaBeWasmStrHasP(nm, "wire_dec")) { return xaBeWasmCapsAllSubtypes(m12b) }; return m12b }()
 		if (alTruthy(xaBeWasmStrHasP(nm, "big")) ||
 			alTruthy(xaBeWasmStrHasP(nm, "rt_b_u64")) ||
@@ -2134,7 +2137,7 @@ func xaBeWasmBuildPromoPlan(recs any, mc any) any {
 		return mc
 	} else {
 		cntM := xaBeWasmPromoScanRecs(recs, map[any]any{})
-		gbase := alWrap((func() any { if alTruthy(xaBeWasmHasTgP(mc)) { return 30 }; return 28 }() + func() any { if alTruthy(xaBeWasmHasImpP(mc)) { return 6 }; return 0 }()))
+		gbase := alWrap((func() any { if alTruthy(xaBeWasmHasTgP(mc)) { return 30 }; return 28 }() + func() any { if alTruthy(xaBeWasmHasImpP(mc)) { return 1 }; return 0 }()))
 		hasT := func() any {
 			c := alGet(cntM, "rt_val_t")
 			return ((!(c == nil)) && (c >= 2))

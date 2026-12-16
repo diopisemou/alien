@@ -1431,6 +1431,7 @@ xa_be_wasm_caps_rt_name(Nm, M) ->
                 (Nm =:= "rt_b_sym") orelse
                 (Nm =:= "rt_str_range_to_sym") orelse
                 (Nm =:= "rt_b_slice_to_symbol") orelse
+                (Nm =:= "rt_b_xa_try") orelse
                 al_truthy(xa_be_wasm_str_has_p(Nm, "parse_lisp")) orelse
                 (Nm =:= "rt_b_format_program") orelse
                 al_truthy(xa_be_wasm_str_has_p(Nm, "wire_dec"))) of
@@ -1510,14 +1511,19 @@ xa_be_wasm_caps_rt_name(Nm, M) ->
             end,
             M12 = case (al_truthy(xa_be_wasm_str_has_p(Nm, "_vec")) orelse
                 al_truthy(xa_be_wasm_str_has_p(Nm, "vecx")) orelse
+                (Nm =:= "rt_b_xa_try") orelse
                 al_truthy(xa_be_wasm_str_has_p(Nm, "parse_lisp")) orelse
                 al_truthy(xa_be_wasm_str_has_p(Nm, "wire_dec"))) of
                 true -> al_put(M11, "has-vec", true);
                 false -> M11
             end,
-            M12b = case ((Nm =:= "rt_b_spawn") orelse (Nm =:= "rt_b_self") orelse (Nm =:= "rt_b_make_pid")) of
-                true -> al_put(M12, "has-pid", true);
+            M12a = case (Nm =:= "rt_b_xa_try") of
+                true -> al_put(M12, "uses-try", true);
                 false -> M12
+            end,
+            M12b = case ((Nm =:= "rt_b_spawn") orelse (Nm =:= "rt_b_self") orelse (Nm =:= "rt_b_make_pid")) of
+                true -> al_put(M12a, "has-pid", true);
+                false -> M12a
             end,
             M13 = case al_truthy(xa_be_wasm_str_has_p(Nm, "wire_dec")) of
                 true -> xa_be_wasm_caps_all_subtypes(M12b);
@@ -2089,7 +2095,7 @@ xa_be_wasm_build_promo_plan(Recs, Mc) ->
     true -> 30;
     false -> 28
 end + case al_truthy(xa_be_wasm_has_imp_p(Mc)) of
-    true -> 6;
+    true -> 1;
     false -> 0
 end)),
             HasT = begin

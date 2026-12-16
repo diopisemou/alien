@@ -1199,6 +1199,7 @@ function xaBeWasmCapsRtName(nm: unknown, m: unknown): unknown {
         al_equal(nm, "rt_b_sym") ||
         al_equal(nm, "rt_str_range_to_sym") ||
         al_equal(nm, "rt_b_slice_to_symbol") ||
+        al_equal(nm, "rt_b_xa_try") ||
         al_truthy(xaBeWasmStrHasP(nm, "parse_lisp")) ||
         al_equal(nm, "rt_b_format_program") ||
         al_truthy(xaBeWasmStrHasP(nm, "wire_dec")))
@@ -1277,15 +1278,17 @@ function xaBeWasmCapsRtName(nm: unknown, m: unknown): unknown {
     const m12 = (
       (al_truthy(xaBeWasmStrHasP(nm, "_vec")) ||
         al_truthy(xaBeWasmStrHasP(nm, "vecx")) ||
+        al_equal(nm, "rt_b_xa_try") ||
         al_truthy(xaBeWasmStrHasP(nm, "parse_lisp")) ||
         al_truthy(xaBeWasmStrHasP(nm, "wire_dec")))
         ? mapPut(m11, "has-vec", true)
         : m11
     );
+    const m12a = (al_equal(nm, "rt_b_xa_try") ? mapPut(m12, "uses-try", true) : m12);
     const m12b = (
       (al_equal(nm, "rt_b_spawn") || al_equal(nm, "rt_b_self") || al_equal(nm, "rt_b_make_pid"))
-        ? mapPut(m12, "has-pid", true)
-        : m12
+        ? mapPut(m12a, "has-pid", true)
+        : m12a
     );
     const m13 = (al_truthy(xaBeWasmStrHasP(nm, "wire_dec")) ? xaBeWasmCapsAllSubtypes(m12b) : m12b);
     if ((al_truthy(xaBeWasmStrHasP(nm, "big")) ||
@@ -1766,7 +1769,7 @@ export function xaBeWasmBuildPromoPlan(recs: unknown, mc: unknown): unknown {
     return mc;
   } else {
     const cntM = xaBeWasmPromoScanRecs(recs, new Map());
-    const gbase = al_wrap(((al_truthy(xaBeWasmHasTgP(mc)) ? 30n : 28n) + (al_truthy(xaBeWasmHasImpP(mc)) ? 6n : 0n)));
+    const gbase = al_wrap(((al_truthy(xaBeWasmHasTgP(mc)) ? 30n : 28n) + (al_truthy(xaBeWasmHasImpP(mc)) ? 1n : 0n)));
     const hasT = (() => {
       const c = (cntM.get("rt_val_t") ?? null);
       return (al_bool((!(c === null))) && al_bool((c >= 2n)));

@@ -1198,6 +1198,7 @@ private func xaBeWasmCapsRtName(_ nm: Any?, _ m: Any?) -> Any? {
                 nm == "rt_b_sym" ||
                 nm == "rt_str_range_to_sym" ||
                 nm == "rt_b_slice_to_symbol" ||
+                nm == "rt_b_xa_try" ||
                 (xaBeWasmStrHasP(nm, "parse_lisp")) != nil ||
                 nm == "rt_b_format_program" ||
                 (xaBeWasmStrHasP(nm, "wire_dec")) != nil) {
@@ -1284,6 +1285,7 @@ private func xaBeWasmCapsRtName(_ nm: Any?, _ m: Any?) -> Any? {
         let m12 = ({
             if ((xaBeWasmStrHasP(nm, "_vec")) != nil ||
                 (xaBeWasmStrHasP(nm, "vecx")) != nil ||
+                nm == "rt_b_xa_try" ||
                 (xaBeWasmStrHasP(nm, "parse_lisp")) != nil ||
                 (xaBeWasmStrHasP(nm, "wire_dec")) != nil) {
                 return m11.merging(["has-vec": true]) { _, new in new }
@@ -1291,7 +1293,8 @@ private func xaBeWasmCapsRtName(_ nm: Any?, _ m: Any?) -> Any? {
                 return m11
             }
         }())
-        let m12b = ((nm == "rt_b_spawn" || nm == "rt_b_self" || nm == "rt_b_make_pid") ? m12.merging(["has-pid": true]) { _, new in new } : m12)
+        let m12a = (nm == "rt_b_xa_try" ? m12.merging(["uses-try": true]) { _, new in new } : m12)
+        let m12b = ((nm == "rt_b_spawn" || nm == "rt_b_self" || nm == "rt_b_make_pid") ? m12a.merging(["has-pid": true]) { _, new in new } : m12a)
         let m13 = ((xaBeWasmStrHasP(nm, "wire_dec")) != nil ? xaBeWasmCapsAllSubtypes(m12b) : m12b)
         if ((xaBeWasmStrHasP(nm, "big")) != nil ||
             (xaBeWasmStrHasP(nm, "rt_b_u64")) != nil ||
@@ -1787,7 +1790,7 @@ func xaBeWasmBuildPromoPlan(_ recs: Any?, _ mc: Any?) -> Any? {
         return mc
     } else {
         let cntM = xaBeWasmPromoScanRecs(recs, [:])
-        let gbase = ((xaBeWasmHasTgP(mc) != nil ? 30 : 28)) + ((xaBeWasmHasImpP(mc) != nil ? 6 : 0))
+        let gbase = ((xaBeWasmHasTgP(mc) != nil ? 30 : 28)) + ((xaBeWasmHasImpP(mc) != nil ? 1 : 0))
         let hasT = ({
             let c = cntM["rt_val_t"]
             return (c != nil && c >= 2)

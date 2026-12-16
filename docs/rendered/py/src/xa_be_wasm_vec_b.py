@@ -643,8 +643,34 @@ def xa_be_wasm_diet_stub_body(nm, mc):
         "__wasm_vec_wr"(xa_be_wasm_vec_wr_body(mc)),
         "__wasm_shl3_ovf"(xa_be_wasm_shl3_chk_body(82)),
         "__wasm_shl3_ok"(xa_be_wasm_shl3_chk_body(81)),
-        "__wasm_udiv"([None, xa_be_wasm_asm(None, lget(1), op(80), trap_if("rt_div_zero", mc), lget(0), lget(1), op(128))]),
-        "__wasm_urem"([None, xa_be_wasm_asm(None, lget(1), op(80), trap_if("rt_div_zero", mc), lget(0), lget(1), op(130))]),
+        "__wasm_udiv"(
+            [
+                None,
+                xa_be_wasm_asm(
+                    None,
+                    lget(1),
+                    op(80),
+                    trap_if_r("rt_div_zero", [126], mc),
+                    lget(0),
+                    lget(1),
+                    op(128)
+                )
+            ]
+        ),
+        "__wasm_urem"(
+            [
+                None,
+                xa_be_wasm_asm(
+                    None,
+                    lget(1),
+                    op(80),
+                    trap_if_r("rt_div_zero", [126], mc),
+                    lget(0),
+                    lget(1),
+                    op(130)
+                )
+            ]
+        ),
         "__wasm_sdiv"(
             [
                 None,
@@ -652,7 +678,7 @@ def xa_be_wasm_diet_stub_body(nm, mc):
                     None,
                     lget(1),
                     op(80),
-                    trap_if("rt_div_zero", mc),
+                    trap_if_r("rt_div_zero", [126], mc),
                     lget(1),
                     i64(-1),
                     op(81),
@@ -675,7 +701,7 @@ def xa_be_wasm_diet_stub_body(nm, mc):
                     None,
                     lget(1),
                     op(80),
-                    trap_if("rt_div_zero", mc),
+                    trap_if_r("rt_div_zero", [126], mc),
                     lget(1),
                     i64(-1),
                     op(81),
@@ -726,7 +752,7 @@ def xa_be_wasm_diet_stub_body(nm, mc):
                     lget(2),
                     gget(xa_be_wasm_g_memlim()),
                     op(86),
-                    trap_if("rt_wasm_oob_trap", mc),
+                    trap_if_r("rt_wasm_oob_trap", None, mc),
                     gget(xa_be_wasm_g_memlim()),
                     lget(2),
                     op(125),
@@ -735,13 +761,13 @@ def xa_be_wasm_diet_stub_body(nm, mc):
                     i64(4096),
                     op(125),
                     op(84),
-                    trap_if("rt_wasm_oob_trap", mc),
+                    trap_if_r("rt_wasm_oob_trap", None, mc),
                     lget(1),
                     i64(4096),
                     op(125),
                     lget(3),
                     op(86),
-                    trap_if("rt_wasm_oob_trap", mc),
+                    trap_if_r("rt_wasm_oob_trap", None, mc),
                     lget(0),
                     op(167),
                     lget(1),
@@ -765,7 +791,7 @@ def xa_be_wasm_diet_stub_body(nm, mc):
                     lget(2),
                     gget(xa_be_wasm_g_memlim()),
                     op(86),
-                    trap_if("rt_wasm_oob_trap", mc),
+                    trap_if_r("rt_wasm_oob_trap", None, mc),
                     lget(0),
                     i64(4096),
                     op(125),
@@ -773,7 +799,7 @@ def xa_be_wasm_diet_stub_body(nm, mc):
                     lget(2),
                     op(125),
                     op(86),
-                    trap_if("rt_wasm_oob_trap", mc),
+                    trap_if_r("rt_wasm_oob_trap", None, mc),
                     lget(0),
                     op(167),
                     lget(1),
@@ -796,7 +822,7 @@ def xa_be_wasm_diet_stub_body(nm, mc):
                     i64(16),
                     op(125),
                     op(86),
-                    trap_if("rt_wasm_oob_trap", mc),
+                    trap_if_r("rt_wasm_oob_trap", [127], mc),
                     lget(0),
                     op(167)
                 )
@@ -814,7 +840,7 @@ def xa_be_wasm_diet_stub_body(nm, mc):
                     i64(16),
                     op(125),
                     op(86),
-                    trap_if("rt_wasm_oob_trap", mc),
+                    trap_if_r("rt_wasm_oob_trap", [127], mc),
                     lget(0),
                     op(167)
                 )
@@ -873,11 +899,15 @@ def xa_be_wasm_divrem_diet(ins, kind, fx, mc, acc):
         r1 = xa_be_wasm_op(bop, 126, None, fx, tail(r0), a0)
         a1 = xa_be_wasm_divrem_norm(unsigned, dt, zm, head(r1))
         return cons(
-            xa_be_wasm_set(
-                xa_air_v_dst_name(d),
-                126,
+            xa_be_wasm_try_chk(
                 fx,
-                xa_be_wasm_wrap(dt, xa_obj_wasm_call(nth(0, stub_info), a1))
+                tail(r1),
+                xa_be_wasm_set(
+                    xa_air_v_dst_name(d),
+                    126,
+                    fx,
+                    xa_be_wasm_wrap(dt, xa_obj_wasm_call(nth(0, stub_info), a1))
+                )
             ),
             tail(r1)
         )

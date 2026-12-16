@@ -1090,6 +1090,7 @@ def xa_be_wasm_caps_rt_name(nm, m):
                 al_equal(nm, "rt_b_sym") or
                 al_equal(nm, "rt_str_range_to_sym") or
                 al_equal(nm, "rt_b_slice_to_symbol") or
+                al_equal(nm, "rt_b_xa_try") or
                 al_truthy(xa_be_wasm_str_has_p(nm, "parse_lisp")) or
                 al_equal(nm, "rt_b_format_program") or
                 al_truthy(xa_be_wasm_str_has_p(nm, "wire_dec")))
@@ -1178,14 +1179,16 @@ def xa_be_wasm_caps_rt_name(nm, m):
             map_put(m11, "has-vec", True)
             if (al_truthy(xa_be_wasm_str_has_p(nm, "_vec")) or
                 al_truthy(xa_be_wasm_str_has_p(nm, "vecx")) or
+                al_equal(nm, "rt_b_xa_try") or
                 al_truthy(xa_be_wasm_str_has_p(nm, "parse_lisp")) or
                 al_truthy(xa_be_wasm_str_has_p(nm, "wire_dec")))
             else m11
         )
+        m12a = (map_put(m12, "uses-try", True) if al_equal(nm, "rt_b_xa_try") else m12)
         m12b = (
-            map_put(m12, "has-pid", True)
+            map_put(m12a, "has-pid", True)
             if (al_equal(nm, "rt_b_spawn") or al_equal(nm, "rt_b_self") or al_equal(nm, "rt_b_make_pid"))
-            else m12
+            else m12a
         )
         m13 = (
             xa_be_wasm_caps_all_subtypes(m12b)
@@ -1602,7 +1605,7 @@ def xa_be_wasm_build_promo_plan(recs, mc):
         return mc
     else:
         cnt_m = xa_be_wasm_promo_scan_recs(recs, {})
-        gbase = al_wrap(((30 if al_truthy(xa_be_wasm_has_tg_p(mc)) else 28) + (6 if al_truthy(xa_be_wasm_has_imp_p(mc)) else 0)))
+        gbase = al_wrap(((30 if al_truthy(xa_be_wasm_has_tg_p(mc)) else 28) + (1 if al_truthy(xa_be_wasm_has_imp_p(mc)) else 0)))
         has_t = (lambda c: (al_bool((not (c is None))) and al_bool((c >= 2))))(cnt_m.get("rt_val_t"))
         has_e = (lambda c: (al_bool((not (c is None))) and al_bool((c >= 2))))(cnt_m.get("rt_val_empty_str"))
         g1 = (al_wrap((gbase + 1)) if al_truthy(has_t) else gbase)

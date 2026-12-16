@@ -5720,7 +5720,15 @@ private func xaBeWasmDietCompactGcRun(_ embP: Any?, _ adaptP: Any?) -> Any? {
                     ["call-void", "rt_w1s_gc_sweep_syms_2gen", "tc", "ns", "ne", 0, 0, 0],
                     ["tc-store", "remset-count", 0],
                     ["tc-store", "gc-minor-cnt", ["+", ["tc-load", "gc-minor-cnt"], 1]],
-                    ["tc-store", "gc-bytes-live", ["-", "new_ob", "os"]],
+                    [
+                        "let",
+                        [
+                            ["lv", "i64", ["-", "new_ob", "os"]],
+                            ["pkp", "ptr", ["i64->ptr", ["+", ["sym-addr", "rt_wasm_scratch_cells"], 64]]]
+                        ],
+                        ["tc-store", "gc-bytes-live", "lv"],
+                        ["if", ["u>", "lv", ["load", "i64", "pkp", 0]], ["store", "i64", "pkp", 0, "lv"]]
+                    ],
                     [
                         "if",
                         ["and", ["!=", "alt_s", 0], ["!=", "alt_s", "os"], ["u>", "alt_e", "alt_s"]],
@@ -5835,6 +5843,11 @@ private func xaBeWasmDietCompactGcRun(_ embP: Any?, _ adaptP: Any?) -> Any? {
                     ],
                     ["tc-store", "semi-size", "s_cur"],
                     ["tc-store", "gc-bytes-live", "live_o"],
+                    [
+                        "let",
+                        [["pkp", "ptr", ["i64->ptr", ["+", ["sym-addr", "rt_wasm_scratch_cells"], 64]]]],
+                        ["if", ["u>", "live_o", ["load", "i64", "pkp", 0]], ["store", "i64", "pkp", 0, "live_o"]]
+                    ],
                     ["tc-store", "remset-count", 0],
                     ["tc-store", "gc-major-cnt", ["+", ["tc-load", "gc-major-cnt"], 1]],
                     [
@@ -6424,15 +6437,22 @@ private func xaBeWasmRefineCapsRaw(_ caps0: Any?, _ visited: Any?, _ bodyM: Any?
         ],
         visited
     )
+    let c7e = xaBeWasmCapOrRt(
+        xaBeWasmCapOrRt(c7d, "has-vec", ["rt_b_xa_try", "rt_b_vec", "rt_b_vec_make"], visited),
+        "uses-try",
+        ["rt_b_xa_try"],
+        visited
+    )
     let c8 = xaBeWasmCapOrRt(
-        c7d,
+        c7e,
         "uses-syms",
         [
             "rt_intern_buf",
             "rt_intern_buf_ptr",
             "rt_b_string_to_symbol",
             "rt_str_range_to_sym",
-            "rt_init_syms_wasm"
+            "rt_init_syms_wasm",
+            "rt_b_xa_try"
         ],
         visited
     )
@@ -6454,7 +6474,8 @@ private func xaBeWasmRefineCapsRaw(_ caps0: Any?, _ visited: Any?, _ bodyM: Any?
             "rt_b_cons",
             "rt_b_vec",
             "rt_b_map_from_pairs",
-            "rt_intern_buf_ptr"
+            "rt_intern_buf_ptr",
+            "rt_b_xa_try"
         ],
         visited
     )
@@ -7192,7 +7213,8 @@ func xaBeWasmBuildRtMode(_ td: Any?, _ lmod: Any?, _ cmod: Any?, _ dm: Any?, _ b
         }
     }())
     let r5 = (capsIn["uses-syms"] != nil ? ("rt_init_syms_wasm", ("rt_intern_buf_ptr", r4)) : r4)
-    let r6 = (capsIn["has-big"] != nil ? ("rt_init_bigs_wasm", ("rt_cstr_to_num", r5)) : r5)
+    let r5b = (capsIn["uses-try"] != nil ? xaAppendFast(["rt_str_alloc", "rt_intern_buf", "rt_b_vec", "rt_err_notfn"], r5) : r5)
+    let r6 = (capsIn["has-big"] != nil ? ("rt_init_bigs_wasm", ("rt_cstr_to_num", r5b)) : r5b)
     let ownBase = xaAppendFast(
         xaBeWasmRtSysRoutines(),
         xaAppendFast(xaBeWasmRtHelperRoutines(), xaBeWasmRtFfiRoutines())

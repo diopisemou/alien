@@ -1,0 +1,297 @@
+#!/usr/bin/env alien-run
+;;; tests/multi_target/wasm32_xa_try_gc_stats_test.aln -- Wasm32 xa-try (EH & --wasm-no-eh),
+;;; alien_gc_stats, lazy $act==2 host-import re-entry, and extern-c bool/i32/u32 fast paths.
+
+(import sh :as sh)
+(import str :as s)
+
+;; Run `cmd` expecting exit code 0, failing with diagnostics otherwise.
+(def- run-ok ((label str) (cmd (list str))) -> str (!io !exec)
+  (let ((r (sys-exec cmd "")))
+    (if (not (fx= (nth 0 r) 0))
+      (error (cat label " failed (rc=" (str (nth 0 r)) "): " (nth 1 r) "\n" (nth 2 r)))
+      (nth 1 r))))
+
+;; Probe 1: extern-c bool + i32/u32 inline fast path on BOTH x86-64 native and Wasm32 (--verify-ir).
+(def- test-extern-bool-and-int ((alien str) (node str) (bun str) (dir str)) -> i64 (!io !fs !exec)
+  (let* ((src (cat dir "/bool_ext.aln"))
+         (csrc (cat dir "/bool_host.c"))
+         (xobj (cat dir "/bool_x64.o"))
+         (xbin (cat dir "/bool_x64"))
+         (w-eh (cat dir "/bool_eh.wasm"))
+         (w-em (cat dir "/bool_emb.wasm"))
+         (js (cat dir "/run_bool.mjs"))
+         (_w1 (write-file src
+                (cat
+                  "(extern-c h-bool \"h_bool\" ((a bool) (b i32) (c u32)) -> i32)\n"
+                  "(extern-c h-u32 \"h_u32\" ((x i32)) -> u32)\n"
+                  "(def- id-any ((v any)) -> any v)\n"
+                  "(def run-bool ((x i64)) -> i64 !ffi\n"
+                  "  (let* ((r0 (h-bool nil -10 20))\n"
+                  "         (r1 (h-bool t 7 3))\n"
+                  "         (r2 (h-bool (id-any 0) 5 1))\n"
+                  "         (r3 (h-bool (fx= x 123) -1 4294967295))\n"
+                  "         (u0 (h-u32 x)))\n"
+                  "    (+ (+ (+ r0 r1) (+ r2 r3)) u0)))\n"
+                  "(export-c \"run_bool\" run-bool ((x i64)) -> i64)\n")))
+         (_w2 (write-file csrc
+                (cat
+                  "#include <stdio.h>\n#include <stdint.h>\n#include <stdbool.h>\n"
+                  "int alien_lib_init(void); int64_t run_bool(int64_t);\n"
+                  "int32_t h_bool(bool a, int32_t b, uint32_t c) { return (a ? 1000 : 0) + b + (int32_t)(c & 0xff); }\n"
+                  "uint32_t h_u32(int32_t x) { return (uint32_t)(x + 4000000000u); }\n"
+                  "int main(void) {\n"
+                  "  if (alien_lib_init() != 0) return 1;\n"
+                  "  int64_t r = run_bool(123);\n"
+                  "  int64_t want = (0 - 10 + 20) + (1000 + 7 + 3) + (1000 + 5 + 1) + (1000 - 1 + 255) + 4000000123LL;\n"
+                  "  if (r != want) { fprintf(stderr, \"got=%ld want=%ld\\n\", (long)r, (long)want); return 2; }\n"
+                  "  puts(\"X64_BOOL_OK\"); return 0;\n"
+                  "}\n")))
+         (_w3 (write-file js
+                (cat
+                  "import fs from 'node:fs';\n"
+                  "const imports = { env: {\n"
+                  "  h_bool: (a, b, c) => ((a ? 1000 : 0) + b + ((c >>> 0) & 0xff)) | 0,\n"
+                  "  h_u32: (x) => ((x + 4000000000) >>> 0),\n"
+                  "} };\n"
+                  "for (const p of process.argv.slice(2)) {\n"
+                  "  const { instance } = await WebAssembly.instantiate(fs.readFileSync(p), imports);\n"
+                  "  const r = instance.exports.run_bool(123n);\n"
+                  "  const want = 10n + 1010n + 1006n + 1254n + 4000000123n;\n"
+                  "  if (r !== want) throw new Error(p + ': got=' + r + ' want=' + want);\n"
+                  "}\n"
+                  "console.log('WASM_BOOL_OK');\n")))
+         (_c1 (run-ok "x64 bool compile" (list alien "--lib" "-O2" "--caps" "ffi" "--verify-ir" "--file" src "--out-obj" xobj)))
+         (_cc (run-ok "x64 bool link" (list "gcc" "-O2" csrc xobj "-lpthread" "-o" xbin)))
+         (rx (run-ok "x64 bool run" (list xbin)))
+         (_cx (if (s/contains rx "X64_BOOL_OK") 0 (error (cat "x64 bool bad out: " rx))))
+         (_c2 (run-ok "wasm eh bool compile" (list alien "--target" "wasm32-web" "--lib" "-O2" "--caps" "ffi" "--verify-ir" "--file" src "--out-obj" w-eh)))
+         (_c3 (run-ok "wasm emb bool compile" (list alien "--target" "wasm32-web" "--lib" "-O2" "--wasm-embedded" "--caps" "ffi" "--verify-ir" "--file" src "--out-obj" w-em)))
+         (rn (run-ok "node bool" (list node js w-eh w-em)))
+         (_cn (if (s/contains rn "WASM_BOOL_OK") 0 (error (cat "node bool bad out: " rn))))
+         (_cb (if (fx> (len bun) 0)
+                (let ((rb (run-ok "bun bool" (list bun js w-eh w-em))))
+                  (if (s/contains rb "WASM_BOOL_OK") 0 (error (cat "bun bool bad out: " rb))))
+                0)))
+    (print "[PASS] extern-c bool + i32/u32 fast path (x86-64 + wasm32 EH + --wasm-embedded)")
+    0))
+
+;; Probe 2: standalone module with extern-c preserving GC roots across host calls + host calling alien_wasm_alloc.
+(def- test-standalone-ext ((alien str) (node str) (bun str) (dir str)) -> i64 (!io !fs !exec)
+  (let* ((src (cat dir "/sa_ext.aln"))
+         (w-eh (cat dir "/sa_ext_eh.wasm"))
+         (w-em (cat dir "/sa_ext_emb.wasm"))
+         (js (cat dir "/run_sa.mjs"))
+         (_w1 (write-file src
+                (cat
+                  "(extern-c host-ping \"host_ping\" ((x i32)) -> i32)\n"
+                  "(def- churn ((k i64) (acc i64)) -> i64\n"
+                  "  (if (fx<= k 0) acc (let ((s (cat \"x\" \"y\"))) (churn (fx- k 1) (fx+ acc (len s))))))\n"
+                  "(def main () -> i64 !ffi\n"
+                  "  (let* ((keep (cat \"alpha-\" \"beta\"))\n"
+                  "         (h (host-ping 7))\n"
+                  "         (c (churn 2000 0)))\n"
+                  "    (if (and (equal keep \"alpha-beta\") (fx= h 77) (fx= c 4000)) 42 -1)))\n")))
+         (_w2 (write-file js
+                (cat
+                  "import fs from 'node:fs';\n"
+                  "for (const p of process.argv.slice(2)) {\n"
+                  "  let inst;\n"
+                  "  const imports = { env: { host_ping: (x) => {\n"
+                  "    const ptr = inst.exports.alien_wasm_alloc(64);\n"
+                  "    if (ptr < 4096) throw new Error(p + ': bad alloc ptr ' + ptr);\n"
+                  "    new Uint8Array(inst.exports.memory.buffer).fill(0x5a, ptr, ptr + 64);\n"
+                  "    inst.exports.alien_wasm_free(ptr, 64);\n"
+                  "    return (x * 11) | 0;\n"
+                  "  } } };\n"
+                  "  ({ instance: inst } = await WebAssembly.instantiate(fs.readFileSync(p), imports));\n"
+                  "  const rc = inst.exports.main();\n"
+                  "  if (rc !== 42) throw new Error(p + ': rc=' + rc);\n"
+                  "}\n"
+                  "console.log('SA_EXT_OK');\n")))
+         (_c1 (run-ok "sa eh compile" (list alien "--target" "wasm32-web" "-O2" "--caps" "ffi" "--verify-ir" "--file" src "--out-obj" w-eh)))
+         (_c2 (run-ok "sa emb compile" (list alien "--target" "wasm32-web" "-O2" "--wasm-embedded" "--caps" "ffi" "--verify-ir" "--file" src "--out-obj" w-em)))
+         (rn (run-ok "node sa" (list node js w-eh w-em)))
+         (_cn (if (s/contains rn "SA_EXT_OK") 0 (error (cat "node sa bad out: " rn))))
+         (_cb (if (fx> (len bun) 0)
+                (let ((rb (run-ok "bun sa" (list bun js w-eh w-em))))
+                  (if (s/contains rb "SA_EXT_OK") 0 (error (cat "bun sa bad out: " rb))))
+                0)))
+    (print "[PASS] standalone extern-c GC root preservation + host alien_wasm_alloc (EH + --wasm-embedded)")
+    0))
+
+;; Probe 3: xa-try (EH & --wasm-embedded/--wasm-no-eh), variadic apply, generic `at`, O(1) tail-guard soundness,
+;; host JS exception catch_all, re-entry try_depth isolation, outer R1 handle preservation, ffi-memcpy OOB,
+;; zero post-error host side effects, OOM, stack overflow, with-arena unwind, and alien_gc_stats!
+(def- test-xa-try-and-gc-stats ((alien str) (node str) (bun str) (dir str)) -> i64 (!io !fs !exec)
+  (let* ((src (cat dir "/try_full.aln"))
+         (w-eh (cat dir "/try_full_eh.wasm"))
+         (w-em (cat dir "/try_full_emb.wasm"))
+         (w-om (cat dir "/try_oom_emb.wasm"))
+         (js (cat dir "/run_try_full.mjs"))
+         (_w1 (write-file src
+                (cat
+                  "(extern-c host-cb \"host_cb\" ((mode i32)) -> i32)\n"
+                  "(extern-c host-mark \"host_mark\" ((a i32) (b i32)) -> i32)\n"
+                  "(def- id-any ((x any)) -> any x)\n"
+                  "(def- div-it ((a i64) (b i64)) -> i64 (/ a b))\n"
+                  "(def- deep-rec ((n i64)) -> i64 (if (fx<= n 0) 0 (fx+ 1 (deep-rec (fx- n 1)))))\n"
+                  "(def- make-big ((n i64) (acc list)) -> list (if (fx<= n 0) acc (make-big (fx- n 1) (cons n acc))))\n"
+                  "(def- bad-callee ((n i64)) -> any !try\n"
+                  "  (let ((_r (xa-try (lambda () (error \"inner-boom\")))))\n"
+                  "    (if (fx= n 1) \"NOT-AN-INT\" 99)))\n"
+                  "(def- tg-caller ((n i64)) -> i64 !try (bad-callee n))\n"
+                  "(def- sum-list ((xs list) (a i64)) -> i64 (if (null xs) a (sum-list (cdr xs) (fx+ a (car xs)))))\n"
+                  "(def- sum-var (&rest xs) -> i64 (sum-list xs 0))\n"
+                  "(def test-matrix () -> i64 (!try !ffi)\n"
+                  "  (let* ((r-ok (xa-try (lambda () (apply sum-var (list 10 20 30)))))\n"
+                  "         (r-err (xa-try (lambda () (error \"custom-boom\"))))\n"
+                  "         (r-div (xa-try (lambda () (div-it 10 0))))\n"
+                  "         (r-oob (xa-try (lambda () (vec-ref (vec 1 2) 9))))\n"
+                  "         (r-mcp (xa-try (lambda () (ffi-memcpy 999999999 4096 8))))\n"
+                  "         (r-frd (xa-try (lambda () (ffi-read-i64 0 0))))\n"
+                  "         (r-stk (xa-try (lambda () (deep-rec 100000))))\n"
+                  "         (r-arn (xa-try (lambda () (with-arena (let ((x (cons 1 2))) (error \"arena-boom\") x)))))\n"
+                  "         (r-nes (xa-try (lambda () (let ((r (xa-try (lambda () (error \"in\"))))) (if (eq (at r 0) 'err) 77 0)))))\n"
+                  "         ;; Zero post-error host side effects under --wasm-no-eh:\n"
+                  "         (r-s1 (xa-try (lambda () (host-mark (id-any \"not-a-num\") 1))))\n"
+                  "         (r-s2 (xa-try (lambda () (progn (xa-try (id-any 42)) (host-mark 99 1)))))\n"
+                  "         ;; O(1) tail-guard soundness: bad-callee returning str through -> i64 MUST raise Type error!\n"
+                  "         (r-tg (xa-try (lambda () (tg-caller 1))))\n"
+                  "         ;; Outer live R1 handle must NOT be poisoned by caught inner xa-try:\n"
+                  "         (h (ffi-handle-new (vec 11 22 33)))\n"
+                  "         (hv (ffi-handle-take h))\n"
+                  "         (r-hi (xa-try (lambda () (error \"local-err\"))))\n"
+                  "         (_put (ffi-handle-put h hv))\n"
+                  "         (h-ok (fx= (vec-ref (ffi-handle-get h) 2) 33))\n"
+                  "         (_fre (ffi-handle-free h))\n"
+                  "         ;; Generic `at` on xa-try result vector (Sol H4):\n"
+                  "         (ok1 (and (eq (at r-ok 0) 'ok) (fx= (at r-ok 1) 60)))\n"
+                  "         (ok2 (and (eq (at r-err 0) 'err) (equal (at r-err 1) \"custom-boom\")))\n"
+                  "         (ok3 (and (eq (at r-div 0) 'err) (eq (at r-oob 0) 'err) (eq (at r-mcp 0) 'err) (eq (at r-frd 0) 'err)))\n"
+                  "         (ok4 (and (eq (at r-stk 0) 'err) (eq (at r-arn 0) 'err) (eq (at r-nes 0) 'ok) (fx= (at r-nes 1) 77)))\n"
+                  "         (ok5 (and (eq (at r-s1 0) 'err) (eq (at r-s2 0) 'err) (eq (at r-tg 0) 'err) (eq (at r-hi 0) 'err) h-ok)))\n"
+                  "    (if (and ok1 ok2 ok3 ok4 ok5) 100 0)))\n"
+                  "(def test-reent-try ((mode i64)) -> i64 (!try !ffi)\n"
+                  "  (let ((r (xa-try (lambda () (host-cb mode)))))\n"
+                  "    (if (eq (at r 0) 'ok) (at r 1) -777)))\n"
+                  "(def test-uncaught () -> i64 (error \"b-uncaught\"))\n"
+                  "(def test-alloc-churn ((n i64)) -> i64\n"
+                  "  (let ((xs (make-big n nil))) (len xs)))\n"
+                  "(def test-arena-stats () -> i64 !ffi\n"
+                  "  (with-arena (let ((x (cons 1 2))) (fx+ (car x) (host-cb 99)))))\n"
+                  "(def test-oom () -> i64 !try\n"
+                  "  (let ((r (xa-try (lambda () (u8-vec-len (u8-vec-make 2097152 0))))))\n"
+                  "    (if (eq (at r 0) 'err) 55 0)))\n"
+                  "(export-c \"test_matrix\" test-matrix () -> i64 :on-error -1)\n"
+                  "(export-c \"test_reent_try\" test-reent-try ((mode i64)) -> i64 :on-error -2)\n"
+                  "(export-c \"test_uncaught\" test-uncaught () -> i64 :on-error -88)\n"
+                  "(export-c \"test_alloc_churn\" test-alloc-churn ((n i64)) -> i64 :on-error -3)\n"
+                  "(export-c \"test_arena_stats\" test-arena-stats () -> i64 :on-error -4)\n"
+                  "(export-c \"test_oom\" test-oom () -> i64 :on-error -5)\n")))
+         (_w2 (write-file js
+                (cat
+                  "import fs from 'node:fs';\n"
+                  "const [,, wEh, wEmb, wOom] = process.argv;\n"
+                  "const readStats = (e, ptr) => {\n"
+                  "  const rc = e.alien_gc_stats(ptr);\n"
+                  "  if (rc !== 0) return { rc };\n"
+                  "  const dv = new DataView(e.memory.buffer);\n"
+                  "  return { rc, alloc: dv.getBigInt64(ptr, true), live: dv.getBigInt64(ptr+8, true),\n"
+                  "           peak: dv.getBigInt64(ptr+16, true), min: dv.getBigInt64(ptr+24, true), maj: dv.getBigInt64(ptr+32, true) };\n"
+                  "};\n"
+                  "async function runOne(path, isEh) {\n"
+                  "  let inst, marks = 0, arenaStats = null;\n"
+                  "  const imports = { env: {\n"
+                  "    host_mark: (a, b) => { marks++; return (a + b) | 0; },\n"
+                  "    host_cb: (mode) => {\n"
+                  "      const e = inst.exports;\n"
+                  "      if (mode === 1) {\n"
+                  "        if (isEh) { const r = e.test_uncaught(); if (r !== -88n) throw new Error('EH reent B=' + r); return 42; }\n"
+                  "        let trapped = false;\n"
+                  "        try { e.test_uncaught(); } catch (_) { trapped = true; }\n"
+                  "        if (!trapped) throw new Error('no-EH reent B should trap instead of returning');\n"
+                  "        return 42;\n"
+                  "      }\n"
+                  "      if (mode === 2) { throw new Error('HOST_JS_BOOM'); }\n"
+                  "      if (mode === 99) {\n"
+                  "        const p = e.alien_wasm_alloc(64);\n"
+                  "        arenaStats = readStats(e, p);\n"
+                  "        e.alien_wasm_free(p, 64);\n"
+                  "        return 7;\n"
+                  "      }\n"
+                  "      return 0;\n"
+                  "    },\n"
+                  "  } };\n"
+                  "  ({ instance: inst } = await WebAssembly.instantiate(fs.readFileSync(path), imports));\n"
+                  "  const e = inst.exports;\n"
+                  "  const initPages = e.memory.buffer.byteLength / 65536;\n"
+                  "  // Full xa-try matrix + zero post-error host side effects:\n"
+                  "  const m = e.test_matrix();\n"
+                  "  if (m !== 100n) throw new Error(path + ': test_matrix=' + m);\n"
+                  "  if (marks !== 0) throw new Error(path + ': post-error host side effect marks=' + marks);\n"
+                  "  // Re-entry try_depth isolation (A in xa-try -> host -> B uncaught):\n"
+                  "  const r1 = e.test_reent_try(1n);\n"
+                  "  if (r1 !== 42n) throw new Error(path + ': reent_try(1)=' + r1);\n"
+                  "  // EH host JS exception catch_all must restore try_depth so subsequent uncaught errors still work:\n"
+                  "  if (isEh) {\n"
+                  "    let caughtJs = false;\n"
+                  "    try { e.test_reent_try(2n); } catch (err) { caughtJs = String(err).includes('HOST_JS_BOOM'); }\n"
+                  "    if (!caughtJs) throw new Error(path + ': host JS throw lost');\n"
+                  "    const rB = e.test_uncaught();\n"
+                  "    if (rB !== -88n) throw new Error(path + ': post-JS-throw uncaught=' + rB);\n"
+                  "    if (e.alien_last_error() === 0) throw new Error(path + ': post-JS-throw lasterr empty');\n"
+                  "  }\n"
+                  "  // alien_gc_stats bounds checks + monotonic peak >= live + arena safety:\n"
+                  "  const top = e.memory.buffer.byteLength;\n"
+                  "  for (const bad of [0, 4095, top - 39, 0xffffffff >>> 0]) {\n"
+                  "    if (e.alien_gc_stats(bad) !== -1) throw new Error(path + ': bad ptr accepted ' + bad);\n"
+                  "  }\n"
+                  "  if (e.alien_gc_stats(top - 40) !== 0) throw new Error(path + ': top-40 rejected');\n"
+                  "  const p = e.alien_wasm_alloc(64);\n"
+                  "  const fmt = (s) => s ? `rc=${s.rc} alloc=${s.alloc} live=${s.live} peak=${s.peak} min=${s.min} maj=${s.maj}` : 'null';\n"
+                  "  const s0 = readStats(e, p);\n"
+                  "  if (s0.rc !== 0 || s0.peak < s0.live) throw new Error(path + ': s0=' + fmt(s0));\n"
+                  "  const c1 = e.test_alloc_churn(4000n);\n"
+                  "  if (c1 !== 4000n) throw new Error(path + ': churn=' + c1);\n"
+                  "  const s1 = readStats(e, p);\n"
+                  "  if (s1.rc !== 0 || s1.peak < s1.live || s1.peak < s0.peak || s1.alloc <= s0.alloc) throw new Error(path + ': s0=' + fmt(s0) + ' s1=' + fmt(s1));\n"
+                  "  const ar = e.test_arena_stats();\n"
+                  "  if (ar !== 8n || !arenaStats || arenaStats.rc !== 0 || arenaStats.live < 0n || arenaStats.peak < arenaStats.live) {\n"
+                  "    throw new Error(path + ': arenaStats=' + fmt(arenaStats));\n"
+                  "  }\n"
+                  "  e.alien_wasm_free(p, 64);\n"
+                  "  return { initPages, s1 };\n"
+                  "}\n"
+                  "const rEh = await runOne(wEh, true);\n"
+                  "const rEmb = await runOne(wEmb, false);\n"
+                  "// Catchable OOM under --wasm-embedded --wasm-max-pages 8:\n"
+                  "const { instance: oInst } = await WebAssembly.instantiate(fs.readFileSync(wOom), { env: { host_cb: () => 0, host_mark: () => 0 } });\n"
+                  "const oomRes = oInst.exports.test_oom();\n"
+                  "if (oomRes !== 55n) throw new Error('oomRes=' + oomRes);\n"
+                  "console.log('PASS_ALL emb_pages=' + rEmb.initPages + ' peak=' + rEmb.s1.peak + ' min=' + rEmb.s1.min);\n")))
+         (_c1 (run-ok "try_full EH compile" (list alien "--target" "wasm32-web" "--lib" "-O2" "--caps" "try,ffi" "--verify-ir" "--file" src "--out-obj" w-eh)))
+         (_c2 (run-ok "try_full emb compile" (list alien "--target" "wasm32-web" "--lib" "-O2" "--wasm-embedded" "--caps" "try,ffi" "--verify-ir" "--file" src "--out-obj" w-em)))
+         (_c3 (run-ok "try_oom emb compile" (list alien "--target" "wasm32-web" "--lib" "-O2" "--wasm-embedded" "--wasm-max-pages" "12" "--caps" "try,ffi" "--verify-ir" "--file" src "--out-obj" w-om)))
+         (rn (run-ok "node try_full" (list node js w-eh w-em w-om)))
+         (_cn (if (s/contains rn "PASS_ALL") 0 (error (cat "node try_full bad out: " rn))))
+         (_pb (print (cat "[PASS] node: " (s/trim rn))))
+         (_cb (if (fx> (len bun) 0)
+                (let ((rb (run-ok "bun try_full" (list bun js w-eh w-em w-om))))
+                  (if (s/contains rb "PASS_ALL")
+                    (progn (print (cat "[PASS] bun: " (s/trim rb))) 0)
+                    (error (cat "bun try_full bad out: " rb))))
+                0)))
+    0))
+
+(def xa-cli-main () -> i64 (!io !fs !fs-ro !exec !try)
+  (let* ((alien (if (sh/file-p "build/alien") "build/alien" (error "build/alien not found")))
+         (node (or (sh/which "node") (if (sh/file-p "/usr/local/bin/node") "/usr/local/bin/node" (error "node not found"))))
+         (bun (or (sh/which "bun") ""))
+         (dir (sh/mktemp-dir "wasm-try-gc"))
+         (_t1 (test-extern-bool-and-int alien node bun dir))
+         (_t2 (test-standalone-ext alien node bun dir))
+         (_t3 (test-xa-try-and-gc-stats alien node bun dir)))
+    (sys-exec (list "rm" "-rf" dir) "")
+    (print "wasm32_xa_try_gc_stats_test: ALL PASS")
+    0))

@@ -1326,6 +1326,7 @@ private fun xaBeWasmCapsRtName(nm: Any?, m: Any?): Any? {
                 nm == "rt_b_sym" ||
                 nm == "rt_str_range_to_sym" ||
                 nm == "rt_b_slice_to_symbol" ||
+                nm == "rt_b_xa_try" ||
                 (xaBeWasmStrHasP(nm, "parse_lisp")) != null ||
                 nm == "rt_b_format_program" ||
                 (xaBeWasmStrHasP(nm, "wire_dec")) != null) {
@@ -1412,6 +1413,7 @@ private fun xaBeWasmCapsRtName(nm: Any?, m: Any?): Any? {
         val m12 = run {
             if ((xaBeWasmStrHasP(nm, "_vec")) != null ||
                 (xaBeWasmStrHasP(nm, "vecx")) != null ||
+                nm == "rt_b_xa_try" ||
                 (xaBeWasmStrHasP(nm, "parse_lisp")) != null ||
                 (xaBeWasmStrHasP(nm, "wire_dec")) != null) {
                 (m11 + ("has-vec" to true))
@@ -1419,7 +1421,8 @@ private fun xaBeWasmCapsRtName(nm: Any?, m: Any?): Any? {
                 m11
             }
         }
-        val m12b = if (nm == "rt_b_spawn" || nm == "rt_b_self" || nm == "rt_b_make_pid") (m12 + ("has-pid" to true)) else m12
+        val m12a = if (nm == "rt_b_xa_try") (m12 + ("uses-try" to true)) else m12
+        val m12b = if (nm == "rt_b_spawn" || nm == "rt_b_self" || nm == "rt_b_make_pid") (m12a + ("has-pid" to true)) else m12a
         val m13 = if ((xaBeWasmStrHasP(nm, "wire_dec")) != null) xaBeWasmCapsAllSubtypes(m12b) else m12b
         if ((xaBeWasmStrHasP(nm, "big")) != null ||
             (xaBeWasmStrHasP(nm, "rt_b_u64")) != null ||
@@ -1971,7 +1974,7 @@ fun xaBeWasmBuildPromoPlan(recs: Any?, mc: Any?): Any? {
         return mc
     } else {
         val cntM = xaBeWasmPromoScanRecs(recs, emptyMap())
-        val gbase = (if (xaBeWasmHasTgP(mc) != null) 30L else 28L) + (if (xaBeWasmHasImpP(mc) != null) 6L else 0L)
+        val gbase = (if (xaBeWasmHasTgP(mc) != null) 30L else 28L) + (if (xaBeWasmHasImpP(mc) != null) 1L else 0L)
         val hasT = run {
             val c = cntM["rt_val_t"]
             (c != null && c >= 2L)

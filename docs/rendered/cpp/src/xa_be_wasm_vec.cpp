@@ -2157,6 +2157,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
         al_equal(nm, "rt_b_sym") ||
         al_equal(nm, "rt_str_range_to_sym") ||
         al_equal(nm, "rt_b_slice_to_symbol") ||
+        al_equal(nm, "rt_b_xa_try") ||
         al_truthy(xa_be_wasm_str_has_p(nm, "parse_lisp")) ||
         al_equal(nm, "rt_b_format_program") ||
         al_truthy(xa_be_wasm_str_has_p(nm, "wire_dec"))) {
@@ -2257,6 +2258,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
     const auto m12 = [&]() -> AlVal {
       if (al_truthy(xa_be_wasm_str_has_p(nm, "_vec")) ||
         al_truthy(xa_be_wasm_str_has_p(nm, "vecx")) ||
+        al_equal(nm, "rt_b_xa_try") ||
         al_truthy(xa_be_wasm_str_has_p(nm, "parse_lisp")) ||
         al_truthy(xa_be_wasm_str_has_p(nm, "wire_dec"))) {
         return al_put(m11, "has-vec", true);
@@ -2264,7 +2266,8 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
         return m11;
       }
     }();
-    const auto m12b = al_if((al_equal(nm, "rt_b_spawn") || al_equal(nm, "rt_b_self") || al_equal(nm, "rt_b_make_pid")), [&]() { return al_put(m12, "has-pid", true); }, [&]() { return m12; });
+    const auto m12a = al_if(al_equal(nm, "rt_b_xa_try"), [&]() { return al_put(m12, "uses-try", true); }, [&]() { return m12; });
+    const auto m12b = al_if((al_equal(nm, "rt_b_spawn") || al_equal(nm, "rt_b_self") || al_equal(nm, "rt_b_make_pid")), [&]() { return al_put(m12a, "has-pid", true); }, [&]() { return m12a; });
     const auto m13 = al_if(al_truthy(xa_be_wasm_str_has_p(nm, "wire_dec")), [&]() { return xa_be_wasm_caps_all_subtypes(m12b); }, [&]() { return m12b; });
     if (al_truthy(xa_be_wasm_str_has_p(nm, "big")) ||
       al_truthy(xa_be_wasm_str_has_p(nm, "rt_b_u64")) ||
@@ -2858,7 +2861,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
     return mc;
   } else {
     const auto cnt_m = xa_be_wasm_promo_scan_recs(recs, AlMap{});
-    const auto gbase = al_fx_add((al_truthy(xa_be_wasm_has_tg_p(mc)) ? int64_t{30} : int64_t{28}), (al_truthy(xa_be_wasm_has_imp_p(mc)) ? int64_t{6} : int64_t{0}));
+    const auto gbase = al_fx_add((al_truthy(xa_be_wasm_has_tg_p(mc)) ? int64_t{30} : int64_t{28}), (al_truthy(xa_be_wasm_has_imp_p(mc)) ? int64_t{1} : int64_t{0}));
     const auto has_t = [&]() -> AlVal {
       const auto c = al_get(cnt_m, "rt_val_t");
       return ((!al_is_null(c)) && (c >= int64_t{2}));

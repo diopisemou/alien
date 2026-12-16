@@ -1179,6 +1179,7 @@ fn xa_be_wasm_caps_rt_name(nm: Val, m: Val) -> Val {
                 (nm == "rt_b_sym") ||
                 (nm == "rt_str_range_to_sym") ||
                 (nm == "rt_b_slice_to_symbol") ||
+                (nm == "rt_b_xa_try") ||
                 al_truthy(&(xa_be_wasm_str_has_p(nm, "parse_lisp"))) ||
                 (nm == "rt_b_format_program") ||
                 al_truthy(&(xa_be_wasm_str_has_p(nm, "wire_dec")))) {
@@ -1271,16 +1272,18 @@ fn xa_be_wasm_caps_rt_name(nm: Val, m: Val) -> Val {
         };
         let m12 = if (al_truthy(&(xa_be_wasm_str_has_p(nm, "_vec"))) ||
                 al_truthy(&(xa_be_wasm_str_has_p(nm, "vecx"))) ||
+                (nm == "rt_b_xa_try") ||
                 al_truthy(&(xa_be_wasm_str_has_p(nm, "parse_lisp"))) ||
                 al_truthy(&(xa_be_wasm_str_has_p(nm, "wire_dec")))) {
             map_put(m11, "has-vec", true)
         } else {
             m11
         };
+        let m12a = (if (nm == "rt_b_xa_try") { map_put(m12, "uses-try", true) } else { m12 });
         let m12b = if ((nm == "rt_b_spawn") || (nm == "rt_b_self") || (nm == "rt_b_make_pid")) {
-            map_put(m12, "has-pid", true)
+            map_put(m12a, "has-pid", true)
         } else {
-            m12
+            m12a
         };
         let m13 = if al_truthy(&(xa_be_wasm_str_has_p(nm, "wire_dec"))) {
             xa_be_wasm_caps_all_subtypes(m12b)
@@ -1763,7 +1766,7 @@ pub fn xa_be_wasm_build_promo_plan(recs: Val, mc: Val) -> Val {
         mc
     } else {
         let cnt_m = xa_be_wasm_promo_scan_recs(recs, HashMap::new());
-        let gbase = al_wrap(((if al_truthy(&(xa_be_wasm_has_tg_p(mc))) { 30 } else { 28 }) + (if al_truthy(&(xa_be_wasm_has_imp_p(mc))) { 6 } else { 0 })));
+        let gbase = al_wrap(((if al_truthy(&(xa_be_wasm_has_tg_p(mc))) { 30 } else { 28 }) + (if al_truthy(&(xa_be_wasm_has_imp_p(mc))) { 1 } else { 0 })));
         let has_t = {
             let c = cnt_m.get("rt_val_t");
             ((!c.is_none()) && (c >= 2))

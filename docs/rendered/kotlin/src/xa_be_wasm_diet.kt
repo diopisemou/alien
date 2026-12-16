@@ -6954,7 +6954,23 @@ private fun xaBeWasmDietCompactGcRun(embP: Any?, adaptP: Any?): Any? {
                     listOf("call-void", "rt_w1s_gc_sweep_syms_2gen", "tc", "ns", "ne", 0L, 0L, 0L),
                     listOf("tc-store", "remset-count", 0L),
                     listOf("tc-store", "gc-minor-cnt", listOf("+", listOf("tc-load", "gc-minor-cnt"), 1L)),
-                    listOf("tc-store", "gc-bytes-live", listOf("-", "new_ob", "os")),
+                    listOf(
+                        "let",
+                        listOf(
+                            listOf("lv", "i64", listOf("-", "new_ob", "os")),
+                            listOf(
+                                "pkp",
+                                "ptr",
+                                listOf("i64->ptr", listOf("+", listOf("sym-addr", "rt_wasm_scratch_cells"), 64L))
+                            )
+                        ),
+                        listOf("tc-store", "gc-bytes-live", "lv"),
+                        listOf(
+                            "if",
+                            listOf("u>", "lv", listOf("load", "i64", "pkp", 0L)),
+                            listOf("store", "i64", "pkp", 0L, "lv")
+                        )
+                    ),
                     listOf(
                         "if",
                         listOf(
@@ -7108,6 +7124,21 @@ private fun xaBeWasmDietCompactGcRun(embP: Any?, adaptP: Any?): Any? {
                     ),
                     listOf("tc-store", "semi-size", "s_cur"),
                     listOf("tc-store", "gc-bytes-live", "live_o"),
+                    listOf(
+                        "let",
+                        listOf(
+                            listOf(
+                                "pkp",
+                                "ptr",
+                                listOf("i64->ptr", listOf("+", listOf("sym-addr", "rt_wasm_scratch_cells"), 64L))
+                            )
+                        ),
+                        listOf(
+                            "if",
+                            listOf("u>", "live_o", listOf("load", "i64", "pkp", 0L)),
+                            listOf("store", "i64", "pkp", 0L, "live_o")
+                        )
+                    ),
                     listOf("tc-store", "remset-count", 0L),
                     listOf("tc-store", "gc-major-cnt", listOf("+", listOf("tc-load", "gc-major-cnt"), 1L)),
                     listOf(
@@ -7742,12 +7773,18 @@ private fun xaBeWasmRefineCapsRaw(caps0: Any?, visited: Any?, bodyM: Any?, td: A
         ),
         visited
     )
+    val c7e = xaBeWasmCapOrRt(
+        xaBeWasmCapOrRt(c7d, "has-vec", listOf("rt_b_xa_try", "rt_b_vec", "rt_b_vec_make"), visited),
+        "uses-try",
+        listOf("rt_b_xa_try"),
+        visited
+    )
     val c8 = xaBeWasmCapOrRt(
-        c7d,
+        c7e,
         "uses-syms",
         listOf(
             "rt_intern_buf", "rt_intern_buf_ptr", "rt_b_string_to_symbol",
-            "rt_str_range_to_sym", "rt_init_syms_wasm"
+            "rt_str_range_to_sym", "rt_init_syms_wasm", "rt_b_xa_try"
         ),
         visited
     )
@@ -7762,7 +7799,8 @@ private fun xaBeWasmRefineCapsRaw(caps0: Any?, visited: Any?, bodyM: Any?, td: A
         "uses-heap",
         listOf(
             "rt_alloc", "rt_alloc_slow", "rt_str_alloc", "rt_old_alloc", "rt_gc_run",
-            "rt_b_cons", "rt_b_vec", "rt_b_map_from_pairs", "rt_intern_buf_ptr"
+            "rt_b_cons", "rt_b_vec", "rt_b_map_from_pairs", "rt_intern_buf_ptr",
+            "rt_b_xa_try"
         ),
         visited
     )
@@ -8582,7 +8620,8 @@ fun xaBeWasmBuildRtMode(td: Any?, lmod: Any?, cmod: Any?, dm: Any?, bcloFlbls: A
         }
     }
     val r5 = if (capsIn["uses-syms"] != null) Pair("rt_init_syms_wasm", Pair("rt_intern_buf_ptr", r4)) else r4
-    val r6 = if (capsIn["has-big"] != null) Pair("rt_init_bigs_wasm", Pair("rt_cstr_to_num", r5)) else r5
+    val r5b = if (capsIn["uses-try"] != null) xaAppendFast(listOf("rt_str_alloc", "rt_intern_buf", "rt_b_vec", "rt_err_notfn"), r5) else r5
+    val r6 = if (capsIn["has-big"] != null) Pair("rt_init_bigs_wasm", Pair("rt_cstr_to_num", r5b)) else r5b
     val ownBase = xaAppendFast(
         xaBeWasmRtSysRoutines(),
         xaAppendFast(xaBeWasmRtHelperRoutines(), xaBeWasmRtFfiRoutines())

@@ -11723,9 +11723,28 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
           sexp(al_sym("+"), sexp(al_sym("tc-load"), al_sym("gc-minor-cnt")), int64_t{1})
         ),
         sexp(
-          al_sym("tc-store"),
-          al_sym("gc-bytes-live"),
-          sexp(al_sym("-"), al_sym("new_ob"), al_sym("os"))
+          al_sym("let"),
+          sexp(
+            sexp(al_sym("lv"), al_sym("i64"), sexp(al_sym("-"), al_sym("new_ob"), al_sym("os"))),
+            sexp(
+              al_sym("pkp"),
+              al_sym("ptr"),
+              sexp(
+                al_sym("i64->ptr"),
+                sexp(al_sym("+"), sexp(al_sym("sym-addr"), "rt_wasm_scratch_cells"), int64_t{64})
+              )
+            )
+          ),
+          sexp(al_sym("tc-store"), al_sym("gc-bytes-live"), al_sym("lv")),
+          sexp(
+            al_sym("if"),
+            sexp(
+              al_sym("u>"),
+              al_sym("lv"),
+              sexp(al_sym("load"), al_sym("i64"), al_sym("pkp"), int64_t{0})
+            ),
+            sexp(al_sym("store"), al_sym("i64"), al_sym("pkp"), int64_t{0}, al_sym("lv"))
+          )
         ),
         sexp(
           al_sym("if"),
@@ -12040,6 +12059,28 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         ),
         sexp(al_sym("tc-store"), al_sym("semi-size"), al_sym("s_cur")),
         sexp(al_sym("tc-store"), al_sym("gc-bytes-live"), al_sym("live_o")),
+        sexp(
+          al_sym("let"),
+          sexp(
+            sexp(
+              al_sym("pkp"),
+              al_sym("ptr"),
+              sexp(
+                al_sym("i64->ptr"),
+                sexp(al_sym("+"), sexp(al_sym("sym-addr"), "rt_wasm_scratch_cells"), int64_t{64})
+              )
+            )
+          ),
+          sexp(
+            al_sym("if"),
+            sexp(
+              al_sym("u>"),
+              al_sym("live_o"),
+              sexp(al_sym("load"), al_sym("i64"), al_sym("pkp"), int64_t{0})
+            ),
+            sexp(al_sym("store"), al_sym("i64"), al_sym("pkp"), int64_t{0}, al_sym("live_o"))
+          )
+        ),
         sexp(al_sym("tc-store"), al_sym("remset-count"), int64_t{0}),
         sexp(
           al_sym("tc-store"),
@@ -12817,15 +12858,27 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     ),
     visited
   );
+  const auto c7e = xa_be_wasm_cap_or_rt(
+    xa_be_wasm_cap_or_rt(
+      c7d,
+      "has-vec",
+      sexp("rt_b_xa_try", "rt_b_vec", "rt_b_vec_make"),
+      visited
+    ),
+    "uses-try",
+    sexp("rt_b_xa_try"),
+    visited
+  );
   const auto c8 = xa_be_wasm_cap_or_rt(
-    c7d,
+    c7e,
     "uses-syms",
     sexp(
       "rt_intern_buf",
       "rt_intern_buf_ptr",
       "rt_b_string_to_symbol",
       "rt_str_range_to_sym",
-      "rt_init_syms_wasm"
+      "rt_init_syms_wasm",
+      "rt_b_xa_try"
     ),
     visited
   );
@@ -12847,7 +12900,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       "rt_b_cons",
       "rt_b_vec",
       "rt_b_map_from_pairs",
-      "rt_intern_buf_ptr"
+      "rt_intern_buf_ptr",
+      "rt_b_xa_try"
     ),
     visited
   );
@@ -13834,7 +13888,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     }
   }();
   const auto r5 = al_if(al_truthy(al_get(caps_in, "uses-syms")), [&]() { return al_cons("rt_init_syms_wasm", al_cons("rt_intern_buf_ptr", r4)); }, [&]() { return r4; });
-  const auto r6 = al_if(al_truthy(al_get(caps_in, "has-big")), [&]() { return al_cons("rt_init_bigs_wasm", al_cons("rt_cstr_to_num", r5)); }, [&]() { return r5; });
+  const auto r5b = al_if(al_truthy(al_get(caps_in, "uses-try")), [&]() { return xa_append_fast(sexp("rt_str_alloc", "rt_intern_buf", "rt_b_vec", "rt_err_notfn"), r5); }, [&]() { return r5; });
+  const auto r6 = al_if(al_truthy(al_get(caps_in, "has-big")), [&]() { return al_cons("rt_init_bigs_wasm", al_cons("rt_cstr_to_num", r5b)); }, [&]() { return r5b; });
   const auto own_base = xa_append_fast(
     xa_be_wasm_rt_sys_routines(),
     xa_append_fast(xa_be_wasm_rt_helper_routines(), xa_be_wasm_rt_ffi_routines())

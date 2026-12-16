@@ -1418,7 +1418,9 @@
               (call-void "rt_w1s_gc_scan_all_roots" tc ns ne 0 0 to_slot 0 1)
               (let ((new_ob i64 (call "rt_w1s_gc_scan_major_loop" scan_s (load i64 (i64->ptr to_slot) 0) ns nsz_cur 0 0)))
                 (store i64 (i64->ptr to_slot) 0 new_ob) (call-void "rt_w1s_gc_sweep_syms_2gen" tc ns ne 0 0 0)
-                (tc-store remset-count 0) (tc-store gc-minor-cnt (+ (tc-load gc-minor-cnt) 1)) (tc-store gc-bytes-live (- new_ob os))
+                (tc-store remset-count 0) (tc-store gc-minor-cnt (+ (tc-load gc-minor-cnt) 1))
+                (let ((lv i64 (- new_ob os)) (pkp ptr (i64->ptr (+ (sym-addr "rt_wasm_scratch_cells") 64))))
+                  (tc-store gc-bytes-live lv) (if (u> lv (load i64 pkp 0)) (store i64 pkp 0 lv)))
                 (if (and (!= alt_s 0) (!= alt_s os) (u> alt_e alt_s))
                   (progn (if (u> (- alt_e alt_s) nsz)
                            (progn (sys-void munmap ns (- ne ns)) (set! ns alt_s) (set! ne alt_e)
@@ -1447,6 +1449,7 @@
                 (tc-store old-start new_old) (tc-store old-end (+ new_old new_sz)) (tc-store old-bump final_to)
                 (while (and (u<= s_cur s_need) (u< s_cur 1073741824)) (set! s_cur (shl s_cur 1)))
                 (tc-store semi-size s_cur) (tc-store gc-bytes-live live_o)
+                (let ((pkp ptr (i64->ptr (+ (sym-addr "rt_wasm_scratch_cells") 64)))) (if (u> live_o (load i64 pkp 0)) (store i64 pkp 0 live_o)))
                 (tc-store remset-count 0) (tc-store gc-major-cnt (+ (tc-load gc-major-cnt) 1))
                 (if (and (!= alt_s 0) (!= alt_s os) (u> alt_e alt_s))
                   (if (and (!= ns 0) (u> (- alt_e alt_s) nsz))
@@ -1631,21 +1634,11 @@
          (c7c (xa-be-wasm-cap-or-rt c7b "has-ext-bytes"
                 '("rt_ext_bytes_from_str" "rt_ext_bytes_slice" "rt_ffi_ext_bytes_wrap")
                 visited))
-         (c7d (xa-be-wasm-cap-or-rt c7c "has-mut-bytes"
-                '("rt_mut_bytes_wrap" "rt_mut_bytes_len" "rt_mut_bytes_u8_at" "rt_mut_bytes_u16_at"
-                  "rt_mut_bytes_u32_at" "rt_mut_bytes_u8_set" "rt_mut_bytes_u16_set"
-                  "rt_mut_bytes_u32_set" "rt_mut_bytes_copy_from" "rt_mut_bytes_resolve")
-                visited))
-         (c8 (xa-be-wasm-cap-or-rt c7d "uses-syms"
-               '("rt_intern_buf" "rt_intern_buf_ptr" "rt_b_string_to_symbol" "rt_str_range_to_sym" "rt_init_syms_wasm")
-               visited))
-         (c9 (xa-be-wasm-cap-or-rt c8 "uses-arena"
-               '("rt_arena_enter" "rt_arena_exit" "rt_arena_exit_mv" "rt_w2p_wasm_arena_unwind")
-               visited))
-         (c10 (xa-be-wasm-cap-or-rt c9 "uses-heap"
-                '("rt_alloc" "rt_alloc_slow" "rt_str_alloc" "rt_old_alloc" "rt_gc_run"
-                  "rt_b_cons" "rt_b_vec" "rt_b_map_from_pairs" "rt_intern_buf_ptr")
-                visited))
+         (c7d (xa-be-wasm-cap-or-rt c7c "has-mut-bytes" '("rt_mut_bytes_wrap" "rt_mut_bytes_len" "rt_mut_bytes_u8_at" "rt_mut_bytes_u16_at" "rt_mut_bytes_u32_at" "rt_mut_bytes_u8_set" "rt_mut_bytes_u16_set" "rt_mut_bytes_u32_set" "rt_mut_bytes_copy_from" "rt_mut_bytes_resolve") visited))
+         (c7e (xa-be-wasm-cap-or-rt (xa-be-wasm-cap-or-rt c7d "has-vec" '("rt_b_xa_try" "rt_b_vec" "rt_b_vec_make") visited) "uses-try" '("rt_b_xa_try") visited))
+         (c8 (xa-be-wasm-cap-or-rt c7e "uses-syms" '("rt_intern_buf" "rt_intern_buf_ptr" "rt_b_string_to_symbol" "rt_str_range_to_sym" "rt_init_syms_wasm" "rt_b_xa_try") visited))
+         (c9 (xa-be-wasm-cap-or-rt c8 "uses-arena" '("rt_arena_enter" "rt_arena_exit" "rt_arena_exit_mv" "rt_w2p_wasm_arena_unwind") visited))
+         (c10 (xa-be-wasm-cap-or-rt c9 "uses-heap" '("rt_alloc" "rt_alloc_slow" "rt_str_alloc" "rt_old_alloc" "rt_gc_run" "rt_b_cons" "rt_b_vec" "rt_b_map_from_pairs" "rt_intern_buf_ptr" "rt_b_xa_try") visited))
          (c11 (if (get c10 "uses-syms") (put c10 "uses-heap" t) c10))
          (has-f64 (or (not (null (get c11 "has-f64")))
                       (not (null (get c11 "has-f64v")))
@@ -2073,7 +2066,8 @@
                (xa-append-fast '("rt_arena_unwind_to_depth" "rt_w2p_wasm_arena_unwind" "rt_arena_enter"
                                  "rt_arena_exit" "rt_arena_exit_mv") r3) r3))
          (r5 (if (get caps-in "uses-syms") (cons "rt_init_syms_wasm" (cons "rt_intern_buf_ptr" r4)) r4))
-         (r6 (if (get caps-in "has-big") (cons "rt_init_bigs_wasm" (cons "rt_cstr_to_num" r5)) r5))
+         (r5b (if (get caps-in "uses-try") (xa-append-fast '("rt_str_alloc" "rt_intern_buf" "rt_b_vec" "rt_err_notfn") r5) r5))
+         (r6 (if (get caps-in "has-big") (cons "rt_init_bigs_wasm" (cons "rt_cstr_to_num" r5b)) r5b))
          (own-base (xa-append-fast (xa-be-wasm-rt-sys-routines)
                      (xa-append-fast (xa-be-wasm-rt-helper-routines) (xa-be-wasm-rt-ffi-routines))))
          (fast-try (and (null (get caps-in "uses-heap")) (null (get caps-in "uses-syms"))

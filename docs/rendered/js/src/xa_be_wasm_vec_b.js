@@ -677,13 +677,29 @@ function xaBeWasmDietStubBody(nm, mc) {
     "__wasm_udiv"(
       [
         null,
-        xaBeWasmAsm(null, lget(1n), op(80n), trapIf("rt_div_zero", mc), lget(0n), lget(1n), op(128n))
+        xaBeWasmAsm(
+          null,
+          lget(1n),
+          op(80n),
+          trapIfR("rt_div_zero", [126n], mc),
+          lget(0n),
+          lget(1n),
+          op(128n)
+        )
       ]
     ),
     "__wasm_urem"(
       [
         null,
-        xaBeWasmAsm(null, lget(1n), op(80n), trapIf("rt_div_zero", mc), lget(0n), lget(1n), op(130n))
+        xaBeWasmAsm(
+          null,
+          lget(1n),
+          op(80n),
+          trapIfR("rt_div_zero", [126n], mc),
+          lget(0n),
+          lget(1n),
+          op(130n)
+        )
       ]
     ),
     "__wasm_sdiv"(
@@ -693,7 +709,7 @@ function xaBeWasmDietStubBody(nm, mc) {
           null,
           lget(1n),
           op(80n),
-          trapIf("rt_div_zero", mc),
+          trapIfR("rt_div_zero", [126n], mc),
           lget(1n),
           i64(-1n),
           op(81n),
@@ -716,7 +732,7 @@ function xaBeWasmDietStubBody(nm, mc) {
           null,
           lget(1n),
           op(80n),
-          trapIf("rt_div_zero", mc),
+          trapIfR("rt_div_zero", [126n], mc),
           lget(1n),
           i64(-1n),
           op(81n),
@@ -767,7 +783,7 @@ function xaBeWasmDietStubBody(nm, mc) {
           lget(2n),
           gget(xaBeWasmGMemlim()),
           op(86n),
-          trapIf("rt_wasm_oob_trap", mc),
+          trapIfR("rt_wasm_oob_trap", null, mc),
           gget(xaBeWasmGMemlim()),
           lget(2n),
           op(125n),
@@ -776,13 +792,13 @@ function xaBeWasmDietStubBody(nm, mc) {
           i64(4096n),
           op(125n),
           op(84n),
-          trapIf("rt_wasm_oob_trap", mc),
+          trapIfR("rt_wasm_oob_trap", null, mc),
           lget(1n),
           i64(4096n),
           op(125n),
           lget(3n),
           op(86n),
-          trapIf("rt_wasm_oob_trap", mc),
+          trapIfR("rt_wasm_oob_trap", null, mc),
           lget(0n),
           op(167n),
           lget(1n),
@@ -806,7 +822,7 @@ function xaBeWasmDietStubBody(nm, mc) {
           lget(2n),
           gget(xaBeWasmGMemlim()),
           op(86n),
-          trapIf("rt_wasm_oob_trap", mc),
+          trapIfR("rt_wasm_oob_trap", null, mc),
           lget(0n),
           i64(4096n),
           op(125n),
@@ -814,7 +830,7 @@ function xaBeWasmDietStubBody(nm, mc) {
           lget(2n),
           op(125n),
           op(86n),
-          trapIf("rt_wasm_oob_trap", mc),
+          trapIfR("rt_wasm_oob_trap", null, mc),
           lget(0n),
           op(167n),
           lget(1n),
@@ -837,7 +853,7 @@ function xaBeWasmDietStubBody(nm, mc) {
           i64(16n),
           op(125n),
           op(86n),
-          trapIf("rt_wasm_oob_trap", mc),
+          trapIfR("rt_wasm_oob_trap", [127n], mc),
           lget(0n),
           op(167n)
         )
@@ -855,7 +871,7 @@ function xaBeWasmDietStubBody(nm, mc) {
           i64(16n),
           op(125n),
           op(86n),
-          trapIf("rt_wasm_oob_trap", mc),
+          trapIfR("rt_wasm_oob_trap", [127n], mc),
           lget(0n),
           op(167n)
         )
@@ -909,7 +925,11 @@ function xaBeWasmDivremDiet(ins, kind, fx, mc, acc) {
     const r1 = xaBeWasmOp(bop, 126n, null, fx, tail(r0), a0);
     const a1 = xaBeWasmDivremNorm(unsigned, dt, zm, head(r1));
     return cons(
-      xaBeWasmSet(xaAirVDstName(d), 126n, fx, xaBeWasmWrap(dt, xaObjWasmCall(nth(0n, stubInfo), a1))),
+      xaBeWasmTryChk(
+        fx,
+        tail(r1),
+        xaBeWasmSet(xaAirVDstName(d), 126n, fx, xaBeWasmWrap(dt, xaObjWasmCall(nth(0n, stubInfo), a1)))
+      ),
       tail(r1)
     );
   } else {
