@@ -224,7 +224,66 @@
           a1))
       nil m)))
 
-;; Entry point returning deterministic sum across car, (car (cdr r)), pfold, and memoized fold towers.
+;; Wrapper struct used to pin right-hand fold-union subtyping in `xa_comp_types_unify`.
+(struct (WrapU a) (v a))
+
+;; Generic same-type helper forcing right-hand union subtyping when `x` carries a fold union.
+(def- (same-u a) ((x a) (y a)) -> a x)
+
+;; Depth-8 generic map-fold tower over `(map sym a)` pinning bottom-probed fold memoization in `< 1 s`.
+(def (run-gen-elem-tower-8 a) ((m (map sym a)))
+  (map-fold
+    (lambda (a1 k1 v1)
+      (cons
+        (map-fold
+          (lambda (a2 k2 v2)
+            (cons
+              (map-fold
+                (lambda (a3 k3 v3)
+                  (cons
+                    (map-fold
+                      (lambda (a4 k4 v4)
+                        (cons
+                          (map-fold
+                            (lambda (a5 k5 v5)
+                              (cons
+                                (map-fold
+                                  (lambda (a6 k6 v6)
+                                    (cons
+                                      (map-fold
+                                        (lambda (a7 k7 v7)
+                                          (cons
+                                            (map-fold (lambda (a8 k8 v8) (cons v8 a8)) nil m)
+                                            a7))
+                                        nil m)
+                                      a6))
+                                  nil m)
+                                a5))
+                            nil m)
+                          a4))
+                      nil m)
+                    a3))
+                nil m)
+              a2))
+          nil m)
+        a1))
+    nil m))
+
+;; Pins right-hand `"u"` subtyping for concrete values, `(map (WrapU i64) i64)`, and `nil`.
+(def- run-union-sub ((m (map sym i64)) (mm (map (WrapU i64) i64))) -> i64
+  (let* ((u1 (map-fold (lambda (acc k v) (make-WrapU 1)) 0 m))
+         (_ok1 (same-u u1 (make-WrapU 1)))
+         (u2 (map-fold (lambda (acc k v) (put acc (make-WrapU v) v)) mm m))
+         (_ok2 (same-u u2 mm))
+         (u3 (map-fold (lambda (acc k v) (if (> v 0) (cons v nil) nil)) 0 m))
+         (_ok3 (same-u u3 nil)))
+    1))
+
+;; Pins closed-union pair/list classification in `xa-gtyp-non-pair-loop` so `car`/`cdr` accept all-list/pair unions.
+(def- run-or-pair ((xs (or (list i64) (list str))) (ps (or (pair i64 i64) (pair str str)))) -> i64
+  (if (and (null (cdr xs)) (not (null (car ps)))) 1 0))
+
+;; Entry point returning deterministic sum across car, (car (cdr r)), pfold, union subtyping, and memoized towers.
 (def main () -> i64 (!actors)
   (let* ((m1 (map ':a 2))
          (m2 (map ':a 1 ':b 2))
@@ -234,5 +293,15 @@
          (tw (run-tower m1))
          (tw12 (run-tower-12 m1))
          (gtw12 (run-gen-tower-12 m1 1))
-         (ptw10 (run-poly-tower-10 m1)))
-    (fx+ r1 (fx+ r2 (fx+ r3 (fx+ (if (pairp tw) 1 0) (fx+ (if (pairp tw12) 1 0) (fx+ gtw12 (if (pairp ptw10) 1 0)))))))))
+         (ptw10 (run-poly-tower-10 m1))
+         (getw8 (run-gen-elem-tower-8 m1))
+         (usub (run-union-sub m1 (put (map) (make-WrapU 1) 1)))
+         (orp (run-or-pair (cons 1 nil) (cons 1 2))))
+    (fx+ r1
+      (fx+ r2
+        (fx+ r3
+          (fx+ (if (pairp tw) 1 0)
+            (fx+ (if (pairp tw12) 1 0)
+              (fx+ gtw12
+                (fx+ (if (pairp ptw10) 1 0)
+                  (fx+ (if (pairp getw8) 1 0) (fx+ usub orp)))))))))))
