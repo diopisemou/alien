@@ -371,11 +371,16 @@
 ;; Top-level test driver.
 (def xa-cli-main () -> i64 (!io !fs !exec !try)
   (let* ((user-tmp (ff-user-tmp))
-         (tmp (if (null user-tmp) (cat "/tmp/alien_ffi_fast_bulk_" (str (sys-time-ns))) user-tmp))
-         (_mk (sys-exec (list "sh" "-c" "rm -rf -- \"$1\" && mkdir -p -- \"$1\"" "sh" tmp) ""))
-         (alien "build/alien")
-         (st0 (cons 0 0)))
-    (print "=== FFI fast-path + bulk builtins regression (perf/ffi-fast-inline-and-bulk) ===")
+         (resolved (sh/resolve-scratch-dir user-tmp "alien_ffi_fast_bulk")))
+    (if (null resolved)
+      (progn
+        (print-err (cat "[FAIL] refusing unsafe ALIEN_MT_TMPDIR: " (if (null user-tmp) "<mktemp-failed>" user-tmp)))
+        1)
+      (let* ((tmp (car resolved))
+             (own (cdr resolved))
+             (alien "build/alien")
+             (st0 (cons 0 0)))
+        (print "=== FFI fast-path + bulk builtins regression (perf/ffi-fast-inline-and-bulk) ===")
     ;; 1. Static uniqueness / typing regressions.
     (let* ((st1 (ff-static-loop (ff-static-cases) alien tmp st0))
            ;; 2. alien-eval error-message regressions.
@@ -397,6 +402,6 @@
            (st6 (ff-check st5 "aarch64-linux-cross-compile" (fx= (nth 0 r-a64) 0)))
            (rc (ff-summary st6)))
       ;; Keep tmp dir after failures or when the caller set $ALIEN_MT_TMPDIR; drop a passing run's own tmp.
-      (if (and (fx= rc 0) (null user-tmp))
-        (progn (sys-exec (list "sh" "-c" "rm -rf -- \"$1\"" "sh" tmp) "") rc)
-        rc))))
+      (if (and (fx= rc 0) own)
+        (progn (sh/rm-rf tmp) rc)
+        rc))))))

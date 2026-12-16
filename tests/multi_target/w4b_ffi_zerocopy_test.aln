@@ -307,11 +307,16 @@
 
 (def xa-cli-main () -> i64 (!io !fs !exec !try)
   (let* ((user-tmp (wz-user-tmp))
-         (tmp (if (null user-tmp) (cat "/tmp/alien_w4b_ffi_zerocopy_" (str (sys-time-ns))) user-tmp))
-         (_mk (sys-exec (list "sh" "-c" "rm -rf -- \"$1\" && mkdir -p -- \"$1\"" "sh" tmp) ""))
-         (alien "build/alien")
-         (st0 (cons 0 0)))
-    (print "=== W4B zero-copy FFI regression (ffi-find-json-special, ffi-skip-json-ws, ffi-span-eq, ffi-copy-at, ffi-memcpy fast path, ffi-write-f64 inline) ===")
+         (resolved (sh/resolve-scratch-dir user-tmp "alien_w4b_ffi_zerocopy")))
+    (if (null resolved)
+      (progn
+        (print-err (cat "[FAIL] refusing unsafe ALIEN_MT_TMPDIR: " (if (null user-tmp) "<mktemp-failed>" user-tmp)))
+        1)
+      (let* ((tmp (car resolved))
+             (own (cdr resolved))
+             (alien "build/alien")
+             (st0 (cons 0 0)))
+        (print "=== W4B zero-copy FFI regression (ffi-find-json-special, ffi-skip-json-ws, ffi-span-eq, ffi-copy-at, ffi-memcpy fast path, ffi-write-f64 inline) ===")
     (let* (;; 1. alien-eval refuses every !ffi builtin (Tier-1 sandbox analogue: no ffi cap).
            (st1 (wz-eval-loop (wz-eval-cases) st0))
            ;; 2. Live x86-64 Linux runs at -O1 and -O2 (requires gcc).
@@ -330,6 +335,6 @@
            (r-a64 (wz-xcompile-a64 alien tmp))
            (st5 (wz-check st4 "aarch64-linux-cross-compile" (fx= (nth 0 r-a64) 0)))
            (rc (wz-summary st5)))
-      (if (and (fx= rc 0) (null user-tmp))
-        (progn (sys-exec (list "sh" "-c" "rm -rf -- \"$1\"" "sh" tmp) "") rc)
-        rc))))
+      (if (and (fx= rc 0) own)
+        (progn (sh/rm-rf tmp) rc)
+        rc))))))

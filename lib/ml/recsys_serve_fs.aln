@@ -8,7 +8,7 @@
           sys-which abs-path rand-hex canonical-path path-within-root-p
           resolve-no-symlink-child read-regular-file-fd! read-confined-file!
           read-confined-file-under!
-          read-regular-file! write-atomic mkdir-p mktemp-dir rm-rf exec-cmd)
+          read-regular-file! write-atomic mkdir-p mktemp-dir rm-rf-allowed-p rm-rf exec-cmd)
 
   ;; Scans s[i..n) for byte target.
   (def- has-byte-p ((s str) (i i64) (n i64) (target i64)) -> bool
@@ -496,14 +496,247 @@
                (out (chomp-nl (cadr ex))))
           (if (and (fx= (car ex) 0) (fx> (len out) 0)) out nil)))))
 
-  ;; Removes a temporary session directory safely via rm -rf --, rejecting root and dot targets.
-  (def rm-rf ((p (? str))) -> bool (!fs-ro !exec)
+  ;; Checks whether path s ends with "/." or "/.." dot-traversal components.
+  (def- ends-dot-seg-p ((s str)) -> bool
+    (let ((n (len s)))
+      (or (and (fx>= n 2) (string-eq-at s (fx- n 2) "/."))
+          (and (fx>= n 3) (string-eq-at s (fx- n 3) "/..")))))
+
+  ;; Normalizes raw '/' path segments into a lexical absolute path (collapsing "//", ".", "..").
+  (def- norm-segs-loop ((segs (list str)) (stk (list str))) -> str
+    (if (null segs)
+      (if (null stk) "/" (cat "/" (string-join (reverse stk) "/")))
+      (let ((seg (car segs)))
+        (cond
+          ((or (fx= (len seg) 0) (equal seg ".")) (norm-segs-loop (cdr segs) stk))
+          ((equal seg "..") (norm-segs-loop (cdr segs) (if (null stk) nil (cdr stk))))
+          (t (norm-segs-loop (cdr segs) (cons seg stk)))))))
+
+  ;; Returns physical working directory via sys-getcwd, or nil if deleted or unavailable.
+  (def- cwd-opt () -> (? str) !fs-ro
+    (let ((has-proc (not (null (sys-lstat "/proc/self/cwd")))))
+      (if has-proc
+        (let ((rl (sys-readlink "/proc/self/cwd")))
+          (if (or (null rl) (not (dir-p rl)))
+            nil
+            (let ((wd (sys-getcwd)))
+              (if (and (stringp wd) (fx> (len wd) 0) (fx= (byte wd 0) 47)) wd nil))))
+        (let ((wd (sys-getcwd)))
+          (if (and (stringp wd) (fx> (len wd) 0) (fx= (byte wd 0) 47)) wd nil)))))
+
+  ;; Returns t iff canonical absolute path p is "/", top-level, or a shared temp root.
+  (def- sys-root-p ((p str)) -> bool
+    (or (fx<= (len p) 1)
+        (equal p "/")
+        (fx< (bytes-find-byte p 1 47) 0)
+        (equal p "/var/tmp")
+        (equal p "/private/tmp")
+        (equal p "/private/var/tmp")
+        (equal p "/dev/shm")
+        (equal p "/run/shm")))
+
+  ;; Returns t iff canonical path a equals canonical path b or is an ancestor of b.
+  (def- anc-or-self-p ((a str) (b str)) -> bool
+    (or (equal a b)
+        (equal a "/")
+        (and (fx< (len a) (len b)) (string-eq-at b 0 a) (fx= (byte b (len a)) 47))))
+
+  ;; Splits s[pos..n) on '/' into non-empty, non-'.' segments (preserving '..' for POSIX symlink order).
+  (def- split-rm-segs ((s str) (pos i64) (n i64) (acc (list str))) -> (list str)
+    (if (fx>= pos n)
+      (reverse acc)
+      (let* ((sl (bytes-find-byte s pos 47))
+             (end (if (fx< sl 0) n sl))
+             (seg (sub s pos end))
+             (nxt (if (fx< sl 0) n (fx+ sl 1)))
+             (acc2 (if (or (fx= (len seg) 0) (equal seg ".")) acc (cons seg acc))))
+        (split-rm-segs s nxt n acc2))))
+
+  ;; Returns t iff segment list segs contains a ".." component.
+  (def- has-dotdot-p ((segs (list str))) -> bool
+    (cond
+      ((null segs) nil)
+      ((equal (car segs) "..") t)
+      (t (has-dotdot-p (cdr segs)))))
+
+  ;; Lexically normalizes an absolute path string p.
+  (def- norm-abs-str ((p str)) -> str
+    (norm-segs-loop (split-slash-loop p 0 0 (len p) nil) nil))
+
+  ;; Walks raw path segments left-to-right from canonical directory cur via sys-lstat + sys-readlink (zero forks).
+  ;; Returns (canonical-path . traversed-symlink-entries), or nil on symlink loop (hops <= 0), ENOTDIR, or readlink error.
+  (def- rm-canon-walk ((cur str) (segs (list str)) (hops i64) (links (list str))) -> (? (pair str (list str))) !fs-ro
+    (if (null segs)
+      (cons cur links)
+      (let ((seg (car segs))
+            (rest (cdr segs)))
+        (if (equal seg "..")
+          (rm-canon-walk (dirname cur) rest hops links)
+          (let* ((cand (path-join cur seg))
+                 (st (sys-lstat cand)))
+            (cond
+              ((null st)
+               (let ((lex (norm-abs-str (path-join cur (string-join segs "/")))))
+                 (if (has-dotdot-p rest)
+                   (if (fx<= hops 0)
+                     nil
+                     (rm-canon-walk "/" (split-rm-segs lex 0 (len lex) nil) (fx- hops 1) links))
+                   (cons lex links))))
+              ((fx= (fxand (nth 2 st) 61440) 40960)
+               (if (fx<= hops 0)
+                 nil
+                 (let ((tgt (sys-readlink cand)))
+                   (if (or (null tgt) (fx= (len tgt) 0))
+                     nil
+                     (let* ((t-segs (split-rm-segs tgt 0 (len tgt) nil))
+                            (base (if (fx= (byte tgt 0) 47) "/" cur)))
+                       (rm-canon-walk base (append t-segs rest) (fx- hops 1) (cons cand links)))))))
+              ((and (not (null rest)) (not (fx= (fxand (nth 2 st) 61440) 16384)))
+               nil)
+              (t
+               (rm-canon-walk cand rest hops links))))))))
+
+  ;; Walks raw segments of an existing parent directory left-to-right from canonical cur via sys-lstat + sys-readlink.
+  ;; Returns ('ok . canonical-dir), ('missing . nil), or ('err . nil) on symlink loop, ENOTDIR, or readlink error.
+  (def- rm-walk-dir-existing ((cur str) (segs (list str)) (hops i64)) -> (pair sym (? str)) !fs-ro
+    (if (null segs)
+      (cons 'ok cur)
+      (let ((seg (car segs))
+            (rest (cdr segs)))
+        (if (equal seg "..")
+          (rm-walk-dir-existing (dirname cur) rest hops)
+          (let* ((cand (path-join cur seg))
+                 (st (sys-lstat cand)))
+            (cond
+              ((null st) (cons 'missing nil))
+              ((fx= (fxand (nth 2 st) 61440) 40960)
+               (if (fx<= hops 0)
+                 (cons 'err nil)
+                 (let ((tgt (sys-readlink cand)))
+                   (if (or (null tgt) (fx= (len tgt) 0))
+                     (cons 'err nil)
+                     (let* ((t-segs (split-rm-segs tgt 0 (len tgt) nil))
+                            (base (if (fx= (byte tgt 0) 47) "/" cur)))
+                       (rm-walk-dir-existing base (append t-segs rest) (fx- hops 1)))))))
+              ((fx= (fxand (nth 2 st) 61440) 16384)
+               (rm-walk-dir-existing cand rest hops))
+              (t (cons 'err nil))))))))
+
+  ;; Prepends physical working directory cw to relative path trimmed without collapsing '..' lexically.
+  (def- raw-abs-opt ((trimmed str) (cw (? str))) -> (? str)
+    (cond
+      ((fx= (byte trimmed 0) 47) trimmed)
+      ((null cw) nil)
+      (t (path-join cw trimmed))))
+
+  ;; Reads HOME and TMPDIR in a single env -0 invocation.
+  (def- read-home-tmpdir () -> (pair (? str) (? str)) !exec
+    (let ((ex (sys-exec (list "env" "-0") "")))
+      (if (fx= (car ex) 0)
+        (let* ((buf (cadr ex))
+               (n (len buf)))
+          (cons (find-env-val buf 0 n "HOME=" 5)
+                (find-env-val buf 0 n "TMPDIR=" 7)))
+        (cons nil nil))))
+
+  ;; Protects raw's canonical path, lexical absolute fallback, and every symlink entry resolved along the way (zero forks).
+  (def- rm-guards-for ((raw (? str)) (cw (? str)) (acc (list str))) -> (list str) !fs-ro
+    (if (and (stringp raw) (fx> (len raw) 0) (not (has-nul-p raw 0 (len raw))))
+      (let* ((trimmed (strip-trail-slash raw))
+             (ra (raw-abs-opt trimmed cw))
+             (acc1 (if (null ra) acc (cons (norm-abs-str ra) acc)))
+             (cr (if (null ra) nil (rm-canon-walk "/" (split-rm-segs ra 0 (len ra) nil) 40 nil))))
+        (if (null cr)
+          acc1
+          (append (cdr cr) (cons (car cr) acc1))))
+      acc))
+
+  ;; Builds the full list of protected paths ($HOME, $TMPDIR, shared temp roots, traversed symlinks, cwd) once per call.
+  (def- build-rm-guards ((home (? str)) (tmpdir (? str)) (cw (? str))) -> (list str) !fs-ro
+    (let* ((g1 (rm-guards-for home cw nil))
+           (g2 (rm-guards-for tmpdir cw g1))
+           (g3 (rm-guards-for "/tmp" cw g2))
+           (g4 (rm-guards-for "/var/tmp" cw g3))
+           (g5 (rm-guards-for "/private/tmp" cw g4))
+           (g6 (rm-guards-for "/private/var/tmp" cw g5))
+           (g7 (rm-guards-for "/dev/shm" cw g6))
+           (g8 (rm-guards-for "/run/shm" cw g7)))
+      (if (null cw) g8 (cons cw g8))))
+
+  ;; Tests whether victim v equals or contains any path in guards.
+  (def- rm-guard-hit-p ((v str) (guards (list str))) -> bool
+    (cond
+      ((null guards) nil)
+      ((anc-or-self-p v (car guards)) t)
+      (t (rm-guard-hit-p v (cdr guards)))))
+
+  ;; Returns t iff canonical path v is a system/shared-temp root or equals/contains any guard path.
+  (def- rm-victim-protected-p ((v str) (guards (list str))) -> bool
+    (or (sys-root-p v)
+        (rm-guard-hit-p v guards)))
+
+  ;; Resolves raw absolute path ra's parent + leaf via zero-fork lstat/readlink walk and checks safety against guards.
+  (def- rm-entry-allowed-p ((orig-p str) (ra str) (guards (list str))) -> bool !fs-ro
+    (let* ((pdir (dirname ra))
+           (leaf (basename ra))
+           (pres (rm-walk-dir-existing "/" (split-rm-segs pdir 0 (len pdir) nil) 40)))
+      (cond
+        ((eq (car pres) 'err) nil)
+        ((eq (car pres) 'missing)
+         (let ((cr (rm-canon-walk "/" (split-rm-segs ra 0 (len ra) nil) 40 nil)))
+           (and (not (null cr)) (not (rm-victim-protected-p (car cr) guards)))))
+        (t
+         (let* ((rp (cdr pres))
+                (rparent (if (stringp rp) rp "/"))
+                (entry (path-join rparent leaf))
+                (lst (sys-lstat entry)))
+           (cond
+             ((null lst) (not (rm-victim-protected-p entry guards)))
+             ((fx= (fxand (nth 2 lst) 61440) 40960)
+              (if (or (fx= (byte orig-p (fx- (len orig-p) 1)) 47)
+                      (rm-victim-protected-p entry guards))
+                nil
+                (let ((tgt (sys-readlink entry)))
+                  (if (and (stringp tgt) (fx> (len tgt) 0))
+                    (let* ((t-segs (split-rm-segs tgt 0 (len tgt) nil))
+                           (base (if (fx= (byte tgt 0) 47) "/" rparent))
+                           (tr (rm-canon-walk base t-segs 39 nil)))
+                      (and (not (null tr)) (not (sys-root-p (car tr)))))
+                    nil))))
+             (t (not (rm-victim-protected-p entry guards)))))))))
+
+  ;; Returns t iff p is safe to pass to rm -rf -- without executing rm (zero deleting syscalls).
+  ;; Refuses /, top-level dirs, shared temp roots, $HOME, $TMPDIR, cwd, ancestors, dot traversals,
+  ;; trailing-slash symlinks, symlink loops, and symlinks pointing to system roots.
+  (def rm-rf-allowed-p ((p (? str))) -> bool (!fs-ro !exec)
     (if (or (not (stringp p)) (fx= (len p) 0) (has-nul-p p 0 (len p)))
       nil
       (let ((s (strip-trail-slash p)))
-        (if (or (equal s "/") (equal s ".") (equal s "..") (equal s "/.") (equal s "/.."))
+        (if (or (equal s "") (equal s "/") (equal s ".") (equal s "..") (ends-dot-seg-p s))
           nil
-          (fx= (car (sys-exec (list "rm" "-rf" "--" p) "")) 0)))))
+          (let* ((cw (cwd-opt))
+                 (ra (raw-abs-opt s cw)))
+            (if (null ra)
+              nil
+              (let ((lex (norm-abs-str ra)))
+                (if (sys-root-p lex)
+                  nil
+                  (let* ((ht (read-home-tmpdir))
+                         (home (car ht))
+                         (home-trim (if (and (stringp home) (fx> (len home) 0) (not (has-nul-p home 0 (len home))))
+                                      (strip-trail-slash home)
+                                      nil))
+                         (guards (build-rm-guards home (cdr ht) cw)))
+                    (cond
+                      ((and (not (null home-trim)) (equal s home-trim)) nil)
+                      ((rm-victim-protected-p lex guards) nil)
+                      (t (rm-entry-allowed-p p ra guards))))))))))))
+
+  ;; Removes a temporary session directory safely via rm -rf --, refusing every target rejected by rm-rf-allowed-p.
+  (def rm-rf ((p (? str))) -> bool (!fs-ro !exec)
+    (if (or (null p) (not (rm-rf-allowed-p p)))
+      nil
+      (fx= (car (sys-exec (list "rm" "-rf" "--" p) "")) 0)))
 
   ;; Executes argv with optional stdin and returns #(exit-code stdout stderr).
   (def exec-cmd ((argv (list str)) (stdin (? str))) -> (vec any) !exec
