@@ -283,6 +283,21 @@
 (def- run-or-pair ((xs (or (list i64) (list str))) (ps (or (pair i64 i64) (pair str str)))) -> i64
   (if (and (null (cdr xs)) (not (null (car ps)))) 1 0))
 
+;; Pins non-escaping UV handling when pfold receives a non-lambda callback parameter `h` with a diverging collection.
+(def- run-pfold-bot-cb ((c bool)) -> i64 (!actors)
+  (let ((f (lambda (h) (progn (if c (pfold h (lambda (a b) a) 0 (error "b")) 0) (funcall h 5)))))
+    (f (lambda (x) x))))
+
+;; Pins non-mutated `ub` when an inline pfold worker lambda calls an outer callback parameter `h` on a bottom element.
+(def- run-pfold-bot-wrap ((c bool)) -> i64 (!actors)
+  (let ((f (lambda (h) (progn (if c (pfold (lambda (x) (funcall h x)) (lambda (a b) a) 0 (error "b")) 0) (funcall h 5)))))
+    (f (lambda (x) x))))
+
+;; Pins non-escaping UV handling when map-fold receives a non-lambda callback parameter `h` with a diverging map.
+(def- run-map-fold-bot-cb ((c bool)) -> i64
+  (let ((f (lambda (h) (progn (if c (map-fold h 0 (error "b")) 0) h))))
+    (funcall (f (lambda (a k v) (+ a v))) 0 ':a 5)))
+
 ;; Entry point returning deterministic sum across car, (car (cdr r)), pfold, union subtyping, and memoized towers.
 (def main () -> i64 (!actors)
   (let* ((m1 (map ':a 2))
@@ -296,7 +311,8 @@
          (ptw10 (run-poly-tower-10 m1))
          (getw8 (run-gen-elem-tower-8 m1))
          (usub (run-union-sub m1 (put (map) (make-WrapU 1) 1)))
-         (orp (run-or-pair (cons 1 nil) (cons 1 2))))
+         (orp (run-or-pair (cons 1 nil) (cons 1 2)))
+         (bcb (fx+ (run-pfold-bot-cb nil) (fx+ (run-pfold-bot-wrap nil) (run-map-fold-bot-cb nil)))))
     (fx+ r1
       (fx+ r2
         (fx+ r3
@@ -304,4 +320,4 @@
             (fx+ (if (pairp tw12) 1 0)
               (fx+ gtw12
                 (fx+ (if (pairp ptw10) 1 0)
-                  (fx+ (if (pairp getw8) 1 0) (fx+ usub orp)))))))))))
+                  (fx+ (if (pairp getw8) 1 0) (fx+ usub (fx+ orp bcb))))))))))))

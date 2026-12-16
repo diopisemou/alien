@@ -238,30 +238,24 @@
                 (if (and r2 (cdr r2))
                   (cons 'hit (cdr (cdr r2)))
                   (cons 'miss (vec 16 (car r1) ex-key (if r2 (car r2) nil) al-key (cdr dyn) in-uvs
-                                (get subst " ?rigid") env (get subst " ?efftp-refs"))))))))))))
+                                (get subst " ?rigid-log") env (get subst " ?efftp-refs"))))))))))))
 
-;; True when every key in `rig1` absent from `rig0` is a fresh local UV (`>= gid0`), so no pre-existing UV was rigidified.
-(def- xa-gtyp-fold-rigid-local-p (ks rig0 gid0)
+;; Walks the append-only `" ?rigid-log"` prefix `cur` down to snapshot `log0`, verifying every newly marked key is a
+;; fresh local UV (`>= gid0`); fails closed (`nil`) if `log0` is not an `eq`-tail of `cur` (`O(Delta)` per store).
+(def- xa-gtyp-fold-rigid-ok-p (cur log0 gid0)
   (cond
-    ((null ks) t)
-    ((and rig0 (has rig0 (car ks))) (xa-gtyp-fold-rigid-local-p (cdr ks) rig0 gid0))
-    ((and (numberp (car ks)) (not (f64p (car ks))) (fx>= (car ks) gid0))
-     (xa-gtyp-fold-rigid-local-p (cdr ks) rig0 gid0))
+    ((eq cur log0) t)
+    ((null cur) nil)
+    ((and (numberp (car cur)) (not (f64p (car cur))) (fx>= (car cur) gid0))
+     (xa-gtyp-fold-rigid-ok-p (cdr cur) log0 gid0))
     (t nil)))
-
-;; True when `rig1` added no pre-existing (`< gid0`) rigid marks compared to `rig0`.
-(def- xa-gtyp-fold-rigid-ok-p (rig1 rig0 gid0)
-  (cond
-    ((eq rig1 rig0) t)
-    ((null rig1) (null rig0))
-    (t (xa-gtyp-fold-rigid-local-p (map-keys rig1) rig0 gid0))))
 
 ;; Stores a completed fold's resolved result in `" ?fmemo"` when no input UV was bound, no pre-existing UV was
 ;; rigidified, and no fresh UV escaped into the result; gates alpha-key storage on unchanged `" ?efftp-refs"`.
 (def xa-gtyp-fold-memo-store (val fr dyn)
   (let* ((subst (car dyn)) (in-uvs (vec-ref fr 6)) (gid0 (vec-ref fr 5)))
     (if (or (get subst " ?vltx")
-            (not (xa-gtyp-fold-rigid-ok-p (get subst " ?rigid") (vec-ref fr 7) gid0))
+            (not (xa-gtyp-fold-rigid-ok-p (get subst " ?rigid-log") (vec-ref fr 7) gid0))
             (not (xa-gtyp-fold-uvs-untouched-p in-uvs subst)))
       dyn
       (let ((res (xa-gtyp-resolve-eval val subst nil)))
@@ -274,38 +268,52 @@
             (cons (xa-avl-put " ?fmemo" (xa-avl-put kstr (cons (cons ksexp res) (xa-sb-get-val kstr memo0)) memo0) subst)
               (cdr dyn))))))))
 
-;; Enters a fold-closure scope in `subst`: top-level folds (`depth == 0`) start a fresh 0-step budget so sibling
-;; folds never starve one another; nested folds (`depth > 0`) share their enclosing outer fold's step counter.
-(def- xa-gtyp-fold-work-enter (dyn)
-  (let* ((sub (car dyn)) (fw (get sub " ?fwork"))
-         (d (if (pairp fw) (car fw) 0)) (st (if (pairp fw) (cdr fw) 0)))
-    (cons fw (cons (xa-avl-put " ?fwork" (cons (fx+ d 1) (if (fx= d 0) 0 st)) sub) (cdr dyn)))))
+;; Fails closed when a nested fold site exceeds the multiplicative per-site re-check budget.
+(def- xa-gtyp-fold-work-err (hn state)
+  (if (vec-ref state 10)
+    (xa-gtyp-fold-strict-nonconv-err hn state)
+    (error (cat "Type error in " (cat (vec-ref state 0)
+             (cat ": " (cat hn " nested fold accumulator checking exceeded step budget (annotate the accumulator parameter)")))))))
 
-;; Restores the fold-nesting depth upon leaving a fold scope, clearing `" ?fwork"` when returning to depth 0 and
-;; preserving accumulated steps for an enclosing outer fold.
-(def- xa-gtyp-fold-work-leave (fw0 dyn)
+;; Enters a fold-closure scope in `subst`, assigning each syntactic fold site a collision-free O(1) trie id via
+;; 2-fixnum `(parent-id . child-ord)` edges (`((cur-id . ord) . (next-id . sites))`) within each top-level fold so
+;; wide sibling trees never starve while exponential un-memoizable nested towers fail closed past `640` site entries.
+(def- xa-gtyp-fold-work-enter (hn state dyn)
+  (let* ((sub (car dyn)) (fw0 (get sub " ?fwork")))
+    (if (null (pairp fw0))
+      (cons nil (cons (xa-avl-put " ?fwork" (cons (cons 0 0) (cons 1 nil)) sub) (cdr dyn)))
+      (let* ((pinfo (car fw0)) (st (cdr fw0))
+             (next-id (car st)) (sites (cdr st))
+             (edge (cons (car pinfo) (cdr pinfo)))
+             (hit (xa-sb-get-val edge sites))
+             (cid (if hit (car hit) next-id))
+             (cnt (if hit (fx+ (cdr hit) 1) 1)))
+        (if (fx> cnt 640)
+          (xa-gtyp-fold-work-err hn state)
+          (let ((save (cons (car pinfo) (fx+ (cdr pinfo) 1)))
+                (next-id1 (if hit next-id (fx+ next-id 1)))
+                (sites1 (xa-avl-put edge (cons cid cnt) sites)))
+            (cons save (cons (xa-avl-put " ?fwork" (cons (cons cid 0) (cons next-id1 sites1)) sub) (cdr dyn)))))))))
+
+;; Restores the enclosing fold-scope `(cur-id . ord)` while preserving `(next-id . sites)`, clearing `" ?fwork"` when
+;; returning to top level (`save == nil`) so sibling top-level folds stay independent.
+(def- xa-gtyp-fold-work-leave (save dyn)
   (let* ((sub (car dyn)) (fw (get sub " ?fwork"))
-         (nfw (if (pairp fw0) (cons (car fw0) (if (pairp fw) (cdr fw) (cdr fw0))) nil)))
+         (nfw (if (null save) nil (cons save (if (pairp fw) (cdr fw) nil)))))
     (cons (xa-avl-put " ?fwork" nfw sub) (cdr dyn))))
 
-;; Charges one nested fold-step evaluation against the active outer fold's budget (`512` steps); fails closed if
-;; exceeded so un-memoizable exponential nested folds terminate quickly without starving sibling folds.
-(def- xa-gtyp-fold-work-charge (hn state dyn)
+;; Resets the active fold's child-site ordinal to `0` at the start of each step re-check so nested fold sites map
+;; to the same `(parent-id . child-ord)` edges across iterations of their enclosing fold.
+(def- xa-gtyp-fold-work-charge (dyn)
   (let* ((sub (car dyn)) (fw (get sub " ?fwork")))
-    (if (or (null (pairp fw)) (fx<= (car fw) 1))
+    (if (null (pairp fw))
       dyn
-      (let ((st (fx+ (cdr fw) 1)))
-        (if (fx> st 512)
-          (if (vec-ref state 10)
-            (xa-gtyp-fold-strict-nonconv-err hn state)
-            (error (cat "Type error in " (cat (vec-ref state 0)
-                     (cat ": " (cat hn " nested fold accumulator checking exceeded step budget (annotate the accumulator parameter)"))))))
-          (cons (xa-avl-put " ?fwork" (cons (car fw) st) sub) (cdr dyn)))))))
+      (cons (xa-avl-put " ?fwork" (cons (cons (car (car fw)) 0) (cdr fw)) sub) (cdr dyn)))))
 
 ;; Evaluates one fold-step check `f(tcur, extra...) -> tret`, re-checking inline or branch-tail lambdas directly
 ;; and treating an unbound fresh result variable (from a diverging body) as bottom.
 (def- xa-gtyp-fold-step-once (hn f0 fval tcur extra env state dyn)
-  (let* ((dyn-w (xa-gtyp-fold-work-charge hn state dyn))
+  (let* ((dyn-w (xa-gtyp-fold-work-charge dyn))
          (gid (cdr dyn-w)) (uret (list "uv" gid)) (fexp (list "fn" (cons tcur extra) uret))
          (dyn0 (cons (car dyn-w) (fx+ gid 1)))
          (dyn1 (if (xa-gtyp-fold-lam-p f0)
@@ -559,6 +567,7 @@
          (is-gmap (and (pairp tm) (or (equal (car tm) "g") (equal (car tm) "m")) (equal (nth 1 tm) "map")))
          (is-rec (xa-gtrec-term-p tm))
          (is-unk-m (or (null tm) (equal tm "map") (and (pairp tm) (equal (car tm) "uv"))))
+         (lam-p (xa-gtyp-fold-lam-p (nth 0 args_orig)))
          (dyn1a
            (cond
              (is-rec
@@ -574,18 +583,17 @@
                   (t (cons (xa-avl-put (xa-gtyp-uv-key (fx+ gid 1)) rv s-sym) (cdr rdyn))))))
              (is-unk-m (cons (xa-gtyp-absorb-unk-deep uv (xa-gtyp-absorb-unk-deep uk (car dyn0))) (cdr dyn0)))
              ((equal tm "__err__")
-              (xa-gtyp-fold-bind-bot-uv uv "__err__" (xa-gtyp-fold-bind-bot-uv uk "__err__" dyn0)))
+              (if lam-p (xa-gtyp-fold-bind-bot-uv uv "__err__" (xa-gtyp-fold-bind-bot-uv uk "__err__" dyn0)) dyn0))
              (is-gmap
               (let ((tas (nth 2 tm)))
-                (if (fx= (xa-list-len tas) 2)
+                (if (and lam-p (fx= (xa-list-len tas) 2))
                   (xa-gtyp-fold-bind-bot-uv uv (nth 1 tas) (xa-gtyp-fold-bind-bot-uv uk (nth 0 tas) dyn0))
                   dyn0)))
              (t (error (cat "Type error in " (cat (vec-ref state 0) (cat ": argument to map-fold expected map, got " (xa-gtyp-fmt-eval tm (car dyn0) nil))))))))
-         (dyn1 (xa-gtyp-fold-bind-bot-uv uacc (nth 1 arg_vals) dyn1a))
+         (dyn1 (if lam-p (xa-gtyp-fold-bind-bot-uv uacc (nth 1 arg_vals) dyn1a) dyn1a))
          (exps (list fexp uacc (if is-gmap (list "g" "map" (list uk uv)) nil)))
-         (we (xa-gtyp-fold-work-enter dyn1))
-         (dyn1w (xa-gtyp-fold-work-charge hn state (cdr we)))
-         (dyn3 (xa-gtyp-ho-chk-args hn args_orig arg_vals exps env state dyn1w))
+         (we (xa-gtyp-fold-work-enter hn state dyn1))
+         (dyn3 (xa-gtyp-ho-chk-args hn args_orig arg_vals exps env state (cdr we)))
          (_efok (xa-gtyp-chk-fn-eff-val hn (xa-gtyp-deref (nth 0 arg_vals) (car dyn3)) state (car dyn3)))
          (s3 (car dyn3))
          (tinit (xa-gtyp-own-uv-or-nil (xa-gtyp-resolve-eval uacc s3 nil) (fx+ gid 2)))
@@ -625,23 +633,25 @@
             (dyn0 (xa-gtyp-ho-het-chk hn (nth 3 arg_vals) state (cons (car dyn) (fx+ gid 4))))
             (txs (xa-gtyp-vn-unindex (xa-gtyp-deref (nth 3 arg_vals) (car dyn0))))
             (c0 (if (pairp txs) (car txs) nil)) (c1 (if (and (pairp txs) (pairp (cdr txs))) (nth 1 txs) nil))
+            (f1-lam-p (xa-gtyp-fold-lam-p (nth 0 args_orig)))
+            (f2-lam-p (xa-gtyp-fold-lam-p (nth 1 args_orig)))
             (dyn1a
               (cond
                 ((xa-str-in txs "i64-vec" "i32-vec" "u8-vec") (xa-gtyp-chk-arg-pairs hn (list "i64") (list ua) state dyn0))
                 ((or (equal txs "f64-vec") (equal txs "f32-vec")) (xa-gtyp-chk-arg-pairs hn (list "f64") (list ua) state dyn0))
                 ((or (null txs) (equal c0 "uv"))
                  (cons (xa-gtyp-absorb-unk-deep ua (car dyn0)) (cdr dyn0)))
-                ((equal txs "__err__") (xa-gtyp-fold-bind-bot-uv ua "__err__" dyn0))
-                ((and (equal c0 "g") (or (equal c1 "vec") (equal c1 "list") (equal c1 "tuple")) (pairp (nth 2 txs))
-                      (xa-gtyp-fold-all-bot-p (nth 2 txs) (car dyn0)))
+                ((equal txs "__err__") (if f1-lam-p (xa-gtyp-fold-bind-bot-uv ua "__err__" dyn0) dyn0))
+                ((and f1-lam-p (equal c0 "g") (or (equal c1 "vec") (equal c1 "list") (equal c1 "tuple"))
+                      (pairp (nth 2 txs)) (xa-gtyp-fold-all-bot-p (nth 2 txs) (car dyn0)))
                  (xa-gtyp-fold-bind-bot-uv ua "__err__" dyn0))
-                ((and (equal c0 "g") (equal c1 "pair"))
+                ((and f1-lam-p (equal c0 "g") (equal c1 "pair"))
                  (let ((pes (xa-gtyp-pair-elems txs state (car dyn0))))
                    (if (and (pairp pes) (xa-gtyp-fold-all-bot-p pes (car dyn0)))
                      (xa-gtyp-fold-bind-bot-uv ua "__err__" dyn0)
                      dyn0)))
                 (t dyn0)))
-            (dyn1 (xa-gtyp-fold-bind-bot-uv uacc (nth 2 arg_vals) dyn1a))
+            (dyn1 (if f2-lam-p (xa-gtyp-fold-bind-bot-uv uacc (nth 2 arg_vals) dyn1a) dyn1a))
             (xexp
               (cond
                 ((or (equal txs "vec")
@@ -654,22 +664,22 @@
                  (list "g" "list" (list ua)))
                 ((or (xa-gtyp-packed-vec-str-p txs) (null txs) (equal txs "__err__") (equal c0 "uv")) nil)
                 (t (error (cat "Type error in " (cat (vec-ref state 0) (cat ": argument to pfold expected vec/list/packed-vec, got " (xa-gtyp-fmt-eval txs (car dyn1) nil))))))))
-            (we (xa-gtyp-fold-work-enter dyn1))
-            (dyn1w (xa-gtyp-fold-work-charge hn state (cdr we)))
+            (we (xa-gtyp-fold-work-enter hn state dyn1))
             (dyn2a (xa-gtyp-ho-chk-args hn (list (nth 0 args_orig) (nth 3 args_orig))
-                     (list (nth 0 arg_vals) (nth 3 arg_vals)) (list (list "fn" (list ua) ub) xexp) env state dyn1w))
+                     (list (nth 0 arg_vals) (nth 3 arg_vals)) (list (list "fn" (list ua) ub) xexp) env state (cdr we)))
             (db (xa-gtyp-deref ub (car dyn2a)))
-            (dyn2b (if (and (equal (xa-gtyp-deref ua (car dyn2a)) "__err__") (pairp db) (equal (car db) "uv"))
-                     (xa-gtyp-fold-bind-bot-uv db "__err__" dyn2a)
-                     dyn2a))
+            (eb (if (and f1-lam-p f2-lam-p (equal (xa-gtyp-deref ua (car dyn2a)) "__err__")
+                         (pairp db) (equal (car db) "uv"))
+                  "__err__"
+                  ub))
             (dyn3 (xa-gtyp-ho-chk-args hn (list (nth 1 args_orig) (nth 2 args_orig))
-                    (list (nth 1 arg_vals) (nth 2 arg_vals)) (list (list "fn" (list uacc ub) uret) uacc) env state dyn2b))
+                    (list (nth 1 arg_vals) (nth 2 arg_vals)) (list (list "fn" (list uacc eb) uret) uacc) env state dyn2a))
             (_wp (xa-gtyp-chk-workers-pure hn (list (nth 0 arg_vals) (nth 1 arg_vals)) state dyn3))
             (s3 (car dyn3))
             (tinit (xa-gtyp-own-uv-or-nil (xa-gtyp-resolve-eval uacc s3 nil) (fx+ gid 2)))
             (tret (xa-gtyp-own-uv-or-nil (xa-gtyp-resolve-eval uret s3 nil) (fx+ gid 3)))
             (fr (xa-gtyp-fold-close-acc hn (nth 1 args_orig) (nth 1 arg_vals) tinit tret
-                  (list (xa-gtyp-resolve-eval ub s3 nil)) env state dyn3)))
+                  (list (xa-gtyp-resolve-eval eb s3 nil)) env state dyn3)))
        (cons (car fr) (xa-gtyp-fold-work-leave (car we) (cdr fr)))))
     (t nil)))
 

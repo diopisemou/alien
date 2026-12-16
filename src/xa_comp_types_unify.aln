@@ -143,9 +143,13 @@
   (let ((rs (get subst " ?rigid")))
     (and (not (null rs)) (not (null (xa-sb-has-p key rs))))))
 
-;; `subst` with unification variable key `key` marked rigid (`xa-gtyp-rigid-key-p`).
+;; `subst` with unification variable key `key` marked rigid (`xa-gtyp-rigid-key-p`) and logged in `" ?rigid-log"`.
 (def xa-gtyp-rigid-mark (key subst)
-  (xa-avl-put " ?rigid" (xa-avl-put key t (get subst " ?rigid")) subst))
+  (let ((rs (get subst " ?rigid")))
+    (if (and (not (null rs)) (xa-sb-has-p key rs))
+      subst
+      (xa-avl-put " ?rigid-log" (cons key (get subst " ?rigid-log"))
+        (xa-avl-put " ?rigid" (xa-avl-put key t rs) subst)))))
 
 ;; The binding key of the chain end of the raw term `r` when `r` is a bound, non-rigid unification variable whose binding
 ;; holds bottom (`xa-gtyp-has-bot-p`), else nil: such a FLEXIBLE binding only ever took values in, so a further value
