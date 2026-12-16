@@ -914,8 +914,8 @@
 (def xa-gtyp-strict-pid-merge2 (d1 d2 fb dyn strict-p)
   (let ((fb1
           (cond
-            ((equal fb d2) (xa-gtyp-bot-keep d1 fb (car dyn)))
-            ((equal fb d1) (xa-gtyp-bot-keep d2 fb (car dyn)))
+            ((xa-gtyp-tree-eq fb d2) (xa-gtyp-bot-keep d1 fb (car dyn)))
+            ((xa-gtyp-tree-eq fb d1) (xa-gtyp-bot-keep d2 fb (car dyn)))
             (t
              (xa-gtyp-bot-keep d1 (xa-gtyp-bot-keep d2 fb (car dyn)) (car dyn))))))
     (if (and strict-p
