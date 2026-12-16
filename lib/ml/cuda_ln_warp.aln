@@ -1586,7 +1586,7 @@
               (_cu/ins "add.u32 %r20, %r8, %r2") (_cu/ins "setp.lt.u32 %p1, %r20, %r100")
               (_cu/ins "@!%p1 bra L_end")
               (_cu/ins "mul.wide.u32 %rd20, %r20, %r10") (_cu/ins "add.u64 %rd20, %rd20, %rd1"))
-        (ln-pk-warp-vload "%rd20" 0 nv4 nv2 "ld.global" "")
+        (ln-pk-warp-vload "%rd20" 0 nv4 nv2 "ld.global.nc.L2::256B" "")
         (ln-pk-warp-body dt nw pre-silu)
         (ln-pk-warp-vstore 64 nv4 nv2)
         (list (_cu/ins "add.u32 %r8, %r8, %r9") (_cu/ins "bra L_top"))
