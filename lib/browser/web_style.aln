@@ -798,14 +798,10 @@
                       ((or (equal p "background") (equal p "background-color")) "imp:bg") ((equal p "border-color") "imp:bc") (t ""))))
          (if (fx= (len k) 0) st (sp st k 1))))))
 
-  ;; Phase 1a: collect custom properties `--*` first so `font-size: var(--sz); --sz: 24px;` resolves cleanly.
+  ;; Phase 1a: compute W3C CSS Custom Properties Level 1 values for this element in O(k + E_local).
   (def- apply-decls-vars ((st Sty) (ds (list css/CssDecl))) -> Sty
-    (if (null ds)
-      st
-      (let* ((d (car ds)) (p (css/cssdecl-prop d)) (dv (css/cssdecl-val d)))
-        (if (and (fx>= (len p) 2) (fx= (byte p 0) 45) (fx= (byte p 1) 45))
-          (apply-decls-vars (set-vars st (put (sty-vars st) p dv)) (cdr ds))
-          (apply-decls-vars st (cdr ds))))))
+    (let* ((vs0 (sty-vars st)) (vs1 (css/css-apply-custom-props vs0 ds)))
+      (if (eq vs1 vs0) st (set-vars st vs1))))
 
   ;; Phase 1b: resolve `font-size` / `font` against immutable parent-fs and actual vw.
   (def- apply-decls-p1 ((st Sty) (ds (list css/CssDecl)) (parent-fs i64) (vw i64)) -> Sty
@@ -813,7 +809,7 @@
       st
       (let* ((d (car ds)) (p (css/cssdecl-prop d)) (dv (css/cssdecl-val d)))
         (if (or (equal p "font-size") (equal p "font"))
-          (let ((rv (if (fx< (bytes-find-byte dv 0 40) 0) dv (css/css-resolve-var dv (sty-vars st)))))
+          (let ((rv (if (fx< (bytes-find-byte dv 0 40) 0) dv (css/css-resolve-var-computed dv (sty-vars st)))))
             (apply-decls-p1 (apply-font-vp st p rv parent-fs vw) (cdr ds) parent-fs vw))
           (apply-decls-p1 st (cdr ds) parent-fs vw)))))
 
@@ -824,7 +820,7 @@
       (let* ((d (car ds)) (p (css/cssdecl-prop d)) (dv (css/cssdecl-val d)))
         (if (or (and (fx>= (len p) 2) (fx= (byte p 0) 45) (fx= (byte p 1) 45)) (equal p "font-size"))
           (apply-decls-p2 st (cdr ds) vw)
-          (let* ((rv (if (fx< (bytes-find-byte dv 0 40) 0) dv (css/css-resolve-var dv (sty-vars st))))
+          (let* ((rv (if (fx< (bytes-find-byte dv 0 40) 0) dv (css/css-resolve-var-computed dv (sty-vars st))))
                  (st1 (apply-decl st p rv vw))
                  (st2 (if (and (css/cssdecl-important d) (not (eq st1 st))) (mark-imp-dim st1 p t) st1)))
             (apply-decls-p2 st2 (cdr ds) vw))))))
