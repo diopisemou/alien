@@ -601,8 +601,21 @@
 ;;; Section 3: generated helpers
 ;;; ---------------------------------------------------------------------------
 
-;; Representation test of the erased base on variable `v`: the AIR entry guard for primitives, the declared
-;; predicate for a struct or ADT base, `t` when the base erases to `any`.
+;; Shadow-proof inline representation test for a struct or ADT base `"struct:<nm>"`, preferring `stypes`
+;; (`xa-inline-type-guard-base`) then macro `stbl` (`xa-mpat-tt-nominal`), falling back to `(<nm>-p v)` only when
+;; neither table holds the nominal's metadata.
+(def- xa-nt-struct-rep-test (v code tbl)
+  (let ((ig (if (null tbl) nil (xa-inline-type-guard-base v code tbl))))
+    (if (not (null ig))
+      ig
+      (let* ((nm (sub code 7 (len code)))
+             (nom (if (null tbl) nil (xa-mpat-tt-nominal nm v tbl 0))))
+        (if (not (null nom))
+          (car nom)
+          (list (sym (cat nm "-p")) v))))))
+
+;; Representation test of the erased base on variable `v`: the AIR entry guard for primitives, a shadow-proof
+;; inline header test for a struct or ADT base, `t` when the base erases to `any`.
 (def xa-nt-rep-test (v raw tbl)
   (let* ((code (xa-norm-type-in raw nil nil nil nil))
          (pg (cond
@@ -611,7 +624,7 @@
                (t nil))))
     (cond
       ((not (null pg)) pg)
-      ((and (stringp code) (xa-typ-is-struct-p code)) (list (sym (cat (sub code 7 (len code)) "-p")) v))
+      ((and (stringp code) (xa-typ-is-struct-p code)) (xa-nt-struct-rep-test v code tbl))
       (t t))))
 
 ;; Raw struct slot read `(refop __xa_sv idx)`, wrapped back into the nominal type when field spec `sp` of a raw
