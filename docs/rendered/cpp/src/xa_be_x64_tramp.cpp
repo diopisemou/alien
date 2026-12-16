@@ -3475,7 +3475,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   [[maybe_unused]] const auto _x_th_2 = xa_be_x64_tramp_emit_const("70 11 70048;28 11 11", _x_th_1);
   [[maybe_unused]] const auto _x_th_3 = al_cons(al_list(int64_t{5}, "e", l_skip), _x_th_2);
   [[maybe_unused]] const auto _x_th_4 = xa_be_x64_tramp_emit_const(
-    "150 70048 0;15 11 rt_lib_err_active;4 10 -1;72 11 0 10",
+    "150 70048 0;15 11 rt_lib_err_active;4 10 -1;72 11 0 10;15 11 rt_lib_leaf_gate;4 10 -4;72 11 0 10",
     _x_th_3
   );
   return al_cons(al_list(int64_t{0}, l_skip), _x_th_4);

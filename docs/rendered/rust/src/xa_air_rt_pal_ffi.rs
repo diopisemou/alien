@@ -760,6 +760,46 @@ fn xa_air_rt_pal_ffi_errors_and_pointers() -> Val {
     vec![
         vec![
             sym("routine"),
+            "rt_lib_leaf_gate_upd",
+            vec![vec![sym("cmask"), sym("i64")], vec![sym("smask"), sym("i64")]],
+            sym("->"),
+            None,
+            vec![sym("attrs"), sym("noguard"), sym("no-tc")],
+            vec![
+                sym("impl"),
+                vec![sym("static"), vec![sym("ret")]],
+                vec![
+                    sym("portable"),
+                    vec![
+                        sym("let"),
+                        vec![vec![sym("gp"), sym("ptr"), vec![sym("i64->ptr"), vec![sym("sym-addr"), "rt_lib_leaf_gate"]]]],
+                        vec![
+                            sym("while"),
+                            vec![sym("=="), 1, 1],
+                            vec![
+                                sym("let"),
+                                vec![vec![sym("old"), sym("i64"), vec![sym("load-acq"), sym("i64"), sym("gp"), 0]]],
+                                vec![
+                                    sym("let-mv"),
+                                    vec![vec![sym("_prev"), sym("i64")], vec![sym("ok"), sym("b1")]],
+                                    vec![
+                                        sym("cas"),
+                                        sym("i64"),
+                                        sym("gp"),
+                                        0,
+                                        sym("old"),
+                                        vec![sym("or"), vec![sym("and"), sym("old"), sym("cmask")], sym("smask")]
+                                    ],
+                                    vec![sym("if"), sym("ok"), vec![sym("ret")]]
+                                ]
+                            ]
+                        ]
+                    ]
+                ]
+            ]
+        ],
+        vec![
+            sym("routine"),
             "rt_lib_err_active_add",
             vec![vec![sym("delta"), sym("i64")]],
             sym("->"),
@@ -771,11 +811,42 @@ fn xa_air_rt_pal_ffi_errors_and_pointers() -> Val {
                 vec![
                     sym("portable"),
                     vec![
-                        sym("xadd"),
-                        sym("i64"),
-                        vec![sym("i64->ptr"), vec![sym("sym-addr"), "rt_lib_err_active"]],
-                        0,
-                        sym("delta")
+                        sym("if"),
+                        vec![sym(">"), sym("delta"), 0],
+                        vec![
+                            sym("progn"),
+                            vec![
+                                sym("xadd"),
+                                sym("i64"),
+                                vec![sym("i64->ptr"), vec![sym("sym-addr"), "rt_lib_leaf_gate"]],
+                                0,
+                                vec![sym("shl"), sym("delta"), 2]
+                            ],
+                            vec![
+                                sym("xadd"),
+                                sym("i64"),
+                                vec![sym("i64->ptr"), vec![sym("sym-addr"), "rt_lib_err_active"]],
+                                0,
+                                sym("delta")
+                            ]
+                        ],
+                        vec![
+                            sym("progn"),
+                            vec![
+                                sym("xadd"),
+                                sym("i64"),
+                                vec![sym("i64->ptr"), vec![sym("sym-addr"), "rt_lib_err_active"]],
+                                0,
+                                sym("delta")
+                            ],
+                            vec![
+                                sym("xadd"),
+                                sym("i64"),
+                                vec![sym("i64->ptr"), vec![sym("sym-addr"), "rt_lib_leaf_gate"]],
+                                0,
+                                vec![sym("shl"), sym("delta"), 2]
+                            ]
+                        ]
                     ],
                     vec![sym("ret")]
                 ]

@@ -3093,16 +3093,7 @@ private fun xaFfiCstrEmitTramp(cSym: Any?, flbl: Any?, params: Any?, retTy: Any?
     val lLens = ".Lcz_ls_" + cSym
     val lDn = ".Lcz_ld_" + cSym
     val g0 = xaRevPrepend(
-        listOf(
-            listOf(0L, cSym),
-            listOf(16L, 11L, "rt_lib_init_state"),
-            listOf(33L, 11L, 1L),
-            listOf(16L, 10L, "rt_lib_err_active"),
-            listOf(25L, 11L, 10L),
-            listOf(16L, 10L, "rt_lib_init_errbuf"),
-            listOf(31L, 10L, 255L),
-            listOf(25L, 11L, 10L)
-        ),
+        listOf(listOf(0L, cSym), listOf(16L, 11L, "rt_lib_leaf_gate"), listOf(10L, 11L, 1L)),
         null
     )
     val g1 = xaFfiCstrArgChks(params, 0L, lSlow, cSym, Pair(listOf(5L, "ne", lSlow), g0))

@@ -4747,6 +4747,16 @@ func xaAirH2lFnCore(_ fn: Any?, _ fnBase: Any?, _ dataMap: Any?) -> Any? {
     let o2P = ({
         if (szP != nil && wasmP != nil) {
             return "size-wasm"
+        } else if (szP != nil &&
+            ((xaAirVHasAttrP(fattrs, "ffi-export")) != nil || (xaAirVHasAttrP(fattrs, "leaf-exp")) != nil) &&
+            nb <= 3 &&
+            xaAirOptHInlineCountInstsBlks(blocks, 0, nb, 0) <= 12) {
+            return "size-exp"
+        } else if (szP != nil &&
+            nb <= 14 &&
+            !((xaAirOptHInlineAcyclicP(blocks, blkidx)) != nil) &&
+            xaAirOptHInlineCountInstsBlks(blocks, 0, nb, 0) <= 80) {
+            return "size-loop"
         } else if szP != nil {
             return "size"
         } else if (wasmP != nil && (xaAirVHasAttrP(fattrs, "loop-opt")) != nil) {

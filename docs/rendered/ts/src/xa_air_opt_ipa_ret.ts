@@ -2858,7 +2858,7 @@ function xaAirOptLlBuildCands(fns: unknown, dataKinds: unknown, cnts: unknown, a
       al_truthy(singleP)
         ? (
           al_bool(((dataKinds.get(sym("keep-frames")) ?? null) === null)) &&
-          al_bool((!al_truthy(sizeP)))
+          al_bool((!(al_truthy(xaAirVHasAttrP(attrs, "wasm-compact")))))
         )
         : null
     );

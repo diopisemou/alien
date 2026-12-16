@@ -2323,6 +2323,7 @@ fn xa_acr_lib_shutdown_routines() -> Val {
                             ],
                             vec![sym("progn"), vec![sym("call-void"), "rt_lib_lock_release"], vec![sym("ret"), -1]]
                         ],
+                        vec![sym("call-void"), "rt_lib_leaf_gate_upd", -2, 0],
                         vec![sym("$x48"), vec![sym("sym-addr"), "rt_lib_init_state"], 0, 3],
                         vec![sym("call-void"), "rt_lib_lock_release"]
                     ],
@@ -2333,6 +2334,7 @@ fn xa_acr_lib_shutdown_routines() -> Val {
                             sym("progn"),
                             vec![sym("call-void"), "rt_lib_lock_acquire"],
                             vec![sym("$x48"), vec![sym("sym-addr"), "rt_lib_init_state"], 0, 1],
+                            vec![sym("call-void"), "rt_lib_leaf_gate_upd", -1, 1],
                             vec![sym("call-void"), "rt_lib_lock_release"],
                             vec![sym("ret"), -1]
                         ]
@@ -2348,6 +2350,7 @@ fn xa_acr_lib_shutdown_routines() -> Val {
                         ],
                         vec![sym("progn"), vec![sym("call-void"), "rt_lib_lock_release"], vec![sym("ret"), -1]]
                     ],
+                    vec![sym("call-void"), "rt_lib_leaf_gate_upd", -2, 0],
                     vec![sym("$x48"), vec![sym("sym-addr"), "rt_lib_init_state"], 0, -2],
                     vec![
                         sym("call-ext-raw-void"),

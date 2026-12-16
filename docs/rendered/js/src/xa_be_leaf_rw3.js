@@ -1076,9 +1076,9 @@ function xaBeLeafRwR3(ref, jn) {
   }
 }
 
-/** True when R3 keeps the R4 joins on its read word: a signed `rt_ffi_read_i64` read under C `-> u64` only. */
+/** True when R3 keeps the R4 joins on its read word: a signed `rt_ffi_read_i64` read under C `-> u64`/`c-ptr` only. */
 function xaBeLeafRwR3KeepP(rsym, cret) {
-  return (al_equal(rsym, "rt_ffi_read_i64") && al_equal(cret, "u64"));
+  return (al_equal(rsym, "rt_ffi_read_i64") && (al_equal(cret, "u64") || al_equal(cret, "c-ptr")));
 }
 
 /**
@@ -1609,7 +1609,7 @@ function xaBeLeafRwR5(ref, bn) {
   const ci = (al_truthy(v) ? xaBeLeafRwDinst(ref, v) : null);
   const x = (
     (al_truthy(ci) &&
-      al_equal((ref.get("cret") ?? null), "u64") &&
+      (al_equal((ref.get("cret") ?? null), "u64") || al_equal((ref.get("cret") ?? null), "c-ptr")) &&
       al_equal(xaBeLeafRwRtSym(ci), "rt_w1d_u64_to_val") &&
       (xaListLen(xaAirInstArgs(ci)) === 2n) &&
       (xaBeLeafRwNuses(ref, v) === 1n))
@@ -2686,7 +2686,7 @@ function xaBeLeafRwR5u64RetOkP(ref, bm, v) {
       : v
   );
   return (
-    al_equal((ref.get("cret") ?? null), "u64") &&
+    (al_equal((ref.get("cret") ?? null), "u64") || al_equal((ref.get("cret") ?? null), "c-ptr")) &&
     (
       al_bool((rn === null)) ||
       (al_bool((!rp.has(rn))) || al_eq((rp.get(rn) ?? null), sym("unsigned")))
@@ -3862,7 +3862,7 @@ function xaBeLeafRwR6Plan(cl, cret) {
 }
 
 function xaBeLeafRwR6Fx(n, av, cret) {
-  const rng = ((al_equal(cret, "i64") || al_equal(cret, "int")) ? [xaBeLeafIvSmin(), xaBeLeafIvSmax()] : (al_equal(cret, "u64") ? [0n, xaBeLeafIvSmax()] : (al_equal(cret, "i32") ? [(0n - xaBeLeafIvPow2(34n)), (xaBeLeafIvPow2(34n) - 8n)] : (al_equal(cret, "u32") ? [0n, (xaBeLeafIvPow2(35n) - 8n)] : null))));
+  const rng = ((al_equal(cret, "i64") || al_equal(cret, "int")) ? [xaBeLeafIvSmin(), xaBeLeafIvSmax()] : ((al_equal(cret, "u64") || al_equal(cret, "c-ptr")) ? [0n, xaBeLeafIvSmax()] : (al_equal(cret, "i32") ? [(0n - xaBeLeafIvPow2(34n)), (xaBeLeafIvPow2(34n) - 8n)] : (al_equal(cret, "u32") ? [0n, (xaBeLeafIvPow2(35n) - 8n)] : null))));
   const lo = (al_truthy(rng) ? nth(0n, rng) : 0n);
   const hi = (al_truthy(rng) ? nth(1n, rng) : 0n);
   if ((rng === null)) {
@@ -3893,7 +3893,7 @@ function xaBeLeafRwR6Raw(rp, av, cret) {
     } else {
       return [sym("chk-u"), m63];
     }
-  } else if (al_equal(cret, "u64")) {
+  } else if ((al_equal(cret, "u64") || al_equal(cret, "c-ptr"))) {
     if (al_eq(rp, sym("unsigned"))) {
       return [sym("var")];
     } else if ((xaBeLeafIvLo(av) >= 0n)) {

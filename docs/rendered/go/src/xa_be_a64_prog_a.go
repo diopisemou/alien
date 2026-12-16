@@ -681,6 +681,8 @@ func xaBeA64RtDataPal(appleP any) any {
 			[]any{alSym("zeros"), 128},
 			[]any{alSym("lbl"), "rt_lib_init_errbuf"},
 			[]any{alSym("zeros"), 256},
+			[]any{alSym("lbl"), "rt_lib_leaf_gate"},
+			[]any{alSym("zeros"), 16},
 		},
 		func() any {
 			if alTruthy(appleP) {

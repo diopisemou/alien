@@ -2978,19 +2978,7 @@ private func xaFfiCstrEmitTramp(_ cSym: Any?, _ flbl: Any?, _ params: Any?, _ re
     let lLen1 = ".Lcz_l1_" + cSym
     let lLens = ".Lcz_ls_" + cSym
     let lDn = ".Lcz_ld_" + cSym
-    let g0 = xaRevPrepend(
-        [
-            [0, cSym],
-            [16, 11, "rt_lib_init_state"],
-            [33, 11, 1],
-            [16, 10, "rt_lib_err_active"],
-            [25, 11, 10],
-            [16, 10, "rt_lib_init_errbuf"],
-            [31, 10, 255],
-            [25, 11, 10]
-        ],
-        nil
-    )
+    let g0 = xaRevPrepend([[0, cSym], [16, 11, "rt_lib_leaf_gate"], [10, 11, 1]], nil)
     let g1 = xaFfiCstrArgChks(params, 0, lSlow, cSym, ([5, "ne", lSlow], g0))
     let g1b = xaFfiCstrSaveArgs(ng, oneCstr, 0, ([12, 4, w], g1))
     let g1c = ({

@@ -528,6 +528,39 @@ private func xaAirRtPalFfiErrorsAndPointers() -> Any? {
     return [
         [
             "routine",
+            "rt_lib_leaf_gate_upd",
+            [["cmask", "i64"], ["smask", "i64"]],
+            "->",
+            nil,
+            ["attrs", "noguard", "no-tc"],
+            [
+                "impl",
+                ["static", ["ret"]],
+                [
+                    "portable",
+                    [
+                        "let",
+                        [["gp", "ptr", ["i64->ptr", ["sym-addr", "rt_lib_leaf_gate"]]]],
+                        [
+                            "while",
+                            ["==", 1, 1],
+                            [
+                                "let",
+                                [["old", "i64", ["load-acq", "i64", "gp", 0]]],
+                                [
+                                    "let-mv",
+                                    [["_prev", "i64"], ["ok", "b1"]],
+                                    ["cas", "i64", "gp", 0, "old", ["or", ["and", "old", "cmask"], "smask"]],
+                                    ["if", "ok", ["ret"]]
+                                ]
+                            ]
+                        ]
+                    ]
+                ]
+            ]
+        ],
+        [
+            "routine",
             "rt_lib_err_active_add",
             [["delta", "i64"]],
             "->",
@@ -538,7 +571,20 @@ private func xaAirRtPalFfiErrorsAndPointers() -> Any? {
                 ["static", ["ret"]],
                 [
                     "portable",
-                    ["xadd", "i64", ["i64->ptr", ["sym-addr", "rt_lib_err_active"]], 0, "delta"],
+                    [
+                        "if",
+                        [">", "delta", 0],
+                        [
+                            "progn",
+                            ["xadd", "i64", ["i64->ptr", ["sym-addr", "rt_lib_leaf_gate"]], 0, ["shl", "delta", 2]],
+                            ["xadd", "i64", ["i64->ptr", ["sym-addr", "rt_lib_err_active"]], 0, "delta"]
+                        ],
+                        [
+                            "progn",
+                            ["xadd", "i64", ["i64->ptr", ["sym-addr", "rt_lib_err_active"]], 0, "delta"],
+                            ["xadd", "i64", ["i64->ptr", ["sym-addr", "rt_lib_leaf_gate"]], 0, ["shl", "delta", 2]]
+                        ]
+                    ],
                     ["ret"]
                 ]
             ]

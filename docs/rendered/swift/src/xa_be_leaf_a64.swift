@@ -2437,7 +2437,7 @@ func xaBeA64LeafUCloneCheckedEx(_ irH: Any?, _ flbl: Any?, _ cSym: Any?, _ fixr:
 /// Unified AArch64 signature gate (Sections 3.1, 3.8): admits register-only signatures AND framed C-stack
 /// signatures up to 16 total parameters via `xa-be-a64-classify-args`.
 func xaBeA64LeafUSigP(_ ps: Any?, _ rt: Any?) -> Any? {
-    return ((xaBeX64LeafInP(rt, ["i64", "int", "u64", "i32", "u32", "bool", "void", "f64"])) != nil &&
+    return ((xaBeX64LeafInP(rt, ["i64", "int", "u64", "c-ptr", "i32", "u32", "bool", "void", "f64"])) != nil &&
         xaBeLeafCParamsOkP(ps) != nil &&
         ((xaBeA64LeafSigOk2(ps, "i64", 0, 0)) != nil || xaListLen(ps) <= 16))
 }
@@ -2666,19 +2666,14 @@ func xaBeA64LeafUAssemble(_ cSym: Any?, _ ps: Any?, _ r: Any?, _ tags: Any?, _ s
     }
 }
 
-/// Reversed AArch64 lifecycle entry guards for `c-sym` branching to `slow` before touching any C argument register.
+/// Reversed AArch64 lifecycle entry guard for `c-sym` branching to `slow` before touching any C argument register:
+/// single acquire load of `rt_lib_leaf_gate` (1 iff `init_state==1 && err_active==0 && init_errbuf[0]==0`).
 private func xaBeA64LeafEntryGuards(_ cSym: Any?, _ slow: Any?) -> Any? {
     return [
-        ["cbnz", 9, slow],
-        ["ldar-b", 9, 9],
-        ["adr-lbl", 9, "rt_lib_init_errbuf"],
-        ["cbnz", 9, slow],
-        ["ldar-x", 9, 9],
-        ["adr-lbl", 9, "rt_lib_err_active"],
         ["bcond", "ne", slow],
         ["cmp-i", 9, 1],
         ["ldar-x", 9, 9],
-        ["adr-lbl", 9, "rt_lib_init_state"],
+        ["adr-lbl", 9, "rt_lib_leaf_gate"],
         ["lbl", cSym]
     ]
 }

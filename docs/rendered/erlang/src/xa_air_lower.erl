@@ -4827,6 +4827,7 @@ xa_air_h2l_emit_gen_cmp(Info, AOp, BOp, Dst, AFix, BFix, AConst, BConst, Valtbl,
             true -> xa_air_h2l_emit_fix_vs_bi_cmp(Lcmp, RtLbl, BOp, BFix, AOp, BOp, ABi, nil, Dst, St);
             false -> case (al_truthy(xa_air_h2l_st_sz_p(St)) andalso
                 (not al_truthy(xa_air_h2l_st_sz_wasm_p(St))) andalso
+                (not al_truthy(xa_air_h2l_st_sz_exp_p(St))) andalso
                 (not (al_truthy(AFix) andalso al_truthy(BFix)))) of
                 true -> xa_air_h2l_emit_gen_cmp_rt(RtLbl, AOp, BOp, Dst, St);
                 false -> case (not (BBi =:= nil orelse BBi =:= [])) of

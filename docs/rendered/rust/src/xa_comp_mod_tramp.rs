@@ -2983,19 +2983,7 @@ fn xa_ffi_cstr_emit_tramp(c_sym: Val, flbl: Val, params: Val, ret_ty: Val, tc_r1
     let l_len1 = concat(".Lcz_l1_", c_sym);
     let l_lens = concat(".Lcz_ls_", c_sym);
     let l_dn = concat(".Lcz_ld_", c_sym);
-    let g0 = xa_rev_prepend(
-        vec![
-            vec![0, c_sym],
-            vec![16, 11, "rt_lib_init_state"],
-            vec![33, 11, 1],
-            vec![16, 10, "rt_lib_err_active"],
-            vec![25, 11, 10],
-            vec![16, 10, "rt_lib_init_errbuf"],
-            vec![31, 10, 255],
-            vec![25, 11, 10]
-        ],
-        None
-    );
+    let g0 = xa_rev_prepend(vec![vec![0, c_sym], vec![16, 11, "rt_lib_leaf_gate"], vec![10, 11, 1]], None);
     let g1 = xa_ffi_cstr_arg_chks(params, 0, l_slow, c_sym, cons(vec![5, "ne", l_slow], g0));
     let g1b = xa_ffi_cstr_save_args(ng, one_cstr, 0, cons(vec![12, 4, w], g1));
     let g1c = (if al_truthy(&(one_cstr)) { xa_ffi_cstr_emit_len_fast(l_len0, l_len1, l_lens, l_dn, g1b) } else { (if (nc > 0) { xa_ffi_cstr_emit_descs(params, 0, ng, None, doff0, l_bail, true, g1b) } else { g1b }) });

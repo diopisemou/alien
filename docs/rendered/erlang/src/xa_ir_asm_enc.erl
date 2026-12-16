@@ -4200,6 +4200,7 @@ xa_rt_bss_buffer_p(Lbl) ->
         (Lbl =:= "rt_uring_tab") orelse
         (Lbl =:= "rt_pal_futex_table") orelse
         (Lbl =:= "rt_lib_init_errbuf") orelse
+        (Lbl =:= "rt_lib_leaf_gate") orelse
         (Lbl =:= "rt_lib_pool_thr") orelse
         (Lbl =:= "rt_slab_pool") orelse
         (Lbl =:= "xa_qs_cells")).

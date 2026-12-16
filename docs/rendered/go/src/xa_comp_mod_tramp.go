@@ -3275,19 +3275,7 @@ func xaFfiCstrEmitTramp(cSym any, flbl any, params any, retTy any, tcR15P any, o
 	lLen1 := alCat(".Lcz_l1_", cSym)
 	lLens := alCat(".Lcz_ls_", cSym)
 	lDn := alCat(".Lcz_ld_", cSym)
-	g0 := xaRevPrepend(
-		[]any{
-			[]any{0, cSym},
-			[]any{16, 11, "rt_lib_init_state"},
-			[]any{33, 11, 1},
-			[]any{16, 10, "rt_lib_err_active"},
-			[]any{25, 11, 10},
-			[]any{16, 10, "rt_lib_init_errbuf"},
-			[]any{31, 10, 255},
-			[]any{25, 11, 10},
-		},
-		nil,
-	)
+	g0 := xaRevPrepend([]any{[]any{0, cSym}, []any{16, 11, "rt_lib_leaf_gate"}, []any{10, 11, 1}}, nil)
 	g1 := xaFfiCstrArgChks(params, 0, lSlow, cSym, alCons([]any{5, "ne", lSlow}, g0))
 	g1b := xaFfiCstrSaveArgs(ng, oneCstr, 0, alCons([]any{12, 4, w}, g1))
 	g1c := func() any {

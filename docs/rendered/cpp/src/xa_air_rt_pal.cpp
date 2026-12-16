@@ -470,6 +470,12 @@ template <typename C> inline auto al_reverse(const C& xs) {
     ),
     al_list(
       al_sym("data"),
+      "rt_lib_leaf_gate",
+      "bytes",
+      xa_air_rt_pal_zeros(int64_t{16}, nullptr)
+    ),
+    al_list(
+      al_sym("data"),
       "rt_pal_futex_table",
       "bytes",
       xa_air_rt_pal_zeros(int64_t{8192}, nullptr)

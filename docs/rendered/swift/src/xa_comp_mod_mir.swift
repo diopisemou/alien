@@ -2980,7 +2980,8 @@ func xaAirM4bRtDataPal() -> Any? {
             let __th_12 = xaRtDataQ("rt_lib_orphan_msgs", 0, __th_11)
             let __th_13 = xaRtDataQ("rt_has_fsgsbase", 0, __th_12)
             let __th_14 = xaAirM4bDataZ("rt_lib_pool_thr", 128, __th_13)
-            return xaAirM4bDataZ("rt_lib_init_errbuf", 256, __th_14)
+            let __th_15 = xaAirM4bDataZ("rt_lib_init_errbuf", 256, __th_14)
+            return xaAirM4bDataZ("rt_lib_leaf_gate", 16, __th_15)
         }())
     )
 }

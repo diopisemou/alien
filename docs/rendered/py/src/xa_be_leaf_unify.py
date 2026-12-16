@@ -760,7 +760,7 @@ def xa_be_leaf_ub_round(s, r):
     s2w = xa_be_leaf_ub_try_each(s2, r, sym("r3w"), xa_be_leaf_ub_r3w_cands(nth(0, s2)))
     s3 = (
         xa_be_leaf_ub_try_each(s2w, r, sym("r5"), xa_be_leaf_ub_blks_by_top(nth(0, s2w), (nth(0, s2w)).get("order"), "ret"))
-        if al_equal((nth(0, s2w)).get("cret"), "u64")
+        if (al_equal((nth(0, s2w)).get("cret"), "u64") or al_equal((nth(0, s2w)).get("cret"), "c-ptr"))
         else s2w
     )
     s3u = xa_be_leaf_ub_try_each(s3, r, sym("r5u"), xa_be_leaf_ub_r5u_cands(nth(0, s3), (nth(0, s3)).get("order"), None))
@@ -2823,6 +2823,7 @@ def xa_be_leaf_ub_sig_p(cps, cret):
         if (al_equal(cret, "i64") or
             al_equal(cret, "int") or
             al_equal(cret, "u64") or
+            al_equal(cret, "c-ptr") or
             al_equal(cret, "i32") or
             al_equal(cret, "u32") or
             al_equal(cret, "bool") or

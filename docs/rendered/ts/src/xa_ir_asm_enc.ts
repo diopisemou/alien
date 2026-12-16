@@ -5140,8 +5140,11 @@ export function xaRtBssBufferP(lbl: unknown): unknown {
                           (
                             al_equal(lbl, "rt_lib_init_errbuf") ||
                             (
-                              al_equal(lbl, "rt_lib_pool_thr") ||
-                              (al_equal(lbl, "rt_slab_pool") || al_equal(lbl, "xa_qs_cells"))
+                              al_equal(lbl, "rt_lib_leaf_gate") ||
+                              (
+                                al_equal(lbl, "rt_lib_pool_thr") ||
+                                (al_equal(lbl, "rt_slab_pool") || al_equal(lbl, "xa_qs_cells"))
+                              )
                             )
                           )
                         )

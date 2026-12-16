@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 245 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 247 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -221,7 +221,19 @@ def xa_air_h2l_st_wasm_p(st):
 # Read whether size-compact H->L lowering (`-Os` or `--wasm-compact`) is enabled for the current function.
 def xa_air_h2l_st_sz_p(st):
     v = st[5][14]
-    return (al_eq(v, sym("size")) or al_eq(v, sym("size-wasm")))
+    return (
+        al_eq(v, sym("size")) or
+        (al_eq(v, sym("size-wasm")) or (al_eq(v, sym("size-exp")) or al_eq(v, sym("size-loop"))))
+    )
+
+# True when H->L lowering is in native `-Os` mode for a compact `export-c` target (`'size-exp`: `nb <= 3`, `insts <= 12`),
+# keeping inline fixnum arithmetic/compare fast paths so `-Os` `--lib` leaf exports retain `-O2` promotion parity.
+def xa_air_h2l_st_sz_exp_p(st):
+    return al_eq(st[5][14], sym("size-exp"))
+
+# True when H->L lowering is in native `-Os` mode for a compact looping function (`'size-loop`: `nb <= 14`, `insts <= 80`).
+def xa_air_h2l_st_sz_loop_p(st):
+    return al_eq(st[5][14], sym("size-loop"))
 
 # Set the H->L optimization mode (`'size`, `t`, or `nil`) for the current function.
 def xa_air_h2l_st_set_o2(st, o2_p):
@@ -1332,19 +1344,22 @@ def xa_air_h2l_emit_packed_set_direct(ek, args, dst, st):
 def xa_air_h2l_tvec_ref_sz_p(ek, rtn, known, inb, attrs, dst, st):
     return (
         (
+            al_bool((not (al_truthy(known) and al_eq(ek, sym("i64")) and al_truthy(xa_air_h2l_st_sz_loop_p(st))))) and
             (
-                (al_bool((not al_truthy(known))) and al_equal(rtn, "rt_b_at")) or
                 (
-                    al_bool((not al_truthy(xa_air_h2l_tvec_float_p(ek)))) and
+                    (al_bool((not al_truthy(known))) and al_equal(rtn, "rt_b_at")) or
                     (
-                        al_bool((xa_air_v_get_attr(attrs, "fxuse") is None)) and
-                        (al_bool((not al_truthy(known))) or (al_bool((not al_truthy(inb))) or al_eq(ek, sym("i64"))))
+                        al_bool((not al_truthy(xa_air_h2l_tvec_float_p(ek)))) and
+                        (
+                            al_bool((xa_air_v_get_attr(attrs, "fxuse") is None)) and
+                            (al_bool((not al_truthy(known))) or (al_bool((not al_truthy(inb))) or al_eq(ek, sym("i64"))))
+                        )
                     )
+                ) and
+                (
+                    al_bool((not al_truthy(xa_sb_has_p(dst, xa_air_h2l_st_elidebox(st))))) and
+                    al_bool((not al_truthy(xa_sb_has_p(dst, xa_air_h2l_st_elideu64(st)))))
                 )
-            ) and
-            (
-                al_bool((not al_truthy(xa_sb_has_p(dst, xa_air_h2l_st_elidebox(st))))) and
-                al_bool((not al_truthy(xa_sb_has_p(dst, xa_air_h2l_st_elideu64(st)))))
             )
         )
         if al_truthy(xa_air_h2l_st_sz_p(st))
@@ -2587,7 +2602,9 @@ def xa_air_h2l_emit_gen_arith_body(ovf_op, is_mul, wa_op, wb_op, a_const, b_cons
 # runtime fallback (`rt_add2`/`sub2`/`mul2`). A product of two variables passes its operands swapped when only the
 # first has a visible tag witness (xa-air-h2l-mul-untag-b-p), so the body untags the other one.
 def xa_air_h2l_emit_gen_arith(info, a_op, b_op, dst, a_fix, b_fix, a_const, b_const, st):
-    if (al_truthy(xa_air_h2l_st_sz_p(st)) and (not (al_truthy(a_fix) and al_truthy(b_fix)))):
+    if (al_truthy(xa_air_h2l_st_sz_p(st)) and
+        (not al_truthy(xa_air_h2l_st_sz_exp_p(st))) and
+        (not (al_truthy(a_fix) and al_truthy(b_fix)))):
         return xa_air_h2l_emit_dst(dst, "val", "call.rt", [[sym("imm-sym"), nth(1, info)], a_op, b_op], None, st)
     else:
         ovf_op = nth(0, info)

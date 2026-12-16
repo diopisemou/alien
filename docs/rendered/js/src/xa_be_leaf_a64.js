@@ -3203,7 +3203,7 @@ function xaBeA64LeafUCloneCheckedEx(irH, flbl, cSym, fixr, ngpr, nfpr, retTy, cs
  */
 function xaBeA64LeafUSigP(ps, rt) {
   return (
-    al_truthy(xaBeX64LeafInP(rt, ["i64", "int", "u64", "i32", "u32", "bool", "void", "f64"]))
+    al_truthy(xaBeX64LeafInP(rt, ["i64", "int", "u64", "c-ptr", "i32", "u32", "bool", "void", "f64"]))
       ? (
         al_truthy(xaBeLeafCParamsOkP(ps))
           ? al_or(xaBeA64LeafSigOk2(ps, "i64", 0n, 0n), () => al_bool((xaListLen(ps) <= 16n)))
@@ -3418,20 +3418,17 @@ function xaBeA64LeafUAssemble(cSym, ps, r, tags, stkCls) {
   }
 }
 
-/** Reversed AArch64 lifecycle entry guards for `c-sym` branching to `slow` before touching any C argument register. */
+/**
+ * Reversed AArch64 lifecycle entry guard for `c-sym` branching to `slow` before touching any C argument register:
+ * single acquire load of `rt_lib_leaf_gate` (1 iff `init_state==1 && err_active==0 && init_errbuf[0]==0`).
+ */
 // local
 function xaBeA64LeafEntryGuards(cSym, slow) {
   return [
-    [sym("cbnz"), 9n, slow],
-    [sym("ldar-b"), 9n, 9n],
-    [sym("adr-lbl"), 9n, "rt_lib_init_errbuf"],
-    [sym("cbnz"), 9n, slow],
-    [sym("ldar-x"), 9n, 9n],
-    [sym("adr-lbl"), 9n, "rt_lib_err_active"],
     [sym("bcond"), "ne", slow],
     [sym("cmp-i"), 9n, 1n],
     [sym("ldar-x"), 9n, 9n],
-    [sym("adr-lbl"), 9n, "rt_lib_init_state"],
+    [sym("adr-lbl"), 9n, "rt_lib_leaf_gate"],
     [sym("lbl"), cSym]
   ];
 }

@@ -1090,9 +1090,9 @@ pub fn xa_be_leaf_rw_r3(ref_: Val, jn: Val) -> Val {
     }
 }
 
-/// True when R3 keeps the R4 joins on its read word: a signed `rt_ffi_read_i64` read under C `-> u64` only.
+/// True when R3 keeps the R4 joins on its read word: a signed `rt_ffi_read_i64` read under C `-> u64`/`c-ptr` only.
 pub fn xa_be_leaf_rw_r3_keep_p(rsym: Val, cret: Val) -> Val {
-    ((rsym == "rt_ffi_read_i64") && (cret == "u64"))
+    ((rsym == "rt_ffi_read_i64") && ((cret == "u64") || (cret == "c-ptr")))
 }
 
 /// R3 under C `-> u64` on a signed `rt_ffi_read_i64` word: collapse each R4 diamond on q as `collapse-q` does, but keep
@@ -1661,7 +1661,7 @@ pub fn xa_be_leaf_rw_r5(ref_: Val, bn: Val) -> Val {
     let v = (if (al_truthy(&(ta)) && tail(ta).is_none()) { xa_be_leaf_rw_vname(head(ta)) } else { None });
     let ci = (if al_truthy(&(v)) { xa_be_leaf_rw_dinst(ref_, v) } else { None });
     let x = if (al_truthy(&(ci)) &&
-            (ref_.get("cret") == "u64") &&
+            ((ref_.get("cret") == "u64") || (ref_.get("cret") == "c-ptr")) &&
             (xa_be_leaf_rw_rt_sym(ci) == "rt_w1d_u64_to_val") &&
             (xa_list_len(xa_air_inst_args(ci)) == 2) &&
             (xa_be_leaf_rw_nuses(ref_, v) == 1)) {
@@ -2790,7 +2790,7 @@ pub fn xa_be_leaf_rw_r5u64_ret_ok_p(ref_: Val, bm: Val, v: Val) -> Val {
         v
     };
     (
-        (ref_.get("cret") == "u64") &&
+        ((ref_.get("cret") == "u64") || (ref_.get("cret") == "c-ptr")) &&
         (rn.is_none() || ((!rp.contains_key(rn)) || al_eq(rp.get(rn), sym("unsigned"))))
     )
 }
@@ -4014,7 +4014,7 @@ pub fn xa_be_leaf_rw_r6_plan(cl: Val, cret: Val) -> Val {
 }
 
 pub fn xa_be_leaf_rw_r6_fx(n: Val, av: Val, cret: Val) -> Val {
-    let rng = (if ((cret == "i64") || (cret == "int")) { vec![xa_be_leaf_iv_smin(), xa_be_leaf_iv_smax()] } else { (if (cret == "u64") { vec![0, xa_be_leaf_iv_smax()] } else { (if (cret == "i32") { vec![(0 - xa_be_leaf_iv_pow2(34)), (xa_be_leaf_iv_pow2(34) - 8)] } else { (if (cret == "u32") { vec![0, (xa_be_leaf_iv_pow2(35) - 8)] } else { None }) }) }) });
+    let rng = (if ((cret == "i64") || (cret == "int")) { vec![xa_be_leaf_iv_smin(), xa_be_leaf_iv_smax()] } else { (if ((cret == "u64") || (cret == "c-ptr")) { vec![0, xa_be_leaf_iv_smax()] } else { (if (cret == "i32") { vec![(0 - xa_be_leaf_iv_pow2(34)), (xa_be_leaf_iv_pow2(34) - 8)] } else { (if (cret == "u32") { vec![0, (xa_be_leaf_iv_pow2(35) - 8)] } else { None }) }) }) });
     let lo = (if al_truthy(&(rng)) { nth(0, rng) } else { 0 });
     let hi = (if al_truthy(&(rng)) { nth(1, rng) } else { 0 });
     if rng.is_none() {
@@ -4045,7 +4045,7 @@ pub fn xa_be_leaf_rw_r6_raw(rp: Val, av: Val, cret: Val) -> Val {
         } else {
             vec![sym("chk-u"), m63]
         }
-    } else if (cret == "u64") {
+    } else if ((cret == "u64") || (cret == "c-ptr")) {
         if al_eq(rp, sym("unsigned")) {
             vec![sym("var")]
         } else if (xa_be_leaf_iv_lo(av) >= 0) {

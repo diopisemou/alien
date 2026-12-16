@@ -2385,15 +2385,25 @@ pub fn xa_be_a64_tramp_clear_err_onto(lib_p: Val, lse_p: Val, done: Val, retry: 
             let __th_1 = a0;
             let __th_2 = cons(vec![sym("movn"), 16, 0, 0], __th_1);
             let __th_3 = cons(vec![sym("ldaddal-x"), 16, 31, 17], __th_2);
-            cons(vec![sym("lbl"), done], __th_3)
+            let __th_4 = cons(vec![sym("adr-lbl"), 17, "rt_lib_leaf_gate"], __th_3);
+            let __th_5 = cons(vec![sym("movn"), 16, 3, 0], __th_4);
+            let __th_6 = cons(vec![sym("ldaddal-x"), 16, 31, 17], __th_5);
+            cons(vec![sym("lbl"), done], __th_6)
         } else {
+            let retry2 = concat(retry, "_g");
             let __th_1 = a0;
             let __th_2 = cons(vec![sym("lbl"), retry], __th_1);
             let __th_3 = cons(vec![sym("ldaxr-x"), 16, 17], __th_2);
             let __th_4 = cons(vec![sym("sub-i"), 16, 16, 1], __th_3);
             let __th_5 = cons(vec![sym("stlxr-x"), 9, 16, 17], __th_4);
             let __th_6 = cons(vec![sym("cbnz"), 9, retry], __th_5);
-            cons(vec![sym("lbl"), done], __th_6)
+            let __th_7 = cons(vec![sym("adr-lbl"), 17, "rt_lib_leaf_gate"], __th_6);
+            let __th_8 = cons(vec![sym("lbl"), retry2], __th_7);
+            let __th_9 = cons(vec![sym("ldaxr-x"), 16, 17], __th_8);
+            let __th_10 = cons(vec![sym("sub-i"), 16, 16, 4], __th_9);
+            let __th_11 = cons(vec![sym("stlxr-x"), 9, 16, 17], __th_10);
+            let __th_12 = cons(vec![sym("cbnz"), 9, retry2], __th_11);
+            cons(vec![sym("lbl"), done], __th_12)
         }
     }
 }

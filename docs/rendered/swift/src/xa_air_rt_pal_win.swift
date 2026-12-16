@@ -2326,6 +2326,7 @@ private func xaAirRtPalWinInitAndAttach() -> Any? {
             ["store-rel", "i64", ["i64->ptr", ["sym-addr", "rt_multicore_active"]], 0, 1],
             ["store", "i8", ["i64->ptr", ["sym-addr", "rt_lib_init_errbuf"]], 0, ["trunc", "i8", 0]],
             ["store-rel", "i64", ["i64->ptr", ["sym-addr", "rt_lib_init_state"]], 0, 1],
+            ["call-void", "rt_lib_leaf_gate_upd", -4, 1],
             ["ret", 0]
         ],
         [
@@ -2581,6 +2582,7 @@ private func xaAirRtPalWinShutdownAndError() -> Any? {
                     ["!=", "st", 1],
                     [
                         "progn",
+                        ["call-void", "rt_lib_leaf_gate_upd", -2, 0],
                         ["store-rel", "i64", ["i64->ptr", ["sym-addr", "rt_lib_init_state"]], 0, -2],
                         ["call-void", "rt_lib_lock_release"],
                         ["ret", 0]
@@ -2591,6 +2593,7 @@ private func xaAirRtPalWinShutdownAndError() -> Any? {
                     ["!=", ["load", "i64", ["i64->ptr", ["sym-addr", "rt_lib_tc_count"]], 0], 0],
                     ["progn", ["call-void", "rt_lib_lock_release"], ["ret", -1]]
                 ],
+                ["call-void", "rt_lib_leaf_gate_upd", -2, 0],
                 ["store-rel", "i64", ["i64->ptr", ["sym-addr", "rt_lib_init_state"]], 0, -2],
                 [
                     "let",

@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 218 fns, 0 structs | 22 effectful]
+% [Alien pure view (erlang) | 221 fns, 0 structs | 22 effectful]
 -module(alien_mod).
 -export([xa_obj_parse_ver_parts/5, xa_obj_parse_ver/1, xa_obj_export_fn_names/2, xa_obj_export_c_syms/2, xa_obj_cb_fn_names/2, xa_air_prep_cmod_mt/7, xa_air_prep_cmod_mt_stash/8, xa_obj_rt_extra_roots/3, xa_obj_rt_extra_roots_opts/4, xa_obj_rt_roots_for/4, xa_obj_allowed_exts/1, xa_obj_allowed_exts_td/2, xa_obj_extern_c_syms/2, xa_obj_check_exts/2, xa_obj_check_extern_collisions/2, xa_obj_x64_check_dup_labels/3, xa_obj_a64_check_dup_labels/3, xa_obj_a64_label_set/2, xa_obj_init_rt_roots_for/2, xa_obj_init_rt_roots/1, xa_obj_resolve_fn_lbl/2, xa_obj_pick_entry_lbl/1, xa_obj_x64_compile_fns_td/7, xa_obj_x64_compile_fns_td_ir/8, xa_obj_x64_compile_rt_td/6, xa_obj_flatten_irs_rev/2, xa_obj_align_uirs_if/5, xa_obj_x64_pro_r15/2, xa_obj_x64_epi_r15/1, xa_obj_x64_init_program_ir_for/4, xa_obj_x64_init_program_ir_opts/3, xa_obj_x64_collect_defs/2, xa_obj_x64_collect_exts/4, xa_obj_a64_compile_fns/6, xa_obj_a64_compile_fns_nhr/8, xa_obj_a64_ir_uses_bl_p/2, xa_obj_a64_emit_tramps_indexed_loop/10, xa_obj_a64_emit_tramps_indexed/8, xa_obj_a64_emit_tramps_indexed_size/10, xa_obj_a64_has_fn_p/2, xa_obj_a64_apple_pthread_swap/2, xa_obj_x64_android_pthread_swap/2, xa_obj_a64_darwin_main_roots/3, xa_obj_a64_strip_clone_loop/2, xa_obj_a64_rt_tramps_shaken/8, xa_obj_a64_rt_tramps_opts/5, xa_obj_a64_rt_tramps/2, xa_obj_norm_cb_params_loop/2, xa_obj_norm_cbs_for_x64_loop/2, xa_obj_sa_anchor_p/3, xa_obj_ir_insert_after/4, xa_obj_x64_standalone_cb_enter_ir/1, xa_obj_x64_sa_anchor_data/0, xa_obj_a64_sa_anchor_data/0, xa_obj_x64_sa_anchor_main/2, xa_obj_a64_sa_anchor_main/1, xa_obj_x64_exp_tramps_ro/9, xa_obj_finish_x64/12, xa_obj_a64_jit_roots/2, xa_obj_a64_irs_label_set/2, xa_obj_a64_jit_syms/5, xa_obj_a64_build_ir/13, xa_obj_a64_build_bundle/7, xa_obj_finish_a64/14, xa_obj_last_slash_loop/3, xa_obj_path_basename/1, xa_obj_strip_trail_us/1, xa_obj_sanitize_modname_loop/4, xa_obj_path_comps_loop/4, xa_obj_drop_common/2, xa_obj_dotdot_loop/2, xa_obj_join_comps/2, xa_obj_abs_path_p/1, xa_obj_norm_dots_loop/2, xa_obj_abs_comps/2, xa_obj_modmap_hdr_ref/3, xa_obj_safe_cwd/0, xa_obj_modname_ok_p/1, xa_obj_modmap_name/2, xa_compile_air_obj_opts/15, xa_obj_prep_lmod_fpc/13, xa_obj_wasm_compact_o2_mod/1, xa_obj_wasm_no_simd_p/1, xa_obj_wasm_compact_p/1, xa_obj_add_fn_attr_mod/2, xa_obj_add_fn_attr_fns/3, xa_obj_no_loop_vec_mod/1, xa_obj_no_loop_vec_fns/2, xa_obj_finish_isa/9, xa_compile_air_obj_opts_stash/16, xa_compile_air_obj_opts_ir/17, xa_compile_air_obj_opts_ir_fpc/18, xa_compile_air_obj/13, xa_obj_cli_after_dd/1, xa_cli_verify_ir_p/0, xa_obj_split_lines_loop/5, xa_obj_read_forms_loop/2, xa_obj_cli_parse/2, xa_obj_cli_wasm_pages/2, xa_obj_cli_wasm_stack_kib/2, xa_obj_cli_wasm_opt/3, xa_obj_main_nursery_bytes/1, xa_obj_main_nursery_bytes_td/2, xa_compile_air_obj_cli/0, xa_tgt_with_tc_r15/1, xa_tgt_with_win64_leaf_tier2/1, xa_tgt_with_leaf_force_loopraw/1, xa_obj_cli_hosted_defaults/0, xa_compile_air_obj_cli_opts/1, xa_umac_std_def_names/2, xa_umac_scratch_roots/3, xa_umac_scratch_shake/3, xa_mpm_reject/1, xa_mpm_split_body/3, xa_mpm_macro_names/2, xa_mpm_chk_export_syms/2, xa_mpm_chk_headers/2, xa_mpm_export_set/2, xa_mpm_put_syms/2, xa_mpm_def_names/2, xa_mpm_chk_exports_kept/3, xa_mpm_chk_no_decls/1, xa_mpm_body_prep/1, xa_mpm_body_post/2, xa_mpm_flat_prep/1, xa_mpm_flat_post/2, xa_mpm_sym_set_loop/2, xa_mpm_chk_wave_syms_loop/2, xa_mpm_run_waves/3, xa_mpm_flatten/1, xa_mpm_mg_span/1, xa_mpm_digits_end/3, xa_mpm_canon_loop/4, xa_mpm_tokens_eq/2, xa_mpm_alpha_eq/2, xa_mpm_unwrap/2, xa_mpm_chk_mod_shape/2, xa_mpm_chk_deps/1, xa_mpm_butlast/2, xa_expand_module_private_macros_source/1]).
 
@@ -2068,15 +2068,10 @@ xa_obj_refs_use_eb_p(Refs) ->
             end
     end.
 
-%% True when `lmod` was compiled with `-Os` (`"opt-size"` stamped on its functions).
+%% True when `lmod` was compiled with `-Os` (`"opt-size"` stamped on any of its functions).
 % local
 xa_obj_lmod_opt_size_p(Lmod) ->
-    Fns = xa_air_mod_funcs(Lmod),
-    case (is_list(Fns) andalso Fns =/= []) of
-        true ->
-            xa_air_v_has_attr_p(xa_air_fn_attrs(al_car(Fns)), "opt-size");
-        false -> nil
-    end.
+    xa_obj_any_opt_size_p(xa_air_mod_funcs(Lmod)).
 
 %% True when `BTBL2` backtrace metadata should be emitted (omitted only for stripped `--lib -Os` without `-g`).
 % local
@@ -3900,9 +3895,20 @@ xa_obj_prep_lmod_fpc(Forms, Td, LibP, Pfx, Minos, Sdk, CapsStr, Shk, O2, Contrac
             false -> Hmod2
         end
     end,
-    Hmod3 = case (O2Real =:= size) of
+    Hmod3a = case (O2Real =:= size) of
         true -> xa_obj_add_fn_attr_mod(Hmod2b, "opt-size");
         false -> Hmod2b
+    end,
+    Hmod3 = case ((O2Real =:= size) andalso
+        (is_list(Exps) andalso Exps =/= []) andalso
+        (not al_truthy(xa_tgt_wasm_p(Td)))) of
+        true ->
+            xa_obj_add_fn_attr_set(
+                Hmod3a,
+                xa_obj_x64_str_set(xa_obj_export_fn_names(Exps, nil), #{}),
+                "leaf-exp"
+            );
+        false -> Hmod3a
     end,
     Hmod4 = case al_truthy(O0P) of
         true ->
@@ -4146,6 +4152,17 @@ xa_obj_wc_cold_optsize_fns(Fns, Acc) ->
             xa_obj_wc_cold_optsize_fns(al_cdr(Fns), al_cons(Nfn, Acc))
     end.
 
+%% True when any function in `fns` carries `"opt-size"`.
+% local
+xa_obj_any_opt_size_p(Fns) ->
+    case (Fns =:= nil orelse Fns =:= []) of
+        true -> nil;
+        false -> case al_truthy(xa_air_v_has_attr_p(xa_air_fn_attrs(al_car(Fns)), "opt-size")) of
+            true -> true;
+            false -> xa_obj_any_opt_size_p(al_cdr(Fns))
+        end
+    end.
+
 %% Code-size-budgeted `-O2 --wasm-compact` / `--wasm-embedded` gate: compact modules (`<= 2500` AIR-H insts) get full
 %% `-O2` AIR-H/AIR-L optimization (with `"opt-size"` on large acyclic setup functions), while large multi-hundred-function
 %% applications (`> 2500` AIR-H insts) keep `"wasm-compact"` to hold binary size strictly within budget.
@@ -4349,6 +4366,43 @@ xa_obj_add_fn_attr_fns(Fns, Attr, Acc) ->
                 ), Acc)
             )
     end.
+
+%% Stamp `attr` onto module functions whose lowercased name is in `name-set`.
+% local
+xa_obj_add_fn_attr_set_fns(Fns, NameSet, Attr, Acc) ->
+    case (Fns =:= nil orelse Fns =:= []) of
+        true -> lists:reverse(Acc);
+        false ->
+            F = al_car(Fns),
+            Hit = maps:is_key(string:lowercase(al_str(xa_air_fn_name(F))), NameSet),
+            Nf = case al_truthy(Hit) of
+                true ->
+                    xa_air_mk_fn(
+                        xa_air_fn_name(F),
+                        xa_air_fn_params(F),
+                        xa_air_fn_rets(F),
+                        xa_air_fn_effects(F),
+                        xa_air_fn_caps(F),
+                        xa_air_fn_blocks(F),
+                        xa_air_fn_valtbl(F),
+                        xa_air_fn_valord(F),
+                        xa_air_fn_blkidx(F),
+                        al_cons(Attr, xa_air_fn_attrs(F))
+                    );
+                false -> F
+            end,
+            xa_obj_add_fn_attr_set_fns(al_cdr(Fns), NameSet, Attr, al_cons(Nf, Acc))
+    end.
+
+%% Return `hmod` with `attr` stamped on every function whose lowercased name is in `name-set`.
+% local
+xa_obj_add_fn_attr_set(Hmod, NameSet, Attr) ->
+    xa_air_mk_mod(
+        xa_air_mod_name(Hmod),
+        xa_air_mod_data(Hmod),
+        xa_obj_add_fn_attr_set_fns(xa_air_mod_funcs(Hmod), NameSet, Attr, nil),
+        xa_air_mod_attrs(Hmod)
+    ).
 
 %% Mark every user function `no-loop-vec` (the attribute of a `'no-vec` definition), so the AIR-L loop vectorizer
 %% keeps --wasm-no-simd loops scalar instead of emitting v.* ops the backend would reject.

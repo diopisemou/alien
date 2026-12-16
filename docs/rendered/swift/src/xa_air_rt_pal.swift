@@ -92,6 +92,7 @@ func xaAirRtPalData() -> Any? {
         ["data", "rt_has_fsgsbase", "raw", 0],
         ["data", "rt_lib_pool_thr", "bytes", xaAirRtPalZeros(128, nil)],
         ["data", "rt_lib_init_errbuf", "bytes", xaAirRtPalZeros(256, nil)],
+        ["data", "rt_lib_leaf_gate", "bytes", xaAirRtPalZeros(16, nil)],
         ["data", "rt_pal_futex_table", "bytes", xaAirRtPalZeros(8192, nil)],
         ["data", "rt_d_ffi_slab_state", "raw", xaAirRtPalZeros(120, nil)],
         ["data", "rt_d_sym_t", "string", "t"],

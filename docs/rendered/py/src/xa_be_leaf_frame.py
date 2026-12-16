@@ -2309,6 +2309,7 @@ def xa_be_x64_leaf_u_sig_p(params, ret_ty, win64_p):
         if (al_equal(ret_ty, "i64") or
             al_equal(ret_ty, "int") or
             al_equal(ret_ty, "u64") or
+            al_equal(ret_ty, "c-ptr") or
             al_equal(ret_ty, "i32") or
             al_equal(ret_ty, "u32") or
             al_equal(ret_ty, "bool") or
@@ -3155,13 +3156,13 @@ def xa_be_x64_leaf_final_scan(code, i, lbls, d, epi_n, bail, slow):
             else None
         )
 
-# Assemble the three-symbol x86-64 leaf of export c-sym (Section 3.6): `c-sym` (frameless guard: the RIP-relative
-# `rt_lib_init_state` load first, then each per-tag entry check ending in its own flag-setting op and `jne
-# xa_lf_slow_<c-sym>`, so an argument that fails its entry check leaves after that check alone (the Section 6.3
-# forced-slow no-regression rule), then `init_state ^ 1`, `rt_lib_err_active`, and the `rt_lib_init_errbuf` byte OR-ed
-# into r11 with the final `jne`; the checks use r11/r10/rax/r9 (r9 only on SysV) and never touch an argument register;
-# Tier 1 then packs the arguments), `xa_lf_fast_<c-sym>` (the clone record's fast body), and `xa_lf_slow_<c-sym>` (the
-# general trampoline), contiguous and in that order.
+# Assemble the three-symbol x86-64 leaf of export c-sym (Section 3.6): `c-sym` (frameless guard: single RIP-relative
+# `rt_lib_leaf_gate` load first [1 iff `init_state==1 && err_active==0 && init_errbuf[0]==0`], then each per-tag entry
+# check ending in its own flag-setting op and `jne xa_lf_slow_<c-sym>`, so an argument that fails its entry check
+# leaves after that check alone [the Section 6.3 forced-slow no-regression rule], then `cmpq $1, %r11; jne`; the
+# checks use r11/r10/rax/r9 [r9 only on SysV] and never touch an argument register; Tier 1 then packs the arguments),
+# `xa_lf_fast_<c-sym>` (the clone record's fast body), and `xa_lf_slow_<c-sym>` (the general trampoline), contiguous
+# and in that order.
 def xa_be_x64_leaf_emit_tramp3(c_sym, alien_fn, params, ret_ty, on_err, cl, td, tags):
     eps = xa_be_leaf_entry_params(params, tags)
     win64_p = (xa_tgt_win64_abi_p(td) if (not (td is None)) else None)
@@ -3174,7 +3175,7 @@ def xa_be_x64_leaf_emit_tramp3(c_sym, alien_fn, params, ret_ty, on_err, cl, td, 
         if al_truthy(win64_p)
         else xa_be_x64_emit_export_c_tramp_sysv_v2_opt(c_sym, alien_fn, params, ret_ty, tc_r15_p, on_err, True)
     )
-    g0 = (lambda __th_1: cons([16, 11, "rt_lib_init_state"], __th_1))([[0, c_sym], [51]])
+    g0 = (lambda __th_1: cons([16, 11, "rt_lib_leaf_gate"], __th_1))([[0, c_sym], [51]])
     ga = (
         xa_be_x64_leaf_chk_cls(stk_cls, tags, win64_p, l_slow, g0)
         if (not (stk_cls is None))
@@ -3183,25 +3184,7 @@ def xa_be_x64_leaf_emit_tramp3(c_sym, alien_fn, params, ret_ty, on_err, cl, td, 
             g0
         )
     )
-    g1 = (
-        lambda __th_1:
-            (
-                lambda __th_2:
-                    (
-                        lambda __th_3:
-                            (
-                                lambda __th_4:
-                                    (
-                                        lambda __th_5:
-                                            (
-                                                lambda __th_6:
-                                                    (lambda __th_7: cons([5, "ne", l_slow], __th_7))(cons([25, 11, 10], __th_6))
-                                            )(cons([31, 10, 255], __th_5))
-                                    )(cons([16, 10, "rt_lib_init_errbuf"], __th_4))
-                            )(cons([25, 11, 0], __th_3))
-                    )(cons([16, 0, "rt_lib_err_active"], __th_2))
-            )(cons([33, 11, 1], __th_1))
-    )(ga)
+    g1 = (lambda __th_1: (lambda __th_2: cons([5, "ne", l_slow], __th_2))(cons([10, 11, 1], __th_1)))(ga)
     g2 = (g1 if al_truthy(raw_p) else (xa_be_x64_leaf_tag_cls(stk_cls, tags, win64_p, g1) if (not (stk_cls is None)) else xa_be_x64_leaf_tag_args_td(eps, 0, 0, 0, win64_p, g1)))
     if al_equal(head(slow0), [0, c_sym]):
         return xa_rev_prepend(g2, cons([51], xa_append_fast(cl[1], cons([51], cons([0, l_slow], tail(slow0))))))
@@ -3713,18 +3696,7 @@ def xa_be_x64_leaf_zc_tramp_try(d, flbl, idx, td):
             xa_tgt_tc_r15_p(td0),
             xa_ffi_exp_on_error(d)
         )
-        g1 = [
-            [5, "ne", l_slow],
-            [25, 11, 10],
-            [31, 10, 255],
-            [16, 10, "rt_lib_init_errbuf"],
-            [25, 11, 0],
-            [16, 0, "rt_lib_err_active"],
-            [33, 11, 1],
-            [16, 11, "rt_lib_init_state"],
-            [51],
-            [0, c_sym]
-        ]
+        g1 = [[5, "ne", l_slow], [10, 11, 1], [16, 11, "rt_lib_leaf_gate"], [51], [0, c_sym]]
         fast = xa_be_x64_leaf_zc_fast_body(c_sym, head(m), tail(m))
         if al_equal(head(slow0), [0, c_sym]):
             return xa_rev_prepend(g1, cons([51], xa_append_fast(fast, cons([51], cons([0, l_slow], tail(slow0))))))

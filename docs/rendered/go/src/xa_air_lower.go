@@ -5307,6 +5307,7 @@ func xaAirH2lEmitGenCmp(info any, aOp any, bOp any, dst any, aFix any, bFix any,
 		return xaAirH2lEmitFixVsBiCmp(lcmp, rtLbl, bOp, bFix, aOp, bOp, aBi, nil, dst, st)
 	} else if (alTruthy(xaAirH2lStSzP(st)) &&
 		(!alTruthy(xaAirH2lStSzWasmP(st))) &&
+		(!alTruthy(xaAirH2lStSzExpP(st))) &&
 		(!(alTruthy(aFix) && alTruthy(bFix)))) {
 		return xaAirH2lEmitGenCmpRt(rtLbl, aOp, bOp, dst, st)
 	} else if (!(bBi == nil)) {

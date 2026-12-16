@@ -105,6 +105,7 @@ fun xaAirRtPalData(): Any? {
         listOf("data", "rt_has_fsgsbase", "raw", 0L),
         listOf("data", "rt_lib_pool_thr", "bytes", xaAirRtPalZeros(128L, null)),
         listOf("data", "rt_lib_init_errbuf", "bytes", xaAirRtPalZeros(256L, null)),
+        listOf("data", "rt_lib_leaf_gate", "bytes", xaAirRtPalZeros(16L, null)),
         listOf("data", "rt_pal_futex_table", "bytes", xaAirRtPalZeros(8192L, null)),
         listOf("data", "rt_d_ffi_slab_state", "raw", xaAirRtPalZeros(120L, null)),
         listOf("data", "rt_d_sym_t", "string", "t"),

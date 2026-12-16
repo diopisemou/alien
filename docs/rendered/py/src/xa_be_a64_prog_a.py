@@ -425,7 +425,9 @@ def xa_be_a64_rt_data_pal(apple_p):
             [sym("lbl"), "rt_lib_pool_thr"],
             [sym("zeros"), 128],
             [sym("lbl"), "rt_lib_init_errbuf"],
-            [sym("zeros"), 256]
+            [sym("zeros"), 256],
+            [sym("lbl"), "rt_lib_leaf_gate"],
+            [sym("zeros"), 16]
         ],
         (
             [[sym("align16")], [sym("lbl"), "rt_pal_futex_table"], [sym("zeros"), 8192]]

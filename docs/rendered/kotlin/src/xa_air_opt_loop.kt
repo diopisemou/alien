@@ -5269,50 +5269,58 @@ fun xaAirOptLoopPhaseC(kind: Any?, fn: Any?, done: Any?, cnt: Long, left: Long, 
 // serve those loops better, rewrote nothing), strength-reduction and unrolling phases: returns (fn count). Phases share
 // one function context while none of them rewrites the function (xa-air-opt-loop-fcx-c).
 fun xaAirOptLoopPhases(fn: Any?): Any? {
+    val szP = xaAirOptLicmTagP(xaAirFnAttrs(fn), "opt-size")
     val fx0 = xaAirOptLoopFcx(fn)
-    val f0 = if (fx0 == null) fn else xaAirOptLoopPropFactsFx(fn, fx0)
-    val p1 = xaAirOptLoopPhaseC("bce", f0, emptyMap(), 0L, 6L, if (f0 == fn) Pair(fn, fx0) else null)
-    val f1a = if (nth(2L, p1) > 0L) xaAirOptLFnCore(nth(0L, p1)) else nth(0L, p1)
-    val f1b = if (nth(2L, p1) > 0L) xaWordLBceSarFn(f1a) else f1a
-    val f1 = if (f1b == f1a) f1a else xaAirOptLFnCore(f1b)
-    val noVec = ((xaAirOptLicmTagP(xaAirFnAttrs(f1), "no-loop-vec")) != null ||
-        (xaAirOptLicmTagP(xaAirFnAttrs(f1), "opt-size")) != null)
-    val pv = if (noVec != null) listOf(f1, nth(1L, p1), nth(2L, p1)) else xaAirOptLoopVecPhaseAll(f1, nth(1L, p1), nth(2L, p1), 4L)
-    val vd = nth(2L, pv) > nth(2L, p1)
-    val f2 = if (vd != null) xaAirOptLFnCore(nth(0L, pv)) else nth(0L, pv)
-    val pm = if (vd != null) listOf(f2, nth(1L, pv), nth(2L, pv), null) else xaAirOptLoopPhaseC("mbce", f2, nth(1L, pv), nth(2L, pv), 6L, nth(3L, p1))
-    val f3 = if (nth(2L, pm) > nth(2L, pv)) xaAirOptLFnCore(nth(0L, pm)) else nth(0L, pm)
-    val b3 = xaAirFnBlocks(f3)
-    val pw = run {
-        if (vecp(b3) &&
-            (xaAirPwfAnyProbeP(b3, 0L, b3.size)) != null &&
-            !(xaAirOptLoopWbceSkipPtwP(f3) != null)) {
-            xaAirOptLoopPhaseC(
-                "wbce",
-                f3,
-                nth(1L, pm),
-                nth(2L, pm),
-                6L,
-                if (f3 == nth(0L, pm)) nth(3L, pm) else null
-            )
+    if (szP != null) {
+        if (fx0 == null) {
+            return listOf(fn, 0L)
         } else {
-            listOf(f3, nth(1L, pm), nth(2L, pm), if (f3 == nth(0L, pm)) nth(3L, pm) else null)
+            val p2 = xaAirOptLoopPhaseC("lsr", fn, emptyMap(), 0L, 3L, Pair(fn, fx0))
+            return listOf(nth(0L, p2), nth(2L, p2))
         }
+    } else {
+        val f0 = if (fx0 == null) fn else xaAirOptLoopPropFactsFx(fn, fx0)
+        val p1 = xaAirOptLoopPhaseC("bce", f0, emptyMap(), 0L, 6L, if (f0 == fn) Pair(fn, fx0) else null)
+        val f1a = if (nth(2L, p1) > 0L) xaAirOptLFnCore(nth(0L, p1)) else nth(0L, p1)
+        val f1b = if (nth(2L, p1) > 0L) xaWordLBceSarFn(f1a) else f1a
+        val f1 = if (f1b == f1a) f1a else xaAirOptLFnCore(f1b)
+        val noVec = xaAirOptLicmTagP(xaAirFnAttrs(f1), "no-loop-vec")
+        val pv = if (noVec != null) listOf(f1, nth(1L, p1), nth(2L, p1)) else xaAirOptLoopVecPhaseAll(f1, nth(1L, p1), nth(2L, p1), 4L)
+        val vd = nth(2L, pv) > nth(2L, p1)
+        val f2 = if (vd != null) xaAirOptLFnCore(nth(0L, pv)) else nth(0L, pv)
+        val pm = if (vd != null) listOf(f2, nth(1L, pv), nth(2L, pv), null) else xaAirOptLoopPhaseC("mbce", f2, nth(1L, pv), nth(2L, pv), 6L, nth(3L, p1))
+        val f3 = if (nth(2L, pm) > nth(2L, pv)) xaAirOptLFnCore(nth(0L, pm)) else nth(0L, pm)
+        val b3 = xaAirFnBlocks(f3)
+        val pw = run {
+            if (vecp(b3) &&
+                (xaAirPwfAnyProbeP(b3, 0L, b3.size)) != null &&
+                !(xaAirOptLoopWbceSkipPtwP(f3) != null)) {
+                xaAirOptLoopPhaseC(
+                    "wbce",
+                    f3,
+                    nth(1L, pm),
+                    nth(2L, pm),
+                    6L,
+                    if (f3 == nth(0L, pm)) nth(3L, pm) else null
+                )
+            } else {
+                listOf(f3, nth(1L, pm), nth(2L, pm), if (f3 == nth(0L, pm)) nth(3L, pm) else null)
+            }
+        }
+        val f4 = if (nth(2L, pw) > nth(2L, pm)) xaAirOptLFnCore(nth(0L, pw)) else nth(0L, pw)
+        val p2 = xaAirOptLoopPhaseC(
+            "lsr",
+            f4,
+            nth(1L, pw),
+            nth(2L, pw),
+            6L,
+            if (f4 == nth(0L, pw)) nth(3L, pw) else null
+        )
+        val f5 = nth(0L, p2)
+        val noUnroll = xaAirOptLicmTagP(xaAirFnAttrs(f5), "wasm-compact")
+        val p3 = if (noUnroll != null) p2 else xaAirOptLoopPhaseC("unroll", f5, nth(1L, p2), nth(2L, p2), 6L, nth(3L, p2))
+        return listOf(nth(0L, p3), nth(2L, p3))
     }
-    val f4 = if (nth(2L, pw) > nth(2L, pm)) xaAirOptLFnCore(nth(0L, pw)) else nth(0L, pw)
-    val p2 = xaAirOptLoopPhaseC(
-        "lsr",
-        f4,
-        nth(1L, pw),
-        nth(2L, pw),
-        6L,
-        if (f4 == nth(0L, pw)) nth(3L, pw) else null
-    )
-    val f5 = nth(0L, p2)
-    val noUnroll = ((xaAirOptLicmTagP(xaAirFnAttrs(f5), "opt-size")) != null ||
-        (xaAirOptLicmTagP(xaAirFnAttrs(f5), "wasm-compact")) != null)
-    val p3 = if (noUnroll != null) p2 else xaAirOptLoopPhaseC("unroll", f5, nth(1L, p2), nth(2L, p2), 6L, nth(3L, p2))
-    return listOf(nth(0L, p3), nth(2L, p3))
 }
 
 // Public AIR-L loop pass: loop BCE versioning, IV strength reduction and selective unrolling on `loop-opt`
@@ -5338,9 +5346,10 @@ fun xaAirOptLoopFn(fn: Any?): Any? {
             return fn
         }
         else -> {
-            val r = if (nb > 600L) listOf(fn, 0L) else xaAirOptLoopPhases(fn)
+            val szP = xaAirOptLicmTagP(xaAirFnAttrs(fn), "opt-size")
+            val r = if (nb > (if (szP != null) 80L else 600L)) listOf(fn, 0L) else xaAirOptLoopPhases(fn)
             val f1 = if (nth(1L, r) == 0L) fn else xaWordLoopPostOpt(nth(0L, r))
-            val f2 = xaAirOptR3MlLoopFn(f1)
+            val f2 = if (szP != null) f1 else xaAirOptR3MlLoopFn(f1)
             if (f2 == f1) {
                 return f1
             } else {

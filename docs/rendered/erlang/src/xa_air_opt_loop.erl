@@ -5869,109 +5869,112 @@ xa_air_opt_loop_phase_c(Kind, Fn, Done, Cnt, Left, Cache) ->
 %% serve those loops better, rewrote nothing), strength-reduction and unrolling phases: returns (fn count). Phases share
 %% one function context while none of them rewrites the function (xa-air-opt-loop-fcx-c).
 xa_air_opt_loop_phases(Fn) ->
+    SzP = xa_air_opt_licm_tag_p(xa_air_fn_attrs(Fn), "opt-size"),
     Fx0 = xa_air_opt_loop_fcx(Fn),
-    F0 = case (Fx0 =:= nil orelse Fx0 =:= []) of
-        true -> Fn;
-        false -> xa_air_opt_loop_prop_facts_fx(Fn, Fx0)
-    end,
-    P1 = xa_air_opt_loop_phase_c(
-        bce,
-        F0,
-        #{},
-        0,
-        6,
-        case (F0 =:= Fn) of
-            true -> al_cons(Fn, Fx0);
-            false -> nil
-        end
-    ),
-    F1a = case (al_nth(2, P1) > 0) of
-        true -> xa_air_opt_l_fn_core(al_nth(0, P1));
-        false -> al_nth(0, P1)
-    end,
-    F1b = case (al_nth(2, P1) > 0) of
-        true -> xa_word_l_bce_sar_fn(F1a);
-        false -> F1a
-    end,
-    F1 = case (F1b =:= F1a) of
-        true -> F1a;
-        false -> xa_air_opt_l_fn_core(F1b)
-    end,
-    NoVec = case xa_air_opt_licm_tag_p(xa_air_fn_attrs(F1), "no-loop-vec") of
-        AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
-        _ ->
-            xa_air_opt_licm_tag_p(xa_air_fn_attrs(F1), "opt-size")
-    end,
-    Pv = case al_truthy(NoVec) of
-        true -> [F1, al_nth(1, P1), al_nth(2, P1)];
-        false -> xa_air_opt_loop_vec_phase_all(F1, al_nth(1, P1), al_nth(2, P1), 4)
-    end,
-    Vd = (al_nth(2, Pv) > al_nth(2, P1)),
-    F2 = case al_truthy(Vd) of
-        true -> xa_air_opt_l_fn_core(al_nth(0, Pv));
-        false -> al_nth(0, Pv)
-    end,
-    Pm = case al_truthy(Vd) of
-        true -> [F2, al_nth(1, Pv), al_nth(2, Pv), nil];
-        false -> xa_air_opt_loop_phase_c(mbce, F2, al_nth(1, Pv), al_nth(2, Pv), 6, al_nth(3, P1))
-    end,
-    F3 = case (al_nth(2, Pm) > al_nth(2, Pv)) of
-        true -> xa_air_opt_l_fn_core(al_nth(0, Pm));
-        false -> al_nth(0, Pm)
-    end,
-    B3 = xa_air_fn_blocks(F3),
-    Pw = case ((is_tuple(B3) andalso element(1, B3) =:= al_vec) andalso
-        al_truthy(xa_air_pwf_any_probe_p(B3, 0, al_len(B3))) andalso
-        (not al_truthy(xa_air_opt_loop_wbce_skip_ptw_p(F3)))) of
+    case al_truthy(SzP) of
         true ->
-            xa_air_opt_loop_phase_c(
-                wbce,
-                F3,
-                al_nth(1, Pm),
-                al_nth(2, Pm),
-                6,
-                case (F3 =:= al_nth(0, Pm)) of
-                    true -> al_nth(3, Pm);
-                    false -> nil
-                end
-            );
+            case (Fx0 =:= nil orelse Fx0 =:= []) of
+                true -> [Fn, 0];
+                false ->
+                    P2 = xa_air_opt_loop_phase_c(lsr, Fn, #{}, 0, 3, al_cons(Fn, Fx0)),
+                    [al_nth(0, P2), al_nth(2, P2)]
+            end;
         false ->
-            [
-                F3,
-                al_nth(1, Pm),
-                al_nth(2, Pm),
-                case (F3 =:= al_nth(0, Pm)) of
-                    true -> al_nth(3, Pm);
+            F0 = case (Fx0 =:= nil orelse Fx0 =:= []) of
+                true -> Fn;
+                false -> xa_air_opt_loop_prop_facts_fx(Fn, Fx0)
+            end,
+            P1 = xa_air_opt_loop_phase_c(
+                bce,
+                F0,
+                #{},
+                0,
+                6,
+                case (F0 =:= Fn) of
+                    true -> al_cons(Fn, Fx0);
                     false -> nil
                 end
-            ]
-    end,
-    F4 = case (al_nth(2, Pw) > al_nth(2, Pm)) of
-        true -> xa_air_opt_l_fn_core(al_nth(0, Pw));
-        false -> al_nth(0, Pw)
-    end,
-    P2 = xa_air_opt_loop_phase_c(
-        lsr,
-        F4,
-        al_nth(1, Pw),
-        al_nth(2, Pw),
-        6,
-        case (F4 =:= al_nth(0, Pw)) of
-            true -> al_nth(3, Pw);
-            false -> nil
-        end
-    ),
-    F5 = al_nth(0, P2),
-    NoUnroll = case xa_air_opt_licm_tag_p(xa_air_fn_attrs(F5), "opt-size") of
-        AlOr_2 when AlOr_2 =/= nil, AlOr_2 =/= false -> AlOr_2;
-        _ ->
-            xa_air_opt_licm_tag_p(xa_air_fn_attrs(F5), "wasm-compact")
-    end,
-    P3 = case al_truthy(NoUnroll) of
-        true -> P2;
-        false -> xa_air_opt_loop_phase_c(unroll, F5, al_nth(1, P2), al_nth(2, P2), 6, al_nth(3, P2))
-    end,
-    [al_nth(0, P3), al_nth(2, P3)].
+            ),
+            F1a = case (al_nth(2, P1) > 0) of
+                true -> xa_air_opt_l_fn_core(al_nth(0, P1));
+                false -> al_nth(0, P1)
+            end,
+            F1b = case (al_nth(2, P1) > 0) of
+                true -> xa_word_l_bce_sar_fn(F1a);
+                false -> F1a
+            end,
+            F1 = case (F1b =:= F1a) of
+                true -> F1a;
+                false -> xa_air_opt_l_fn_core(F1b)
+            end,
+            NoVec = xa_air_opt_licm_tag_p(xa_air_fn_attrs(F1), "no-loop-vec"),
+            Pv = case al_truthy(NoVec) of
+                true -> [F1, al_nth(1, P1), al_nth(2, P1)];
+                false -> xa_air_opt_loop_vec_phase_all(F1, al_nth(1, P1), al_nth(2, P1), 4)
+            end,
+            Vd = (al_nth(2, Pv) > al_nth(2, P1)),
+            F2 = case al_truthy(Vd) of
+                true -> xa_air_opt_l_fn_core(al_nth(0, Pv));
+                false -> al_nth(0, Pv)
+            end,
+            Pm = case al_truthy(Vd) of
+                true -> [F2, al_nth(1, Pv), al_nth(2, Pv), nil];
+                false -> xa_air_opt_loop_phase_c(mbce, F2, al_nth(1, Pv), al_nth(2, Pv), 6, al_nth(3, P1))
+            end,
+            F3 = case (al_nth(2, Pm) > al_nth(2, Pv)) of
+                true -> xa_air_opt_l_fn_core(al_nth(0, Pm));
+                false -> al_nth(0, Pm)
+            end,
+            B3 = xa_air_fn_blocks(F3),
+            Pw = case ((is_tuple(B3) andalso element(1, B3) =:= al_vec) andalso
+                al_truthy(xa_air_pwf_any_probe_p(B3, 0, al_len(B3))) andalso
+                (not al_truthy(xa_air_opt_loop_wbce_skip_ptw_p(F3)))) of
+                true ->
+                    xa_air_opt_loop_phase_c(
+                        wbce,
+                        F3,
+                        al_nth(1, Pm),
+                        al_nth(2, Pm),
+                        6,
+                        case (F3 =:= al_nth(0, Pm)) of
+                            true -> al_nth(3, Pm);
+                            false -> nil
+                        end
+                    );
+                false ->
+                    [
+                        F3,
+                        al_nth(1, Pm),
+                        al_nth(2, Pm),
+                        case (F3 =:= al_nth(0, Pm)) of
+                            true -> al_nth(3, Pm);
+                            false -> nil
+                        end
+                    ]
+            end,
+            F4 = case (al_nth(2, Pw) > al_nth(2, Pm)) of
+                true -> xa_air_opt_l_fn_core(al_nth(0, Pw));
+                false -> al_nth(0, Pw)
+            end,
+            P2_1 = xa_air_opt_loop_phase_c(
+                lsr,
+                F4,
+                al_nth(1, Pw),
+                al_nth(2, Pw),
+                6,
+                case (F4 =:= al_nth(0, Pw)) of
+                    true -> al_nth(3, Pw);
+                    false -> nil
+                end
+            ),
+            F5 = al_nth(0, P2_1),
+            NoUnroll = xa_air_opt_licm_tag_p(xa_air_fn_attrs(F5), "wasm-compact"),
+            P3 = case al_truthy(NoUnroll) of
+                true -> P2_1;
+                false -> xa_air_opt_loop_phase_c(unroll, F5, al_nth(1, P2_1), al_nth(2, P2_1), 6, al_nth(3, P2_1))
+            end,
+            [al_nth(0, P3), al_nth(2, P3)]
+    end.
 
 %% Public AIR-L loop pass: loop BCE versioning, IV strength reduction and selective unrolling on `loop-opt`
 %% functions, followed by the AIR-L core cleanup and LICM. Returns the input function unchanged when nothing applies.
@@ -5992,7 +5995,11 @@ xa_air_opt_loop_fn(Fn) ->
                     true -> Fn;
                     false -> case al_truthy(xa_air_opt_rpo_has_hcase_p(xa_air_opt_licm_iota(0, Nb, nil), Blocks)) of
                         true -> Fn;
-                        false -> R = case (Nb > 600) of
+                        false -> SzP = xa_air_opt_licm_tag_p(xa_air_fn_attrs(Fn), "opt-size"),
+                        R = case (Nb > case al_truthy(SzP) of
+                            true -> 80;
+                            false -> 600
+                        end) of
                             true -> [Fn, 0];
                             false -> xa_air_opt_loop_phases(Fn)
                         end,
@@ -6000,7 +6007,10 @@ xa_air_opt_loop_fn(Fn) ->
                             true -> Fn;
                             false -> xa_word_loop_post_opt(al_nth(0, R))
                         end,
-                        F2 = xa_air_opt_r3_ml_loop_fn(F1),
+                        F2 = case al_truthy(SzP) of
+                            true -> F1;
+                            false -> xa_air_opt_r3_ml_loop_fn(F1)
+                        end,
                         case (F2 =:= F1) of
                             true -> F1;
                             false -> xa_word_loop_post_opt(F2)

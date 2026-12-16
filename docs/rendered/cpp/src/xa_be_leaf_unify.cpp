@@ -1764,7 +1764,8 @@ template <typename C> inline auto al_reverse(const C& xs) {
     xa_be_leaf_ub_r3w_cands(al_nth(int64_t{0}, s2))
   );
   const auto s3 = [&]() -> AlVal {
-    if (al_equal(al_get(al_nth(int64_t{0}, s2w), "cret"), "u64")) {
+    if (al_equal(al_get(al_nth(int64_t{0}, s2w), "cret"), "u64") ||
+      al_equal(al_get(al_nth(int64_t{0}, s2w), "cret"), "c-ptr")) {
       return xa_be_leaf_ub_try_each(
         s2w,
         r,
@@ -4902,6 +4903,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
     (al_equal(cret, "i64") ||
       al_equal(cret, "int") ||
       al_equal(cret, "u64") ||
+      al_equal(cret, "c-ptr") ||
       al_equal(cret, "i32") ||
       al_equal(cret, "u32") ||
       al_equal(cret, "bool") ||

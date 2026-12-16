@@ -3881,7 +3881,9 @@ private func xaAirH2lLowerRtAccess(_ ins: Any?, _ dsts: Any?, _ origArgs: Any?, 
         let kv = xaAirH2lArgKindP(1, ak1, origArgs, args, kmap, xaAirH2lTvecKindStr(ek))
         let ki = xaAirH2lArgFixP(2, ak2, origArgs, args, kmap, valtbl, blocks)
         let kx = (xaAirH2lTvecFloatP(ek) != nil ? xaAirH2lArgKindP(3, nil, origArgs, args, kmap, "f64") : xaAirH2lArgFixP(3, nil, origArgs, args, kmap, valtbl, blocks))
-        if xaAirH2lStSzP(st0) != nil {
+        if (xaAirH2lStSzP(st0) != nil &&
+            (xaAirH2lStSzWasmP(st0) != nil ||
+                !(xaAirH2lTvecFloatP(ek) != nil && xaAirH2lStSzLoopP(st0) != nil))) {
             return xaAirH2lEmitPackedSetDirect(ek, args, dst, st0)
         } else {
             return xaAirH2lEmitPackedSet(ek, args, kv, ki, kx, dst, st0)

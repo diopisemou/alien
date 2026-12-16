@@ -3094,19 +3094,7 @@ xa_ffi_cstr_emit_tramp(CSym, Flbl, Params, RetTy, TcR15P, OnErr, LCl0, Clones) -
     LLen1 = (".Lcz_l1_" ++ CSym),
     LLens = (".Lcz_ls_" ++ CSym),
     LDn = (".Lcz_ld_" ++ CSym),
-    G0 = xa_rev_prepend(
-        [
-            [0, CSym],
-            [16, 11, "rt_lib_init_state"],
-            [33, 11, 1],
-            [16, 10, "rt_lib_err_active"],
-            [25, 11, 10],
-            [16, 10, "rt_lib_init_errbuf"],
-            [31, 10, 255],
-            [25, 11, 10]
-        ],
-        nil
-    ),
+    G0 = xa_rev_prepend([[0, CSym], [16, 11, "rt_lib_leaf_gate"], [10, 11, 1]], nil),
     G1 = xa_ffi_cstr_arg_chks(Params, 0, LSlow, CSym, al_cons([5, "ne", LSlow], G0)),
     G1b = xa_ffi_cstr_save_args(Ng, OneCstr, 0, al_cons([12, 4, W], G1)),
     G1c = case al_truthy(OneCstr) of

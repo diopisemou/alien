@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 245 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 247 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -839,7 +839,21 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
 /// Read whether size-compact H->L lowering (`-Os` or `--wasm-compact`) is enabled for the current function.
 [[nodiscard]] AlVal xa_air_h2l_st_sz_p(auto st) {
   const auto v = al_at_c<14>(al_at_c<5>(st));
-  return (al_eq(v, al_sym("size")) || al_eq(v, al_sym("size-wasm")));
+  return (al_eq(v, al_sym("size")) ||
+    al_eq(v, al_sym("size-wasm")) ||
+    al_eq(v, al_sym("size-exp")) ||
+    al_eq(v, al_sym("size-loop")));
+}
+
+/// True when H->L lowering is in native `-Os` mode for a compact `export-c` target (`'size-exp`: `nb <= 3`, `insts <= 12`),
+/// keeping inline fixnum arithmetic/compare fast paths so `-Os` `--lib` leaf exports retain `-O2` promotion parity.
+[[nodiscard]] AlVal xa_air_h2l_st_sz_exp_p(auto st) {
+  return al_eq(al_at_c<14>(al_at_c<5>(st)), al_sym("size-exp"));
+}
+
+/// True when H->L lowering is in native `-Os` mode for a compact looping function (`'size-loop`: `nb <= 14`, `insts <= 80`).
+[[nodiscard]] AlVal xa_air_h2l_st_sz_loop_p(auto st) {
+  return al_eq(al_at_c<14>(al_at_c<5>(st)), al_sym("size-loop"));
 }
 
 /// Set the H->L optimization mode (`'size`, `t`, or `nil`) for the current function.
@@ -2527,7 +2541,8 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   return al_and(
     xa_air_h2l_st_sz_p(st),
     [&]() -> AlVal {
-      return ((((!al_truthy(known)) && al_equal(rtn, "rt_b_at")) ||
+      return ((!(al_truthy(known) && al_eq(ek, al_sym("i64")) && al_truthy(xa_air_h2l_st_sz_loop_p(st)))) &&
+        (((!al_truthy(known)) && al_equal(rtn, "rt_b_at")) ||
           ((!al_truthy(xa_air_h2l_tvec_float_p(ek))) &&
             al_is_null(xa_air_v_get_attr(attrs, "fxuse")) &&
             ((!al_truthy(known)) || (!al_truthy(inb)) || al_eq(ek, al_sym("i64"))))) &&
@@ -4524,7 +4539,9 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
 /// runtime fallback (`rt_add2`/`sub2`/`mul2`). A product of two variables passes its operands swapped when only the
 /// first has a visible tag witness (xa-air-h2l-mul-untag-b-p), so the body untags the other one.
 [[nodiscard]] AlVal xa_air_h2l_emit_gen_arith(auto info, auto a_op, auto b_op, auto dst, auto a_fix, auto b_fix, auto a_const, auto b_const, auto st) {
-  if (al_truthy(xa_air_h2l_st_sz_p(st)) && (!(al_truthy(a_fix) && al_truthy(b_fix)))) {
+  if (al_truthy(xa_air_h2l_st_sz_p(st)) &&
+    (!al_truthy(xa_air_h2l_st_sz_exp_p(st))) &&
+    (!(al_truthy(a_fix) && al_truthy(b_fix)))) {
     return xa_air_h2l_emit_dst(
       dst,
       "val",

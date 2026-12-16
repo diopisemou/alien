@@ -459,7 +459,9 @@ fun xaBeA64RtDataPal(appleP: Any?): Any? {
             listOf("lbl", "rt_lib_pool_thr"),
             listOf("zeros", 128L),
             listOf("lbl", "rt_lib_init_errbuf"),
-            listOf("zeros", 256L)
+            listOf("zeros", 256L),
+            listOf("lbl", "rt_lib_leaf_gate"),
+            listOf("zeros", 16L)
         ),
         if (appleP != null) listOf(listOf("align16"), listOf("lbl", "rt_pal_futex_table"), listOf("zeros", 8192L)) else null
     )

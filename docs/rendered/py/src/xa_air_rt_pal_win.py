@@ -3117,6 +3117,7 @@ def xa_air_rt_pal_win_init_and_attach():
                 [sym("trunc"), sym("i8"), 0]
             ],
             [sym("store-rel"), sym("i64"), [sym("i64->ptr"), [sym("sym-addr"), "rt_lib_init_state"]], 0, 1],
+            [sym("call-void"), "rt_lib_leaf_gate_upd", -4, 1],
             [sym("ret"), 0]
         ],
         [
@@ -3438,6 +3439,7 @@ def xa_air_rt_pal_win_shutdown_and_error():
                     [sym("!="), sym("st"), 1],
                     [
                         sym("progn"),
+                        [sym("call-void"), "rt_lib_leaf_gate_upd", -2, 0],
                         [sym("store-rel"), sym("i64"), [sym("i64->ptr"), [sym("sym-addr"), "rt_lib_init_state"]], 0, -2],
                         [sym("call-void"), "rt_lib_lock_release"],
                         [sym("ret"), 0]
@@ -3452,6 +3454,7 @@ def xa_air_rt_pal_win_shutdown_and_error():
                     ],
                     [sym("progn"), [sym("call-void"), "rt_lib_lock_release"], [sym("ret"), -1]]
                 ],
+                [sym("call-void"), "rt_lib_leaf_gate_upd", -2, 0],
                 [sym("store-rel"), sym("i64"), [sym("i64->ptr"), [sym("sym-addr"), "rt_lib_init_state"]], 0, -2],
                 [
                     sym("let"),

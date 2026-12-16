@@ -4976,7 +4976,9 @@ func xaAirM4bOptLFnPre(_ fn0: Any?) -> Any? {
             }
         }())
         if (xaAirVHasAttrP(xaAirFnAttrs(f2), "opt-size")) != nil {
-            let f4 = xaAirOptKbLo32Fn(xaAirOptLO2PostPre(xaAirOptLO2Pre(f2)))
+            let f2p = xaAirOptLO2Pre(f2)
+            let f2l = (cyc != nil ? xaAirOptLoopFn(f2p) : f2p)
+            let f4 = xaAirOptKbLo32Fn(xaAirOptLO2PostPre((f2l == f2p ? f2p : xaAirOptR8FoldIdxMemFn(f2l))))
             return xaAirOptLCseImm64Fn((cyc != nil ? xaAirOptLHoistImm64Fn(f4) : f4))
         } else if cyc != nil {
             return xaAirOptLCseImm64Fn(xaAirOptLHoistImm64Fn(xaAirOptKbLo32Fn(xaAirOptLO2PostPre(xaAirOptBwFn(xaAirOptLoopFn(xaAirOptLO2Pre(xaAirOptLUnrollScanFn(f2))))))))

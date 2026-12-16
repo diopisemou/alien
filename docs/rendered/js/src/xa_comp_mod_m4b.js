@@ -5029,7 +5029,9 @@ function xaAirM4bOptLFnPre(fn0) {
         : f1
     );
     if (al_truthy(xaAirVHasAttrP(xaAirFnAttrs(f2), "opt-size"))) {
-      const f4 = xaAirOptKbLo32Fn(xaAirOptLO2PostPre(xaAirOptLO2Pre(f2)));
+      const f2p = xaAirOptLO2Pre(f2);
+      const f2l = (al_truthy(cyc) ? xaAirOptLoopFn(f2p) : f2p);
+      const f4 = xaAirOptKbLo32Fn(xaAirOptLO2PostPre((al_eq(f2l, f2p) ? f2p : xaAirOptR8FoldIdxMemFn(f2l))));
       return xaAirOptLCseImm64Fn((al_truthy(cyc) ? xaAirOptLHoistImm64Fn(f4) : f4));
     } else if (al_truthy(cyc)) {
       return xaAirOptLCseImm64Fn(xaAirOptLHoistImm64Fn(xaAirOptKbLo32Fn(xaAirOptLO2PostPre(xaAirOptBwFn(xaAirOptLoopFn(xaAirOptLO2Pre(xaAirOptLUnrollScanFn(f2))))))));

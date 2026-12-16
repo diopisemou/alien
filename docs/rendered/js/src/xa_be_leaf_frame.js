@@ -3280,6 +3280,7 @@ function xaBeX64LeafUSigP(params, retTy, win64P) {
     (al_equal(retTy, "i64") ||
       al_equal(retTy, "int") ||
       al_equal(retTy, "u64") ||
+      al_equal(retTy, "c-ptr") ||
       al_equal(retTy, "i32") ||
       al_equal(retTy, "u32") ||
       al_equal(retTy, "bool") ||
@@ -4219,13 +4220,13 @@ function xaBeX64LeafFinalScan(code, i, lbls, d, epiN, bail, slow) {
 }
 
 /**
- * Assemble the three-symbol x86-64 leaf of export c-sym (Section 3.6): `c-sym` (frameless guard: the RIP-relative
- * `rt_lib_init_state` load first, then each per-tag entry check ending in its own flag-setting op and `jne
- * xa_lf_slow_<c-sym>`, so an argument that fails its entry check leaves after that check alone (the Section 6.3
- * forced-slow no-regression rule), then `init_state ^ 1`, `rt_lib_err_active`, and the `rt_lib_init_errbuf` byte OR-ed
- * into r11 with the final `jne`; the checks use r11/r10/rax/r9 (r9 only on SysV) and never touch an argument register;
- * Tier 1 then packs the arguments), `xa_lf_fast_<c-sym>` (the clone record's fast body), and `xa_lf_slow_<c-sym>` (the
- * general trampoline), contiguous and in that order.
+ * Assemble the three-symbol x86-64 leaf of export c-sym (Section 3.6): `c-sym` (frameless guard: single RIP-relative
+ * `rt_lib_leaf_gate` load first [1 iff `init_state==1 && err_active==0 && init_errbuf[0]==0`], then each per-tag entry
+ * check ending in its own flag-setting op and `jne xa_lf_slow_<c-sym>`, so an argument that fails its entry check
+ * leaves after that check alone [the Section 6.3 forced-slow no-regression rule], then `cmpq $1, %r11; jne`; the
+ * checks use r11/r10/rax/r9 [r9 only on SysV] and never touch an argument register; Tier 1 then packs the arguments),
+ * `xa_lf_fast_<c-sym>` (the clone record's fast body), and `xa_lf_slow_<c-sym>` (the general trampoline), contiguous
+ * and in that order.
  */
 function xaBeX64LeafEmitTramp3(cSym, alienFn, params, retTy, onErr, cl, td, tags) {
   const eps = xaBeLeafEntryParams(params, tags);
@@ -4241,7 +4242,7 @@ function xaBeX64LeafEmitTramp3(cSym, alienFn, params, retTy, onErr, cl, td, tags
   );
   const g0 = (() => {
     const __th_1 = [[0n, cSym], [51n]];
-    return cons([16n, 11n, "rt_lib_init_state"], __th_1);
+    return cons([16n, 11n, "rt_lib_leaf_gate"], __th_1);
   })();
   const ga = (
     (!(stkCls === null))
@@ -4250,13 +4251,8 @@ function xaBeX64LeafEmitTramp3(cSym, alienFn, params, retTy, onErr, cl, td, tags
   );
   const g1 = (() => {
     const __th_1 = ga;
-    const __th_2 = cons([33n, 11n, 1n], __th_1);
-    const __th_3 = cons([16n, 0n, "rt_lib_err_active"], __th_2);
-    const __th_4 = cons([25n, 11n, 0n], __th_3);
-    const __th_5 = cons([16n, 10n, "rt_lib_init_errbuf"], __th_4);
-    const __th_6 = cons([31n, 10n, 255n], __th_5);
-    const __th_7 = cons([25n, 11n, 10n], __th_6);
-    return cons([5n, "ne", lSlow], __th_7);
+    const __th_2 = cons([10n, 11n, 1n], __th_1);
+    return cons([5n, "ne", lSlow], __th_2);
   })();
   const g2 = (al_truthy(rawP) ? g1 : ((!(stkCls === null)) ? xaBeX64LeafTagCls(stkCls, tags, win64P, g1) : xaBeX64LeafTagArgsTd(eps, 0n, 0n, 0n, win64P, g1)));
   if (al_equal(head(slow0), [0n, cSym])) {
@@ -4835,18 +4831,7 @@ function xaBeX64LeafZcTrampTry(d, flbl, idx, td) {
       xaTgtTcR15P(td0),
       xaFfiExpOnError(d)
     );
-    const g1 = [
-      [5n, "ne", lSlow],
-      [25n, 11n, 10n],
-      [31n, 10n, 255n],
-      [16n, 10n, "rt_lib_init_errbuf"],
-      [25n, 11n, 0n],
-      [16n, 0n, "rt_lib_err_active"],
-      [33n, 11n, 1n],
-      [16n, 11n, "rt_lib_init_state"],
-      [51n],
-      [0n, cSym]
-    ];
+    const g1 = [[5n, "ne", lSlow], [10n, 11n, 1n], [16n, 11n, "rt_lib_leaf_gate"], [51n], [0n, cSym]];
     const fast = xaBeX64LeafZcFastBody(cSym, head(m), tail(m));
     if (al_equal(head(slow0), [0n, cSym])) {
       return xaRevPrepend(g1, cons([51n], xaAppendFast(fast, cons([51n], cons([0n, lSlow], tail(slow0))))));

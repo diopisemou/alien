@@ -2875,15 +2875,25 @@ func xaBeA64TrampClearErrOnto(libP any, lseP any, done any, retry any, acc any) 
 			__th_1 := a0
 			__th_2 := alCons([]any{alSym("movn"), 16, 0, 0}, __th_1)
 			__th_3 := alCons([]any{alSym("ldaddal-x"), 16, 31, 17}, __th_2)
-			return alCons([]any{alSym("lbl"), done}, __th_3)
+			__th_4 := alCons([]any{alSym("adr-lbl"), 17, "rt_lib_leaf_gate"}, __th_3)
+			__th_5 := alCons([]any{alSym("movn"), 16, 3, 0}, __th_4)
+			__th_6 := alCons([]any{alSym("ldaddal-x"), 16, 31, 17}, __th_5)
+			return alCons([]any{alSym("lbl"), done}, __th_6)
 		} else {
+			retry2 := alCat(retry, "_g")
 			__th_1 := a0
 			__th_2 := alCons([]any{alSym("lbl"), retry}, __th_1)
 			__th_3 := alCons([]any{alSym("ldaxr-x"), 16, 17}, __th_2)
 			__th_4 := alCons([]any{alSym("sub-i"), 16, 16, 1}, __th_3)
 			__th_5 := alCons([]any{alSym("stlxr-x"), 9, 16, 17}, __th_4)
 			__th_6 := alCons([]any{alSym("cbnz"), 9, retry}, __th_5)
-			return alCons([]any{alSym("lbl"), done}, __th_6)
+			__th_7 := alCons([]any{alSym("adr-lbl"), 17, "rt_lib_leaf_gate"}, __th_6)
+			__th_8 := alCons([]any{alSym("lbl"), retry2}, __th_7)
+			__th_9 := alCons([]any{alSym("ldaxr-x"), 16, 17}, __th_8)
+			__th_10 := alCons([]any{alSym("sub-i"), 16, 16, 4}, __th_9)
+			__th_11 := alCons([]any{alSym("stlxr-x"), 9, 16, 17}, __th_10)
+			__th_12 := alCons([]any{alSym("cbnz"), 9, retry2}, __th_11)
+			return alCons([]any{alSym("lbl"), done}, __th_12)
 		}
 	}
 }

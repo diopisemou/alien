@@ -3123,6 +3123,7 @@ xa_be_x64_leaf_u_sig_p(Params, RetTy, Win64P) ->
     case ((RetTy =:= "i64") orelse
         (RetTy =:= "int") orelse
         (RetTy =:= "u64") orelse
+        (RetTy =:= "c-ptr") orelse
         (RetTy =:= "i32") orelse
         (RetTy =:= "u32") orelse
         (RetTy =:= "bool") orelse
@@ -4322,13 +4323,13 @@ xa_be_x64_leaf_final_scan(Code, I, Lbls, D, EpiN, Bail, Slow) ->
             end
     end.
 
-%% Assemble the three-symbol x86-64 leaf of export c-sym (Section 3.6): `c-sym` (frameless guard: the RIP-relative
-%% `rt_lib_init_state` load first, then each per-tag entry check ending in its own flag-setting op and `jne
-%% xa_lf_slow_<c-sym>`, so an argument that fails its entry check leaves after that check alone (the Section 6.3
-%% forced-slow no-regression rule), then `init_state ^ 1`, `rt_lib_err_active`, and the `rt_lib_init_errbuf` byte OR-ed
-%% into r11 with the final `jne`; the checks use r11/r10/rax/r9 (r9 only on SysV) and never touch an argument register;
-%% Tier 1 then packs the arguments), `xa_lf_fast_<c-sym>` (the clone record's fast body), and `xa_lf_slow_<c-sym>` (the
-%% general trampoline), contiguous and in that order.
+%% Assemble the three-symbol x86-64 leaf of export c-sym (Section 3.6): `c-sym` (frameless guard: single RIP-relative
+%% `rt_lib_leaf_gate` load first [1 iff `init_state==1 && err_active==0 && init_errbuf[0]==0`], then each per-tag entry
+%% check ending in its own flag-setting op and `jne xa_lf_slow_<c-sym>`, so an argument that fails its entry check
+%% leaves after that check alone [the Section 6.3 forced-slow no-regression rule], then `cmpq $1, %r11; jne`; the
+%% checks use r11/r10/rax/r9 [r9 only on SysV] and never touch an argument register; Tier 1 then packs the arguments),
+%% `xa_lf_fast_<c-sym>` (the clone record's fast body), and `xa_lf_slow_<c-sym>` (the general trampoline), contiguous
+%% and in that order.
 xa_be_x64_leaf_emit_tramp3(CSym, AlienFn, Params, RetTy, OnErr, Cl, Td, Tags) ->
     Eps = xa_be_leaf_entry_params(Params, Tags),
     Win64P = case (not (Td =:= nil orelse Td =:= [])) of true -> xa_tgt_win64_abi_p(Td); false -> nil end,
@@ -4345,7 +4346,7 @@ xa_be_x64_leaf_emit_tramp3(CSym, AlienFn, Params, RetTy, OnErr, Cl, Td, Tags) ->
     end,
     G0 = begin
         _Th1 = [[0, CSym], [51]],
-        al_cons([16, 11, "rt_lib_init_state"], _Th1)
+        al_cons([16, 11, "rt_lib_leaf_gate"], _Th1)
     end,
     Ga = case (not (StkCls =:= nil orelse StkCls =:= [])) of
         true -> xa_be_x64_leaf_chk_cls(StkCls, Tags, Win64P, LSlow, G0);
@@ -4353,13 +4354,8 @@ xa_be_x64_leaf_emit_tramp3(CSym, AlienFn, Params, RetTy, OnErr, Cl, Td, Tags) ->
     end,
     G1 = begin
         _Th1_1 = Ga,
-        _Th2 = al_cons([33, 11, 1], _Th1_1),
-        _Th3 = al_cons([16, 0, "rt_lib_err_active"], _Th2),
-        _Th4 = al_cons([25, 11, 0], _Th3),
-        _Th5 = al_cons([16, 10, "rt_lib_init_errbuf"], _Th4),
-        _Th6 = al_cons([31, 10, 255], _Th5),
-        _Th7 = al_cons([25, 11, 10], _Th6),
-        al_cons([5, "ne", LSlow], _Th7)
+        _Th2 = al_cons([10, 11, 1], _Th1_1),
+        al_cons([5, "ne", LSlow], _Th2)
     end,
     G2 = case al_truthy(RawP) of
         true -> G1;
@@ -4943,18 +4939,7 @@ xa_be_x64_leaf_zc_tramp_try(D, Flbl, Idx, Td) ->
                 xa_tgt_tc_r15_p(Td0),
                 xa_ffi_exp_on_error(D)
             ),
-            G1 = [
-                [5, "ne", LSlow],
-                [25, 11, 10],
-                [31, 10, 255],
-                [16, 10, "rt_lib_init_errbuf"],
-                [25, 11, 0],
-                [16, 0, "rt_lib_err_active"],
-                [33, 11, 1],
-                [16, 11, "rt_lib_init_state"],
-                [51],
-                [0, CSym]
-            ],
+            G1 = [[5, "ne", LSlow], [10, 11, 1], [16, 11, "rt_lib_leaf_gate"], [51], [0, CSym]],
             Fast = xa_be_x64_leaf_zc_fast_body(CSym, al_car(M), al_cdr(M)),
             case (al_car(Slow0) =:= [0, CSym]) of
                 true -> xa_rev_prepend(G1, al_cons([51], xa_append_fast(Fast, [[51] | al_cons([0, LSlow], al_cdr(Slow0))])));

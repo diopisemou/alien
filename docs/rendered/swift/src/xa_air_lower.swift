@@ -4315,7 +4315,10 @@ func xaAirH2lEmitGenCmp(_ info: Any?, _ aOp: Any?, _ bOp: Any?, _ dst: Any?, _ a
         return xaAirH2lEmitFixVsBiCmp(lcmp, rtLbl, aOp, aFix, aOp, bOp, bBi, true, dst, st)
     } else if (aBi != nil && bFix != nil) {
         return xaAirH2lEmitFixVsBiCmp(lcmp, rtLbl, bOp, bFix, aOp, bOp, aBi, nil, dst, st)
-    } else if (xaAirH2lStSzP(st) != nil && !(xaAirH2lStSzWasmP(st) != nil) && !(aFix != nil && bFix != nil)) {
+    } else if (xaAirH2lStSzP(st) != nil &&
+        !(xaAirH2lStSzWasmP(st) != nil) &&
+        !(xaAirH2lStSzExpP(st) != nil) &&
+        !(aFix != nil && bFix != nil)) {
         return xaAirH2lEmitGenCmpRt(rtLbl, aOp, bOp, dst, st)
     } else if bBi != nil {
         return xaAirH2lEmitFixVsBiCmp(lcmp, rtLbl, aOp, aFix, aOp, bOp, bBi, true, dst, st)

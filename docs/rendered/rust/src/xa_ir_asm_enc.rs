@@ -4239,7 +4239,10 @@ pub fn xa_rt_bss_buffer_p(lbl: Val) -> Val {
                                                     (lbl == "rt_pal_futex_table") ||
                                                     (
                                                         (lbl == "rt_lib_init_errbuf") ||
-                                                        ((lbl == "rt_lib_pool_thr") || ((lbl == "rt_slab_pool") || (lbl == "xa_qs_cells")))
+                                                        (
+                                                            (lbl == "rt_lib_leaf_gate") ||
+                                                            ((lbl == "rt_lib_pool_thr") || ((lbl == "rt_slab_pool") || (lbl == "xa_qs_cells")))
+                                                        )
                                                     )
                                                 )
                                             )

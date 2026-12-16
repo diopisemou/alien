@@ -4237,50 +4237,52 @@ def xa_air_opt_loop_phase_c(kind, fn, done, cnt: int, left: int, cache):
 # serve those loops better, rewrote nothing), strength-reduction and unrolling phases: returns (fn count). Phases share
 # one function context while none of them rewrites the function (xa-air-opt-loop-fcx-c).
 def xa_air_opt_loop_phases(fn):
+    sz_p = xa_air_opt_licm_tag_p(xa_air_fn_attrs(fn), "opt-size")
     fx0 = xa_air_opt_loop_fcx(fn)
-    f0 = (fn if (fx0 is None) else xa_air_opt_loop_prop_facts_fx(fn, fx0))
-    p1 = xa_air_opt_loop_phase_c(sym("bce"), f0, {}, 0, 6, (cons(fn, fx0) if al_eq(f0, fn) else None))
-    f1a = (xa_air_opt_l_fn_core(nth(0, p1)) if (nth(2, p1) > 0) else nth(0, p1))
-    f1b = (xa_word_l_bce_sar_fn(f1a) if (nth(2, p1) > 0) else f1a)
-    f1 = (f1a if al_eq(f1b, f1a) else xa_air_opt_l_fn_core(f1b))
-    no_vec = al_or(
-        xa_air_opt_licm_tag_p(xa_air_fn_attrs(f1), "no-loop-vec"),
-        lambda: xa_air_opt_licm_tag_p(xa_air_fn_attrs(f1), "opt-size")
-    )
-    pv = (
-        [f1, nth(1, p1), nth(2, p1)]
-        if al_truthy(no_vec)
-        else xa_air_opt_loop_vec_phase_all(f1, nth(1, p1), nth(2, p1), 4)
-    )
-    vd = al_bool((nth(2, pv) > nth(2, p1)))
-    f2 = (xa_air_opt_l_fn_core(nth(0, pv)) if al_truthy(vd) else nth(0, pv))
-    pm = (
-        [f2, nth(1, pv), nth(2, pv), None]
-        if al_truthy(vd)
-        else xa_air_opt_loop_phase_c(sym("mbce"), f2, nth(1, pv), nth(2, pv), 6, nth(3, p1))
-    )
-    f3 = (xa_air_opt_l_fn_core(nth(0, pm)) if (nth(2, pm) > nth(2, pv)) else nth(0, pm))
-    b3 = xa_air_fn_blocks(f3)
-    pw = (
-        xa_air_opt_loop_phase_c(sym("wbce"), f3, nth(1, pm), nth(2, pm), 6, (nth(3, pm) if al_eq(f3, nth(0, pm)) else None))
-        if (vecp(b3) and
-            al_truthy(xa_air_pwf_any_probe_p(b3, 0, al_len(b3))) and
-            (not al_truthy(xa_air_opt_loop_wbce_skip_ptw_p(f3))))
-        else [f3, nth(1, pm), nth(2, pm), (nth(3, pm) if al_eq(f3, nth(0, pm)) else None)]
-    )
-    f4 = (xa_air_opt_l_fn_core(nth(0, pw)) if (nth(2, pw) > nth(2, pm)) else nth(0, pw))
-    p2 = xa_air_opt_loop_phase_c(sym("lsr"), f4, nth(1, pw), nth(2, pw), 6, (nth(3, pw) if al_eq(f4, nth(0, pw)) else None))
-    f5 = nth(0, p2)
-    no_unroll = al_or(
-        xa_air_opt_licm_tag_p(xa_air_fn_attrs(f5), "opt-size"),
-        lambda: xa_air_opt_licm_tag_p(xa_air_fn_attrs(f5), "wasm-compact")
-    )
-    p3 = (
-        p2
-        if al_truthy(no_unroll)
-        else xa_air_opt_loop_phase_c(sym("unroll"), f5, nth(1, p2), nth(2, p2), 6, nth(3, p2))
-    )
-    return [nth(0, p3), nth(2, p3)]
+    if al_truthy(sz_p):
+        if (fx0 is None):
+            return [fn, 0]
+        else:
+            p2 = xa_air_opt_loop_phase_c(sym("lsr"), fn, {}, 0, 3, cons(fn, fx0))
+            return [nth(0, p2), nth(2, p2)]
+    else:
+        f0 = (fn if (fx0 is None) else xa_air_opt_loop_prop_facts_fx(fn, fx0))
+        p1 = xa_air_opt_loop_phase_c(sym("bce"), f0, {}, 0, 6, (cons(fn, fx0) if al_eq(f0, fn) else None))
+        f1a = (xa_air_opt_l_fn_core(nth(0, p1)) if (nth(2, p1) > 0) else nth(0, p1))
+        f1b = (xa_word_l_bce_sar_fn(f1a) if (nth(2, p1) > 0) else f1a)
+        f1 = (f1a if al_eq(f1b, f1a) else xa_air_opt_l_fn_core(f1b))
+        no_vec = xa_air_opt_licm_tag_p(xa_air_fn_attrs(f1), "no-loop-vec")
+        pv = (
+            [f1, nth(1, p1), nth(2, p1)]
+            if al_truthy(no_vec)
+            else xa_air_opt_loop_vec_phase_all(f1, nth(1, p1), nth(2, p1), 4)
+        )
+        vd = al_bool((nth(2, pv) > nth(2, p1)))
+        f2 = (xa_air_opt_l_fn_core(nth(0, pv)) if al_truthy(vd) else nth(0, pv))
+        pm = (
+            [f2, nth(1, pv), nth(2, pv), None]
+            if al_truthy(vd)
+            else xa_air_opt_loop_phase_c(sym("mbce"), f2, nth(1, pv), nth(2, pv), 6, nth(3, p1))
+        )
+        f3 = (xa_air_opt_l_fn_core(nth(0, pm)) if (nth(2, pm) > nth(2, pv)) else nth(0, pm))
+        b3 = xa_air_fn_blocks(f3)
+        pw = (
+            xa_air_opt_loop_phase_c(sym("wbce"), f3, nth(1, pm), nth(2, pm), 6, (nth(3, pm) if al_eq(f3, nth(0, pm)) else None))
+            if (vecp(b3) and
+                al_truthy(xa_air_pwf_any_probe_p(b3, 0, al_len(b3))) and
+                (not al_truthy(xa_air_opt_loop_wbce_skip_ptw_p(f3))))
+            else [f3, nth(1, pm), nth(2, pm), (nth(3, pm) if al_eq(f3, nth(0, pm)) else None)]
+        )
+        f4 = (xa_air_opt_l_fn_core(nth(0, pw)) if (nth(2, pw) > nth(2, pm)) else nth(0, pw))
+        p2 = xa_air_opt_loop_phase_c(sym("lsr"), f4, nth(1, pw), nth(2, pw), 6, (nth(3, pw) if al_eq(f4, nth(0, pw)) else None))
+        f5 = nth(0, p2)
+        no_unroll = xa_air_opt_licm_tag_p(xa_air_fn_attrs(f5), "wasm-compact")
+        p3 = (
+            p2
+            if al_truthy(no_unroll)
+            else xa_air_opt_loop_phase_c(sym("unroll"), f5, nth(1, p2), nth(2, p2), 6, nth(3, p2))
+        )
+        return [nth(0, p3), nth(2, p3)]
 
 # Public AIR-L loop pass: loop BCE versioning, IV strength reduction and selective unrolling on `loop-opt`
 # functions, followed by the AIR-L core cleanup and LICM. Returns the input function unchanged when nothing applies.
@@ -4299,9 +4301,10 @@ def xa_air_opt_loop_fn(fn):
     elif al_truthy(xa_air_opt_rpo_has_hcase_p(xa_air_opt_licm_iota(0, nb, None), blocks)):
         return fn
     else:
-        r = ([fn, 0] if (nb > 600) else xa_air_opt_loop_phases(fn))
+        sz_p = xa_air_opt_licm_tag_p(xa_air_fn_attrs(fn), "opt-size")
+        r = ([fn, 0] if (nb > (80 if al_truthy(sz_p) else 600)) else xa_air_opt_loop_phases(fn))
         f1 = (fn if al_num_eq(nth(1, r), 0) else xa_word_loop_post_opt(nth(0, r)))
-        f2 = xa_air_opt_r3_ml_loop_fn(f1)
+        f2 = (f1 if al_truthy(sz_p) else xa_air_opt_r3_ml_loop_fn(f1))
         if al_eq(f2, f1):
             return f1
         else:

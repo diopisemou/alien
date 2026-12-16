@@ -4091,6 +4091,7 @@ func xaAirRtPalWinInitAndAttach() any {
 				0,
 				1,
 			},
+			[]any{alSym("call-void"), "rt_lib_leaf_gate_upd", -4, 1},
 			[]any{alSym("ret"), 0},
 		},
 		[]any{
@@ -4539,6 +4540,7 @@ func xaAirRtPalWinShutdownAndError() any {
 					[]any{alSym("!="), alSym("st"), 1},
 					[]any{
 						alSym("progn"),
+						[]any{alSym("call-void"), "rt_lib_leaf_gate_upd", -2, 0},
 						[]any{
 							alSym("store-rel"),
 							alSym("i64"),
@@ -4564,6 +4566,7 @@ func xaAirRtPalWinShutdownAndError() any {
 					},
 					[]any{alSym("progn"), []any{alSym("call-void"), "rt_lib_lock_release"}, []any{alSym("ret"), -1}},
 				},
+				[]any{alSym("call-void"), "rt_lib_leaf_gate_upd", -2, 0},
 				[]any{
 					alSym("store-rel"),
 					alSym("i64"),

@@ -7343,6 +7343,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     al_equal(lbl, "rt_uring_tab") ||
     al_equal(lbl, "rt_pal_futex_table") ||
     al_equal(lbl, "rt_lib_init_errbuf") ||
+    al_equal(lbl, "rt_lib_leaf_gate") ||
     al_equal(lbl, "rt_lib_pool_thr") ||
     al_equal(lbl, "rt_slab_pool") ||
     al_equal(lbl, "xa_qs_cells"));

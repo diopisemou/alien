@@ -3728,13 +3728,8 @@ inline std::string al_string_downcase(std::string s) {
   const auto g0 = xa_rev_prepend(
     al_list(
       al_list(int64_t{0}, c_sym),
-      al_list(int64_t{16}, int64_t{11}, "rt_lib_init_state"),
-      al_list(int64_t{33}, int64_t{11}, int64_t{1}),
-      al_list(int64_t{16}, int64_t{10}, "rt_lib_err_active"),
-      al_list(int64_t{25}, int64_t{11}, int64_t{10}),
-      al_list(int64_t{16}, int64_t{10}, "rt_lib_init_errbuf"),
-      al_list(int64_t{31}, int64_t{10}, int64_t{255}),
-      al_list(int64_t{25}, int64_t{11}, int64_t{10})
+      al_list(int64_t{16}, int64_t{11}, "rt_lib_leaf_gate"),
+      al_list(int64_t{10}, int64_t{11}, int64_t{1})
     ),
     nullptr
   );

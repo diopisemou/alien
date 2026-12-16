@@ -5327,7 +5327,9 @@ fun xaAirM4bOptLFnPre(fn0: Any?): Any? {
         }
         when {
             (xaAirVHasAttrP(xaAirFnAttrs(f2), "opt-size")) != null -> {
-                val f4 = xaAirOptKbLo32Fn(xaAirOptLO2PostPre(xaAirOptLO2Pre(f2)))
+                val f2p = xaAirOptLO2Pre(f2)
+                val f2l = if (cyc != null) xaAirOptLoopFn(f2p) else f2p
+                val f4 = xaAirOptKbLo32Fn(xaAirOptLO2PostPre(if (f2l == f2p) f2p else xaAirOptR8FoldIdxMemFn(f2l)))
                 return xaAirOptLCseImm64Fn(if (cyc != null) xaAirOptLHoistImm64Fn(f4) else f4)
             }
             cyc != null -> {

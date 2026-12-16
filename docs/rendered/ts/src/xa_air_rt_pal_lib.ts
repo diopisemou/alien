@@ -76,27 +76,44 @@ function xaAirRtPalLibLifecycleState(): unknown {
             sym("$x9"),
             [sym("dst"), [sym("sym-addr"), "rt_lib_init_errbuf"], sym("i"), 0n],
             [
-              sym("$x12"),
-              sym("src_i"),
+              sym("if"),
               [
-                sym("while"),
-                [sym("<"), sym("i"), 255n],
+                sym("and"),
+                [sym("!="), sym("src_i"), 0n],
                 [
-                  sym("let"),
-                  [
-                    [
-                      sym("b"),
-                      sym("i8"),
-                      [sym("load"), sym("i8"), [sym("i64->ptr"), [sym("+"), sym("src_i"), sym("i")]], 0n]
-                    ]
-                  ],
-                  [sym("$x13"), [sym("zext"), sym("i64"), sym("b")], [sym("break")]],
-                  [sym("store"), sym("i8"), [sym("i64->ptr"), [sym("+"), sym("dst"), sym("i")]], 0n, sym("b")],
-                  [sym("set!"), sym("i"), [sym("+"), sym("i"), 1n]]
+                  sym("!="),
+                  [sym("zext"), sym("i64"), [sym("load"), sym("i8"), [sym("i64->ptr"), sym("src_i")], 0n]],
+                  0n
                 ]
+              ],
+              [
+                sym("progn"),
+                [sym("call-void"), "rt_lib_leaf_gate_upd", -1n, 2n],
+                [
+                  sym("while"),
+                  [sym("<"), sym("i"), 255n],
+                  [
+                    sym("let"),
+                    [
+                      [
+                        sym("b"),
+                        sym("i8"),
+                        [sym("load"), sym("i8"), [sym("i64->ptr"), [sym("+"), sym("src_i"), sym("i")]], 0n]
+                      ]
+                    ],
+                    [sym("$x13"), [sym("zext"), sym("i64"), sym("b")], [sym("break")]],
+                    [sym("store"), sym("i8"), [sym("i64->ptr"), [sym("+"), sym("dst"), sym("i")]], 0n, sym("b")],
+                    [sym("set!"), sym("i"), [sym("+"), sym("i"), 1n]]
+                  ]
+                ],
+                [sym("$x4"), [sym("i64->ptr"), [sym("+"), sym("dst"), sym("i")]], 0n, 0n]
+              ],
+              [
+                sym("progn"),
+                [sym("$x4"), [sym("i64->ptr"), sym("dst")], 0n, 0n],
+                [sym("call-void"), "rt_lib_leaf_gate_upd", -3n, 0n]
               ]
-            ],
-            [sym("$x4"), [sym("i64->ptr"), [sym("+"), sym("dst"), sym("i")]], 0n, 0n]
+            ]
           ]
         ]
       ]
@@ -1111,13 +1128,18 @@ function xaAirRtPalLibInitAndAttach(): unknown {
                             0n,
                             [sym("trunc"), sym("i8"), 0n]
                           ],
-                          [sym("$x48"), [sym("sym-addr"), "rt_lib_init_state"], 0n, 1n]
+                          [sym("$x48"), [sym("sym-addr"), "rt_lib_init_state"], 0n, 1n],
+                          [sym("call-void"), "rt_lib_leaf_gate_upd", -4n, 1n]
                         ],
                         [
-                          sym("$x48"),
-                          [sym("sym-addr"), "rt_lib_init_state"],
-                          0n,
-                          [sym("if"), [sym("=="), sym("rc"), -4n], 0n, sym("rc")]
+                          sym("progn"),
+                          [sym("call-void"), "rt_lib_leaf_gate_upd", -2n, 0n],
+                          [
+                            sym("$x48"),
+                            [sym("sym-addr"), "rt_lib_init_state"],
+                            0n,
+                            [sym("if"), [sym("=="), sym("rc"), -4n], 0n, sym("rc")]
+                          ]
                         ]
                       ],
                       [sym("call-void"), "rt_lib_lock_release"],
@@ -2566,6 +2588,7 @@ function xaAirRtPalLibShutdownAndError(): unknown {
               [sym("=="), sym("st"), 0n],
               [
                 sym("progn"),
+                [sym("call-void"), "rt_lib_leaf_gate_upd", -2n, 0n],
                 [sym("$x48"), [sym("sym-addr"), "rt_lib_init_state"], 0n, -2n],
                 [sym("call-void"), "rt_lib_lock_release"],
                 [sym("ret"), 0n]
@@ -2591,6 +2614,7 @@ function xaAirRtPalLibShutdownAndError(): unknown {
                 ],
                 [sym("progn"), [sym("call-void"), "rt_lib_lock_release"], [sym("ret"), -1n]]
               ],
+              [sym("call-void"), "rt_lib_leaf_gate_upd", -2n, 0n],
               [sym("$x48"), [sym("sym-addr"), "rt_lib_init_state"], 0n, -2n],
               [sym("call-void"), "rt_lib_lock_release"],
               [sym("ret"), 0n]
@@ -2598,6 +2622,7 @@ function xaAirRtPalLibShutdownAndError(): unknown {
             [
               sym("$x11"),
               [sym("=="), sym("st"), -3n],
+              [sym("call-void"), "rt_lib_leaf_gate_upd", -2n, 0n],
               [sym("$x48"), [sym("sym-addr"), "rt_lib_init_state"], 0n, 4n],
               [sym("call-void"), "rt_lib_lock_release"],
               [
@@ -2631,6 +2656,7 @@ function xaAirRtPalLibShutdownAndError(): unknown {
               ],
               [sym("progn"), [sym("call-void"), "rt_lib_lock_release"], [sym("ret"), -1n]]
             ],
+            [sym("call-void"), "rt_lib_leaf_gate_upd", -2n, 0n],
             [sym("$x48"), [sym("sym-addr"), "rt_lib_init_state"], 0n, 3n],
             [sym("call-void"), "rt_lib_lock_release"]
           ],
@@ -2650,10 +2676,12 @@ function xaAirRtPalLibShutdownAndError(): unknown {
                 ]
               ],
               [sym("$x48"), [sym("sym-addr"), "rt_lib_init_state"], 0n, 1n],
+              [sym("call-void"), "rt_lib_leaf_gate_upd", -1n, 1n],
               [sym("call-void"), "rt_lib_lock_release"],
               [sym("ret"), -1n]
             ]
           ],
+          [sym("call-void"), "rt_lib_leaf_gate_upd", -2n, 0n],
           [sym("$x48"), [sym("sym-addr"), "rt_lib_init_state"], 0n, -2n],
           [
             sym("let"),

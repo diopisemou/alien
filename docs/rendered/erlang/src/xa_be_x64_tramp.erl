@@ -2826,7 +2826,10 @@ xa_be_x64_tramp_clear_err_onto(LSkip, Acc) ->
     _Th1 = Acc,
     _Th2 = xa_be_x64_tramp_emit_const("70 11 70048;28 11 11", _Th1),
     _Th3 = al_cons([5, "e", LSkip], _Th2),
-    _Th4 = xa_be_x64_tramp_emit_const("150 70048 0;15 11 rt_lib_err_active;4 10 -1;72 11 0 10", _Th3),
+    _Th4 = xa_be_x64_tramp_emit_const(
+        "150 70048 0;15 11 rt_lib_err_active;4 10 -1;72 11 0 10;15 11 rt_lib_leaf_gate;4 10 -4;72 11 0 10",
+        _Th3
+    ),
     al_cons([0, LSkip], _Th4).
 
 % local

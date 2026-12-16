@@ -5910,7 +5910,9 @@ func xaAirM4bOptLFnPre(fn0 any) any {
 			}
 		}()
 		if alTruthy(xaAirVHasAttrP(xaAirFnAttrs(f2), "opt-size")) {
-			f4 := xaAirOptKbLo32Fn(xaAirOptLO2PostPre(xaAirOptLO2Pre(f2)))
+			f2p := xaAirOptLO2Pre(f2)
+			f2l := func() any { if alTruthy(cyc) { return xaAirOptLoopFn(f2p) }; return f2p }()
+			f4 := xaAirOptKbLo32Fn(xaAirOptLO2PostPre(func() any { if alEq(f2l, f2p) { return f2p }; return xaAirOptR8FoldIdxMemFn(f2l) }()))
 			return xaAirOptLCseImm64Fn(func() any { if alTruthy(cyc) { return xaAirOptLHoistImm64Fn(f4) }; return f4 }())
 		} else if alTruthy(cyc) {
 			return xaAirOptLCseImm64Fn(xaAirOptLHoistImm64Fn(xaAirOptKbLo32Fn(xaAirOptLO2PostPre(xaAirOptBwFn(xaAirOptLoopFn(xaAirOptLO2Pre(xaAirOptLUnrollScanFn(f2))))))))

@@ -6011,13 +6011,26 @@ xa_air_h2l_fn_core(Fn, FnBase, DataMap) ->
     WasmP = xa_air_v_has_attr_p(Fattrs, "tgt-wasm"),
     O2P = case (al_truthy(SzP) andalso al_truthy(WasmP)) of
         true -> 'size-wasm';
-        false -> case al_truthy(SzP) of
-            true -> size;
-            false -> case (al_truthy(WasmP) andalso al_truthy(xa_air_v_has_attr_p(Fattrs, "loop-opt"))) of
-                true -> 'o2-wasm';
-                false -> case al_truthy(xa_air_v_has_attr_p(Fattrs, "loop-opt")) of
-                    true -> true;
-                    false -> nil
+        false -> case (al_truthy(SzP) andalso
+            (al_truthy(xa_air_v_has_attr_p(Fattrs, "ffi-export")) orelse
+                al_truthy(xa_air_v_has_attr_p(Fattrs, "leaf-exp"))) andalso
+            (Nb =< 3) andalso
+            (xa_air_opt_h_inline_count_insts_blks(Blocks, 0, Nb, 0) =< 12)) of
+            true -> 'size-exp';
+            false -> case (al_truthy(SzP) andalso
+                (Nb =< 14) andalso
+                (not al_truthy(xa_air_opt_h_inline_acyclic_p(Blocks, Blkidx))) andalso
+                (xa_air_opt_h_inline_count_insts_blks(Blocks, 0, Nb, 0) =< 80)) of
+                true -> 'size-loop';
+                false -> case al_truthy(SzP) of
+                    true -> size;
+                    false -> case (al_truthy(WasmP) andalso al_truthy(xa_air_v_has_attr_p(Fattrs, "loop-opt"))) of
+                        true -> 'o2-wasm';
+                        false -> case al_truthy(xa_air_v_has_attr_p(Fattrs, "loop-opt")) of
+                            true -> true;
+                            false -> nil
+                        end
+                    end
                 end
             end
         end

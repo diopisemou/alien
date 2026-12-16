@@ -118,6 +118,7 @@ export function xaAirRtPalData(): unknown {
     [sym("data"), "rt_has_fsgsbase", "raw", 0n],
     [sym("data"), "rt_lib_pool_thr", "bytes", xaAirRtPalZeros(128n, null)],
     [sym("data"), "rt_lib_init_errbuf", "bytes", xaAirRtPalZeros(256n, null)],
+    [sym("data"), "rt_lib_leaf_gate", "bytes", xaAirRtPalZeros(16n, null)],
     [sym("data"), "rt_pal_futex_table", "bytes", xaAirRtPalZeros(8192n, null)],
     [sym("data"), "rt_d_ffi_slab_state", "raw", xaAirRtPalZeros(120n, null)],
     [sym("data"), "rt_d_sym_t", "string", "t"],

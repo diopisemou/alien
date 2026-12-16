@@ -2631,6 +2631,7 @@ pub fn xa_be_x64_leaf_u_sig_p(params: Val, ret_ty: Val, win64_p: Val) -> Val {
     if ((ret_ty == "i64") ||
             (ret_ty == "int") ||
             (ret_ty == "u64") ||
+            (ret_ty == "c-ptr") ||
             (ret_ty == "i32") ||
             (ret_ty == "u32") ||
             (ret_ty == "bool") ||
@@ -3542,13 +3543,13 @@ pub fn xa_be_x64_leaf_final_scan(code: Val, i: Val, lbls: Val, d: Val, epi_n: Va
     }
 }
 
-/// Assemble the three-symbol x86-64 leaf of export c-sym (Section 3.6): `c-sym` (frameless guard: the RIP-relative
-/// `rt_lib_init_state` load first, then each per-tag entry check ending in its own flag-setting op and `jne
-/// xa_lf_slow_<c-sym>`, so an argument that fails its entry check leaves after that check alone (the Section 6.3
-/// forced-slow no-regression rule), then `init_state ^ 1`, `rt_lib_err_active`, and the `rt_lib_init_errbuf` byte OR-ed
-/// into r11 with the final `jne`; the checks use r11/r10/rax/r9 (r9 only on SysV) and never touch an argument register;
-/// Tier 1 then packs the arguments), `xa_lf_fast_<c-sym>` (the clone record's fast body), and `xa_lf_slow_<c-sym>` (the
-/// general trampoline), contiguous and in that order.
+/// Assemble the three-symbol x86-64 leaf of export c-sym (Section 3.6): `c-sym` (frameless guard: single RIP-relative
+/// `rt_lib_leaf_gate` load first [1 iff `init_state==1 && err_active==0 && init_errbuf[0]==0`], then each per-tag entry
+/// check ending in its own flag-setting op and `jne xa_lf_slow_<c-sym>`, so an argument that fails its entry check
+/// leaves after that check alone [the Section 6.3 forced-slow no-regression rule], then `cmpq $1, %r11; jne`; the
+/// checks use r11/r10/rax/r9 [r9 only on SysV] and never touch an argument register; Tier 1 then packs the arguments),
+/// `xa_lf_fast_<c-sym>` (the clone record's fast body), and `xa_lf_slow_<c-sym>` (the general trampoline), contiguous
+/// and in that order.
 pub fn xa_be_x64_leaf_emit_tramp3(c_sym: Val, alien_fn: Val, params: Val, ret_ty: Val, on_err: Val, cl: Val, td: Val, tags: Val) -> Val {
     let eps = xa_be_leaf_entry_params(params, tags);
     let win64_p = (if (!td.is_none()) { xa_tgt_win64_abi_p(td) } else { None });
@@ -3563,7 +3564,7 @@ pub fn xa_be_x64_leaf_emit_tramp3(c_sym: Val, alien_fn: Val, params: Val, ret_ty
     };
     let g0 = {
         let __th_1 = vec![vec![0, c_sym], vec![51]];
-        cons(vec![16, 11, "rt_lib_init_state"], __th_1)
+        cons(vec![16, 11, "rt_lib_leaf_gate"], __th_1)
     };
     let ga = if (!stk_cls.is_none()) {
         xa_be_x64_leaf_chk_cls(stk_cls, tags, win64_p, l_slow, g0)
@@ -3575,13 +3576,8 @@ pub fn xa_be_x64_leaf_emit_tramp3(c_sym: Val, alien_fn: Val, params: Val, ret_ty
     };
     let g1 = {
         let __th_1 = ga;
-        let __th_2 = cons(vec![33, 11, 1], __th_1);
-        let __th_3 = cons(vec![16, 0, "rt_lib_err_active"], __th_2);
-        let __th_4 = cons(vec![25, 11, 0], __th_3);
-        let __th_5 = cons(vec![16, 10, "rt_lib_init_errbuf"], __th_4);
-        let __th_6 = cons(vec![31, 10, 255], __th_5);
-        let __th_7 = cons(vec![25, 11, 10], __th_6);
-        cons(vec![5, "ne", l_slow], __th_7)
+        let __th_2 = cons(vec![10, 11, 1], __th_1);
+        cons(vec![5, "ne", l_slow], __th_2)
     };
     let g2 = (if al_truthy(&(raw_p)) { g1 } else { (if (!stk_cls.is_none()) { xa_be_x64_leaf_tag_cls(stk_cls, tags, win64_p, g1) } else { xa_be_x64_leaf_tag_args_td(eps, 0, 0, 0, win64_p, g1) }) });
     if (head(slow0) == vec![0, c_sym]) {
@@ -4168,13 +4164,8 @@ pub fn xa_be_x64_leaf_zc_tramp_try(d: Val, flbl: Val, idx: Val, td: Val) -> Val 
         );
         let g1 = vec![
             vec![5, "ne", l_slow],
-            vec![25, 11, 10],
-            vec![31, 10, 255],
-            vec![16, 10, "rt_lib_init_errbuf"],
-            vec![25, 11, 0],
-            vec![16, 0, "rt_lib_err_active"],
-            vec![33, 11, 1],
-            vec![16, 11, "rt_lib_init_state"],
+            vec![10, 11, 1],
+            vec![16, 11, "rt_lib_leaf_gate"],
             vec![51],
             vec![0, c_sym]
         ];

@@ -1389,22 +1389,7 @@ def xa_be_x64_leaf_emit_tramp_tags(c_sym, alien_fn, params, ret_ty, on_err, clon
     )
     g0 = (
         lambda __th_1:
-            (
-                lambda __th_2:
-                    (
-                        lambda __th_3:
-                            (
-                                lambda __th_4:
-                                    (
-                                        lambda __th_5:
-                                            (
-                                                lambda __th_6:
-                                                    (lambda __th_7: cons([25, 11, 10], __th_7))(cons([31, 10, 255], __th_6))
-                                            )(cons([16, 10, "rt_lib_init_errbuf"], __th_5))
-                                    )(cons([25, 11, 10], __th_4))
-                            )(cons([16, 10, "rt_lib_err_active"], __th_3))
-                    )(cons([33, 11, 1], __th_2))
-            )(cons([16, 11, "rt_lib_init_state"], __th_1))
+            (lambda __th_2: cons([33, 11, 1], __th_2))(cons([16, 11, "rt_lib_leaf_gate"], __th_1))
     )([[0, c_sym]])
     g1 = cons([5, "ne", l_slow], xa_be_x64_leaf_chk_args_td(eps, win64_p, g0))
     g2 = xa_be_x64_leaf_tag_args_td(eps, 0, 0, 0, win64_p, g1)

@@ -3503,6 +3503,7 @@ fn xa_air_rt_pal_win_init_and_attach() -> Val {
                 0,
                 1
             ],
+            vec![sym("call-void"), "rt_lib_leaf_gate_upd", -4, 1],
             vec![sym("ret"), 0]
         ],
         vec![
@@ -3889,6 +3890,7 @@ fn xa_air_rt_pal_win_shutdown_and_error() -> Val {
                     vec![sym("!="), sym("st"), 1],
                     vec![
                         sym("progn"),
+                        vec![sym("call-void"), "rt_lib_leaf_gate_upd", -2, 0],
                         vec![
                             sym("store-rel"),
                             sym("i64"),
@@ -3909,6 +3911,7 @@ fn xa_air_rt_pal_win_shutdown_and_error() -> Val {
                     ],
                     vec![sym("progn"), vec![sym("call-void"), "rt_lib_lock_release"], vec![sym("ret"), -1]]
                 ],
+                vec![sym("call-void"), "rt_lib_leaf_gate_upd", -2, 0],
                 vec![
                     sym("store-rel"),
                     sym("i64"),

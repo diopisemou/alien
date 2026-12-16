@@ -4193,7 +4193,19 @@ fn xa_air_opt_l_fn_pre_ex(fn0: Val, allow_ml_p: Val) -> Val {
     };
     let f2m = (if al_truthy(&(allow_ml_p)) { xa_air_opt_r8_memloop_fn(f2) } else { f2 });
     let f3 = if al_truthy(&(xa_air_v_has_attr_p(xa_air_fn_attrs(f2), "opt-size"))) {
-        xa_air_opt_l_o2_pre(f2)
+        if al_truthy(&(wasm_p)) {
+            xa_air_opt_l_o2_pre(f2)
+        } else {
+            {
+                let f2p = xa_air_opt_l_o2_pre(f2);
+                let f2l = xa_air_opt_loop_fn(f2p);
+                if al_eq(f2l, f2p) {
+                    f2p
+                } else {
+                    xa_air_opt_r8_fold_idx_mem_fn(f2l)
+                }
+            }
+        }
     } else {
         xa_air_opt_r8_fold_idx_mem_fn(xa_air_opt_r8_ifconv_inc_fn(xa_air_opt_r8_cold_ret_fn(xa_air_opt_bw_fn(xa_air_opt_loop_fn(xa_air_opt_l_o2_pre(xa_air_opt_l_unroll_scan_fn(xa_air_opt_r8_sink_extract_fn(f2m))))))))
     };

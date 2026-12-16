@@ -1413,13 +1413,8 @@ func xaBeX64LeafEmitTrampTags(_ cSym: Any?, _ alienFn: Any?, _ params: Any?, _ r
     let slow0 = (win64P != nil ? xaBeX64EmitExportCTrampWin64Err(cSym, alienFn, params, retTy, onErr) : xaBeX64EmitExportCTrampSysvV2Err(cSym, alienFn, params, retTy, tcR15P, onErr))
     let g0 = ({
         let __th_1 = [[0, cSym]]
-        let __th_2 = ([16, 11, "rt_lib_init_state"], __th_1)
-        let __th_3 = ([33, 11, 1], __th_2)
-        let __th_4 = ([16, 10, "rt_lib_err_active"], __th_3)
-        let __th_5 = ([25, 11, 10], __th_4)
-        let __th_6 = ([16, 10, "rt_lib_init_errbuf"], __th_5)
-        let __th_7 = ([31, 10, 255], __th_6)
-        return ([25, 11, 10], __th_7)
+        let __th_2 = ([16, 11, "rt_lib_leaf_gate"], __th_1)
+        return ([33, 11, 1], __th_2)
     }())
     let g1 = ([5, "ne", lSlow], xaBeX64LeafChkArgsTd(eps, win64P, g0))
     let g2 = xaBeX64LeafTagArgsTd(eps, 0, 0, 0, win64P, g1)

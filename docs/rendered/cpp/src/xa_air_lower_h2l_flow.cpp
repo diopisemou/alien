@@ -6941,6 +6941,17 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   const auto o2_p = [&]() -> AlVal {
     if (al_truthy(sz_p) && al_truthy(wasm_p)) {
       return al_sym("size-wasm");
+    } else if (al_truthy(sz_p) &&
+      (al_truthy(xa_air_v_has_attr_p(fattrs, "ffi-export")) ||
+        al_truthy(xa_air_v_has_attr_p(fattrs, "leaf-exp"))) &&
+      (nb <= int64_t{3}) &&
+      (xa_air_opt_h_inline_count_insts_blks(blocks, int64_t{0}, nb, int64_t{0}) <= int64_t{12})) {
+      return al_sym("size-exp");
+    } else if (al_truthy(sz_p) &&
+      (nb <= int64_t{14}) &&
+      (!(al_truthy(xa_air_opt_h_inline_acyclic_p(blocks, blkidx)))) &&
+      (xa_air_opt_h_inline_count_insts_blks(blocks, int64_t{0}, nb, int64_t{0}) <= int64_t{80})) {
+      return al_sym("size-loop");
     } else if (al_truthy(sz_p)) {
       return al_sym("size");
     } else if (al_truthy(wasm_p) && al_truthy(xa_air_v_has_attr_p(fattrs, "loop-opt"))) {

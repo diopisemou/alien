@@ -4704,7 +4704,14 @@ export function xaAirH2lFnCore(fn: unknown, fnBase: unknown, dataMap: unknown): 
   const fattrs = xaAirFnAttrs(fn);
   const szP = al_or(xaAirVHasAttrP(fattrs, "opt-size"), () => xaAirVHasAttrP(fattrs, "wasm-compact"));
   const wasmP = xaAirVHasAttrP(fattrs, "tgt-wasm");
-  const o2P = ((al_truthy(szP) && al_truthy(wasmP)) ? sym("size-wasm") : (al_truthy(szP) ? sym("size") : ((al_truthy(wasmP) && al_truthy(xaAirVHasAttrP(fattrs, "loop-opt"))) ? sym("o2-wasm") : (al_truthy(xaAirVHasAttrP(fattrs, "loop-opt")) ? true : null))));
+  const o2P = ((al_truthy(szP) && al_truthy(wasmP)) ? sym("size-wasm") : ((al_truthy(szP) &&
+    (al_truthy(xaAirVHasAttrP(fattrs, "ffi-export")) ||
+      al_truthy(xaAirVHasAttrP(fattrs, "leaf-exp"))) &&
+    (nb <= 3n) &&
+    (xaAirOptHInlineCountInstsBlks(blocks, 0n, nb, 0n) <= 12n)) ? sym("size-exp") : ((al_truthy(szP) &&
+    (nb <= 14n) &&
+    (!(al_truthy(xaAirOptHInlineAcyclicP(blocks, blkidx)))) &&
+    (xaAirOptHInlineCountInstsBlks(blocks, 0n, nb, 0n) <= 80n)) ? sym("size-loop") : (al_truthy(szP) ? sym("size") : ((al_truthy(wasmP) && al_truthy(xaAirVHasAttrP(fattrs, "loop-opt"))) ? sym("o2-wasm") : (al_truthy(xaAirVHasAttrP(fattrs, "loop-opt")) ? true : null))))));
   const uvals0 = (al_truthy(nth(6n, sr)) ? xaAirH2lReserveParams(fparams, valtbl) : null);
   const st0a = xaAirH2lStSetO2(
     xaAirH2lStSetElidebox(

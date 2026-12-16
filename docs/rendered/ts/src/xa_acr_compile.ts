@@ -2208,6 +2208,7 @@ function xaAcrLibShutdownRoutines(): unknown {
               ],
               [sym("progn"), [sym("call-void"), "rt_lib_lock_release"], [sym("ret"), -1n]]
             ],
+            [sym("call-void"), "rt_lib_leaf_gate_upd", -2n, 0n],
             [sym("$x48"), [sym("sym-addr"), "rt_lib_init_state"], 0n, 3n],
             [sym("call-void"), "rt_lib_lock_release"]
           ],
@@ -2218,6 +2219,7 @@ function xaAcrLibShutdownRoutines(): unknown {
               sym("progn"),
               [sym("call-void"), "rt_lib_lock_acquire"],
               [sym("$x48"), [sym("sym-addr"), "rt_lib_init_state"], 0n, 1n],
+              [sym("call-void"), "rt_lib_leaf_gate_upd", -1n, 1n],
               [sym("call-void"), "rt_lib_lock_release"],
               [sym("ret"), -1n]
             ]
@@ -2233,6 +2235,7 @@ function xaAcrLibShutdownRoutines(): unknown {
             ],
             [sym("progn"), [sym("call-void"), "rt_lib_lock_release"], [sym("ret"), -1n]]
           ],
+          [sym("call-void"), "rt_lib_leaf_gate_upd", -2n, 0n],
           [sym("$x48"), [sym("sym-addr"), "rt_lib_init_state"], 0n, -2n],
           [
             sym("call-ext-raw-void"),

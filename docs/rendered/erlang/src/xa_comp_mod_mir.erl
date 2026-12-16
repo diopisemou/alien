@@ -3292,7 +3292,8 @@ xa_air_m4b_rt_data_pal() ->
     _Th12 = xa_rt_data_q("rt_lib_orphan_msgs", 0, _Th11),
     _Th13 = xa_rt_data_q("rt_has_fsgsbase", 0, _Th12),
     _Th14 = xa_air_m4b_data_z("rt_lib_pool_thr", 128, _Th13),
-    xa_air_m4b_data_z("rt_lib_init_errbuf", 256, _Th14)
+    _Th15 = xa_air_m4b_data_z("rt_lib_init_errbuf", 256, _Th14),
+    xa_air_m4b_data_z("rt_lib_leaf_gate", 16, _Th15)
 end).
 
 %% PAL-only `.data` globals of a relocatable x86-64 object for target descriptor td: xa-air-m4b-rt-data-pal plus, on

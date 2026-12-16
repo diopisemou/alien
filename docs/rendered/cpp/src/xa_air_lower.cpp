@@ -6533,6 +6533,7 @@ using XaAirLEffMap = std::unordered_map<std::string, int64_t>;
     );
   } else if (al_truthy(xa_air_h2l_st_sz_p(st)) &&
     (!al_truthy(xa_air_h2l_st_sz_wasm_p(st))) &&
+    (!al_truthy(xa_air_h2l_st_sz_exp_p(st))) &&
     (!(al_truthy(a_fix) && al_truthy(b_fix)))) {
     return xa_air_h2l_emit_gen_cmp_rt(rt_lbl, a_op, b_op, dst, st);
   } else if (!al_is_null(b_bi)) {

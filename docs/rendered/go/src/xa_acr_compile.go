@@ -2801,6 +2801,7 @@ func xaAcrLibShutdownRoutines() any {
 							},
 							[]any{alSym("progn"), []any{alSym("call-void"), "rt_lib_lock_release"}, []any{alSym("ret"), -1}},
 						},
+						[]any{alSym("call-void"), "rt_lib_leaf_gate_upd", -2, 0},
 						[]any{alSym("$x48"), []any{alSym("sym-addr"), "rt_lib_init_state"}, 0, 3},
 						[]any{alSym("call-void"), "rt_lib_lock_release"},
 					},
@@ -2811,6 +2812,7 @@ func xaAcrLibShutdownRoutines() any {
 							alSym("progn"),
 							[]any{alSym("call-void"), "rt_lib_lock_acquire"},
 							[]any{alSym("$x48"), []any{alSym("sym-addr"), "rt_lib_init_state"}, 0, 1},
+							[]any{alSym("call-void"), "rt_lib_leaf_gate_upd", -1, 1},
 							[]any{alSym("call-void"), "rt_lib_lock_release"},
 							[]any{alSym("ret"), -1},
 						},
@@ -2831,6 +2833,7 @@ func xaAcrLibShutdownRoutines() any {
 						},
 						[]any{alSym("progn"), []any{alSym("call-void"), "rt_lib_lock_release"}, []any{alSym("ret"), -1}},
 					},
+					[]any{alSym("call-void"), "rt_lib_leaf_gate_upd", -2, 0},
 					[]any{alSym("$x48"), []any{alSym("sym-addr"), "rt_lib_init_state"}, 0, -2},
 					[]any{
 						alSym("call-ext-raw-void"),

@@ -5821,70 +5821,70 @@ func xaAirOptLoopPhaseC(kind any, fn any, done any, cnt int64, left int64, cache
 // serve those loops better, rewrote nothing), strength-reduction and unrolling phases: returns (fn count). Phases share
 // one function context while none of them rewrites the function (xa-air-opt-loop-fcx-c).
 func xaAirOptLoopPhases(fn any) any {
+	szP := xaAirOptLicmTagP(xaAirFnAttrs(fn), "opt-size")
 	fx0 := xaAirOptLoopFcx(fn)
-	f0 := func() any { if (fx0 == nil) { return fn }; return xaAirOptLoopPropFactsFx(fn, fx0) }()
-	p1 := xaAirOptLoopPhaseC(
-		alSym("bce"),
-		f0,
-		map[any]any{},
-		0,
-		6,
-		func() any { if alEq(f0, fn) { return alCons(fn, fx0) }; return nil }(),
-	)
-	f1a := func() any { if (nth(2, p1) > 0) { return xaAirOptLFnCore(nth(0, p1)) }; return nth(0, p1) }()
-	f1b := func() any { if (nth(2, p1) > 0) { return xaWordLBceSarFn(f1a) }; return f1a }()
-	f1 := func() any { if alEq(f1b, f1a) { return f1a }; return xaAirOptLFnCore(f1b) }()
-	noVec := alOr(
-		xaAirOptLicmTagP(xaAirFnAttrs(f1), "no-loop-vec"),
-		func() any {
-			return xaAirOptLicmTagP(xaAirFnAttrs(f1), "opt-size")
-		},
-	)
-	pv := func() any { if alTruthy(noVec) { return []any{f1, nth(1, p1), nth(2, p1)} }; return xaAirOptLoopVecPhaseAll(f1, nth(1, p1), nth(2, p1), 4) }()
-	vd := (nth(2, pv) > nth(2, p1))
-	f2 := func() any { if alTruthy(vd) { return xaAirOptLFnCore(nth(0, pv)) }; return nth(0, pv) }()
-	pm := func() any { if alTruthy(vd) { return []any{f2, nth(1, pv), nth(2, pv), nil} }; return xaAirOptLoopPhaseC(alSym("mbce"), f2, nth(1, pv), nth(2, pv), 6, nth(3, p1)) }()
-	f3 := func() any { if (nth(2, pm) > nth(2, pv)) { return xaAirOptLFnCore(nth(0, pm)) }; return nth(0, pm) }()
-	b3 := xaAirFnBlocks(f3)
-	pw := func() any {
-		if (vecp(b3) &&
-			alTruthy(xaAirPwfAnyProbeP(b3, 0, alLen(b3))) &&
-			(!alTruthy(xaAirOptLoopWbceSkipPtwP(f3)))) {
-			return xaAirOptLoopPhaseC(
-				alSym("wbce"),
-				f3,
-				nth(1, pm),
-				nth(2, pm),
-				6,
-				func() any { if alEq(f3, nth(0, pm)) { return nth(3, pm) }; return nil }(),
-			)
+	if alTruthy(szP) {
+		if (fx0 == nil) {
+			return []any{fn, 0}
 		} else {
-			return []any{
-				f3,
-				nth(1, pm),
-				nth(2, pm),
-				func() any { if alEq(f3, nth(0, pm)) { return nth(3, pm) }; return nil }(),
-			}
+			p2 := xaAirOptLoopPhaseC(alSym("lsr"), fn, map[any]any{}, 0, 3, alCons(fn, fx0))
+			return []any{nth(0, p2), nth(2, p2)}
 		}
-	}()
-	f4 := func() any { if (nth(2, pw) > nth(2, pm)) { return xaAirOptLFnCore(nth(0, pw)) }; return nth(0, pw) }()
-	p2 := xaAirOptLoopPhaseC(
-		alSym("lsr"),
-		f4,
-		nth(1, pw),
-		nth(2, pw),
-		6,
-		func() any { if alEq(f4, nth(0, pw)) { return nth(3, pw) }; return nil }(),
-	)
-	f5 := nth(0, p2)
-	noUnroll := alOr(
-		xaAirOptLicmTagP(xaAirFnAttrs(f5), "opt-size"),
-		func() any {
-			return xaAirOptLicmTagP(xaAirFnAttrs(f5), "wasm-compact")
-		},
-	)
-	p3 := func() any { if alTruthy(noUnroll) { return p2 }; return xaAirOptLoopPhaseC(alSym("unroll"), f5, nth(1, p2), nth(2, p2), 6, nth(3, p2)) }()
-	return []any{nth(0, p3), nth(2, p3)}
+	} else {
+		f0 := func() any { if (fx0 == nil) { return fn }; return xaAirOptLoopPropFactsFx(fn, fx0) }()
+		p1 := xaAirOptLoopPhaseC(
+			alSym("bce"),
+			f0,
+			map[any]any{},
+			0,
+			6,
+			func() any { if alEq(f0, fn) { return alCons(fn, fx0) }; return nil }(),
+		)
+		f1a := func() any { if (nth(2, p1) > 0) { return xaAirOptLFnCore(nth(0, p1)) }; return nth(0, p1) }()
+		f1b := func() any { if (nth(2, p1) > 0) { return xaWordLBceSarFn(f1a) }; return f1a }()
+		f1 := func() any { if alEq(f1b, f1a) { return f1a }; return xaAirOptLFnCore(f1b) }()
+		noVec := xaAirOptLicmTagP(xaAirFnAttrs(f1), "no-loop-vec")
+		pv := func() any { if alTruthy(noVec) { return []any{f1, nth(1, p1), nth(2, p1)} }; return xaAirOptLoopVecPhaseAll(f1, nth(1, p1), nth(2, p1), 4) }()
+		vd := (nth(2, pv) > nth(2, p1))
+		f2 := func() any { if alTruthy(vd) { return xaAirOptLFnCore(nth(0, pv)) }; return nth(0, pv) }()
+		pm := func() any { if alTruthy(vd) { return []any{f2, nth(1, pv), nth(2, pv), nil} }; return xaAirOptLoopPhaseC(alSym("mbce"), f2, nth(1, pv), nth(2, pv), 6, nth(3, p1)) }()
+		f3 := func() any { if (nth(2, pm) > nth(2, pv)) { return xaAirOptLFnCore(nth(0, pm)) }; return nth(0, pm) }()
+		b3 := xaAirFnBlocks(f3)
+		pw := func() any {
+			if (vecp(b3) &&
+				alTruthy(xaAirPwfAnyProbeP(b3, 0, alLen(b3))) &&
+				(!alTruthy(xaAirOptLoopWbceSkipPtwP(f3)))) {
+				return xaAirOptLoopPhaseC(
+					alSym("wbce"),
+					f3,
+					nth(1, pm),
+					nth(2, pm),
+					6,
+					func() any { if alEq(f3, nth(0, pm)) { return nth(3, pm) }; return nil }(),
+				)
+			} else {
+				return []any{
+					f3,
+					nth(1, pm),
+					nth(2, pm),
+					func() any { if alEq(f3, nth(0, pm)) { return nth(3, pm) }; return nil }(),
+				}
+			}
+		}()
+		f4 := func() any { if (nth(2, pw) > nth(2, pm)) { return xaAirOptLFnCore(nth(0, pw)) }; return nth(0, pw) }()
+		p2 := xaAirOptLoopPhaseC(
+			alSym("lsr"),
+			f4,
+			nth(1, pw),
+			nth(2, pw),
+			6,
+			func() any { if alEq(f4, nth(0, pw)) { return nth(3, pw) }; return nil }(),
+		)
+		f5 := nth(0, p2)
+		noUnroll := xaAirOptLicmTagP(xaAirFnAttrs(f5), "wasm-compact")
+		p3 := func() any { if alTruthy(noUnroll) { return p2 }; return xaAirOptLoopPhaseC(alSym("unroll"), f5, nth(1, p2), nth(2, p2), 6, nth(3, p2)) }()
+		return []any{nth(0, p3), nth(2, p3)}
+	}
 }
 
 // Public AIR-L loop pass: loop BCE versioning, IV strength reduction and selective unrolling on `loop-opt`
@@ -5904,9 +5904,10 @@ func xaAirOptLoopFn(fn any) any {
 	} else if alTruthy(xaAirOptRpoHasHcaseP(xaAirOptLicmIota(0, nb, nil), blocks)) {
 		return fn
 	} else {
-		r := func() any { if (nb > 600) { return []any{fn, 0} }; return xaAirOptLoopPhases(fn) }()
+		szP := xaAirOptLicmTagP(xaAirFnAttrs(fn), "opt-size")
+		r := func() any { if (nb > func() any { if alTruthy(szP) { return 80 }; return 600 }()) { return []any{fn, 0} }; return xaAirOptLoopPhases(fn) }()
 		f1 := func() any { if (nth(1, r) == 0) { return fn }; return xaWordLoopPostOpt(nth(0, r)) }()
-		f2 := xaAirOptR3MlLoopFn(f1)
+		f2 := func() any { if alTruthy(szP) { return f1 }; return xaAirOptR3MlLoopFn(f1) }()
 		if alEq(f2, f1) {
 			return f1
 		} else {

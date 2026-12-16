@@ -4995,50 +4995,54 @@ function xaAirOptLoopPhaseC(kind, fn, done, cnt, left, cache) {
  * one function context while none of them rewrites the function (xa-air-opt-loop-fcx-c).
  */
 function xaAirOptLoopPhases(fn) {
+  const szP = xaAirOptLicmTagP(xaAirFnAttrs(fn), "opt-size");
   const fx0 = xaAirOptLoopFcx(fn);
-  const f0 = ((fx0 === null) ? fn : xaAirOptLoopPropFactsFx(fn, fx0));
-  const p1 = xaAirOptLoopPhaseC(sym("bce"), f0, new Map(), 0n, 6n, (al_eq(f0, fn) ? cons(fn, fx0) : null));
-  const f1a = ((nth(2n, p1) > 0n) ? xaAirOptLFnCore(nth(0n, p1)) : nth(0n, p1));
-  const f1b = ((nth(2n, p1) > 0n) ? xaWordLBceSarFn(f1a) : f1a);
-  const f1 = (al_eq(f1b, f1a) ? f1a : xaAirOptLFnCore(f1b));
-  const noVec = al_or(
-    xaAirOptLicmTagP(xaAirFnAttrs(f1), "no-loop-vec"),
-    () => xaAirOptLicmTagP(xaAirFnAttrs(f1), "opt-size")
-  );
-  const pv = (
-    al_truthy(noVec)
-      ? [f1, nth(1n, p1), nth(2n, p1)]
-      : xaAirOptLoopVecPhaseAll(f1, nth(1n, p1), nth(2n, p1), 4n)
-  );
-  const vd = al_bool((nth(2n, pv) > nth(2n, p1)));
-  const f2 = (al_truthy(vd) ? xaAirOptLFnCore(nth(0n, pv)) : nth(0n, pv));
-  const pm = (
-    al_truthy(vd)
-      ? [f2, nth(1n, pv), nth(2n, pv), null]
-      : xaAirOptLoopPhaseC(sym("mbce"), f2, nth(1n, pv), nth(2n, pv), 6n, nth(3n, p1))
-  );
-  const f3 = ((nth(2n, pm) > nth(2n, pv)) ? xaAirOptLFnCore(nth(0n, pm)) : nth(0n, pm));
-  const b3 = xaAirFnBlocks(f3);
-  const pw = (
-    (vecp(b3) &&
-      al_truthy(xaAirPwfAnyProbeP(b3, 0n, al_len(b3))) &&
-      (!al_truthy(xaAirOptLoopWbceSkipPtwP(f3))))
-      ? xaAirOptLoopPhaseC(sym("wbce"), f3, nth(1n, pm), nth(2n, pm), 6n, (al_eq(f3, nth(0n, pm)) ? nth(3n, pm) : null))
-      : [f3, nth(1n, pm), nth(2n, pm), (al_eq(f3, nth(0n, pm)) ? nth(3n, pm) : null)]
-  );
-  const f4 = ((nth(2n, pw) > nth(2n, pm)) ? xaAirOptLFnCore(nth(0n, pw)) : nth(0n, pw));
-  const p2 = xaAirOptLoopPhaseC(sym("lsr"), f4, nth(1n, pw), nth(2n, pw), 6n, (al_eq(f4, nth(0n, pw)) ? nth(3n, pw) : null));
-  const f5 = nth(0n, p2);
-  const noUnroll = al_or(
-    xaAirOptLicmTagP(xaAirFnAttrs(f5), "opt-size"),
-    () => xaAirOptLicmTagP(xaAirFnAttrs(f5), "wasm-compact")
-  );
-  const p3 = (
-    al_truthy(noUnroll)
-      ? p2
-      : xaAirOptLoopPhaseC(sym("unroll"), f5, nth(1n, p2), nth(2n, p2), 6n, nth(3n, p2))
-  );
-  return [nth(0n, p3), nth(2n, p3)];
+  if (al_truthy(szP)) {
+    if ((fx0 === null)) {
+      return [fn, 0n];
+    } else {
+      const p2 = xaAirOptLoopPhaseC(sym("lsr"), fn, new Map(), 0n, 3n, cons(fn, fx0));
+      return [nth(0n, p2), nth(2n, p2)];
+    }
+  } else {
+    const f0 = ((fx0 === null) ? fn : xaAirOptLoopPropFactsFx(fn, fx0));
+    const p1 = xaAirOptLoopPhaseC(sym("bce"), f0, new Map(), 0n, 6n, (al_eq(f0, fn) ? cons(fn, fx0) : null));
+    const f1a = ((nth(2n, p1) > 0n) ? xaAirOptLFnCore(nth(0n, p1)) : nth(0n, p1));
+    const f1b = ((nth(2n, p1) > 0n) ? xaWordLBceSarFn(f1a) : f1a);
+    const f1 = (al_eq(f1b, f1a) ? f1a : xaAirOptLFnCore(f1b));
+    const noVec = xaAirOptLicmTagP(xaAirFnAttrs(f1), "no-loop-vec");
+    const pv = (
+      al_truthy(noVec)
+        ? [f1, nth(1n, p1), nth(2n, p1)]
+        : xaAirOptLoopVecPhaseAll(f1, nth(1n, p1), nth(2n, p1), 4n)
+    );
+    const vd = al_bool((nth(2n, pv) > nth(2n, p1)));
+    const f2 = (al_truthy(vd) ? xaAirOptLFnCore(nth(0n, pv)) : nth(0n, pv));
+    const pm = (
+      al_truthy(vd)
+        ? [f2, nth(1n, pv), nth(2n, pv), null]
+        : xaAirOptLoopPhaseC(sym("mbce"), f2, nth(1n, pv), nth(2n, pv), 6n, nth(3n, p1))
+    );
+    const f3 = ((nth(2n, pm) > nth(2n, pv)) ? xaAirOptLFnCore(nth(0n, pm)) : nth(0n, pm));
+    const b3 = xaAirFnBlocks(f3);
+    const pw = (
+      (vecp(b3) &&
+        al_truthy(xaAirPwfAnyProbeP(b3, 0n, al_len(b3))) &&
+        (!al_truthy(xaAirOptLoopWbceSkipPtwP(f3))))
+        ? xaAirOptLoopPhaseC(sym("wbce"), f3, nth(1n, pm), nth(2n, pm), 6n, (al_eq(f3, nth(0n, pm)) ? nth(3n, pm) : null))
+        : [f3, nth(1n, pm), nth(2n, pm), (al_eq(f3, nth(0n, pm)) ? nth(3n, pm) : null)]
+    );
+    const f4 = ((nth(2n, pw) > nth(2n, pm)) ? xaAirOptLFnCore(nth(0n, pw)) : nth(0n, pw));
+    const p2 = xaAirOptLoopPhaseC(sym("lsr"), f4, nth(1n, pw), nth(2n, pw), 6n, (al_eq(f4, nth(0n, pw)) ? nth(3n, pw) : null));
+    const f5 = nth(0n, p2);
+    const noUnroll = xaAirOptLicmTagP(xaAirFnAttrs(f5), "wasm-compact");
+    const p3 = (
+      al_truthy(noUnroll)
+        ? p2
+        : xaAirOptLoopPhaseC(sym("unroll"), f5, nth(1n, p2), nth(2n, p2), 6n, nth(3n, p2))
+    );
+    return [nth(0n, p3), nth(2n, p3)];
+  }
 }
 
 /**
@@ -5060,9 +5064,10 @@ function xaAirOptLoopFn(fn) {
   } else if (al_truthy(xaAirOptRpoHasHcaseP(xaAirOptLicmIota(0n, nb, null), blocks))) {
     return fn;
   } else {
-    const r = ((nb > 600n) ? [fn, 0n] : xaAirOptLoopPhases(fn));
+    const szP = xaAirOptLicmTagP(xaAirFnAttrs(fn), "opt-size");
+    const r = ((nb > (al_truthy(szP) ? 80n : 600n)) ? [fn, 0n] : xaAirOptLoopPhases(fn));
     const f1 = ((nth(1n, r) === 0n) ? fn : xaWordLoopPostOpt(nth(0n, r)));
-    const f2 = xaAirOptR3MlLoopFn(f1);
+    const f2 = (al_truthy(szP) ? f1 : xaAirOptR3MlLoopFn(f1));
     if (al_eq(f2, f1)) {
       return f1;
     } else {

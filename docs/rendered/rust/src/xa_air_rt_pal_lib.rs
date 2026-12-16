@@ -72,33 +72,50 @@ fn xa_air_rt_pal_lib_lifecycle_state() -> Val {
                         sym("$x9"),
                         vec![sym("dst"), vec![sym("sym-addr"), "rt_lib_init_errbuf"], sym("i"), 0],
                         vec![
-                            sym("$x12"),
-                            sym("src_i"),
+                            sym("if"),
                             vec![
-                                sym("while"),
-                                vec![sym("<"), sym("i"), 255],
+                                sym("and"),
+                                vec![sym("!="), sym("src_i"), 0],
                                 vec![
-                                    sym("let"),
-                                    vec![
-                                        vec![
-                                            sym("b"),
-                                            sym("i8"),
-                                            vec![sym("load"), sym("i8"), vec![sym("i64->ptr"), vec![sym("+"), sym("src_i"), sym("i")]], 0]
-                                        ]
-                                    ],
-                                    vec![sym("$x13"), vec![sym("zext"), sym("i64"), sym("b")], vec![sym("break")]],
-                                    vec![
-                                        sym("store"),
-                                        sym("i8"),
-                                        vec![sym("i64->ptr"), vec![sym("+"), sym("dst"), sym("i")]],
-                                        0,
-                                        sym("b")
-                                    ],
-                                    vec![sym("set!"), sym("i"), vec![sym("+"), sym("i"), 1]]
+                                    sym("!="),
+                                    vec![sym("zext"), sym("i64"), vec![sym("load"), sym("i8"), vec![sym("i64->ptr"), sym("src_i")], 0]],
+                                    0
                                 ]
+                            ],
+                            vec![
+                                sym("progn"),
+                                vec![sym("call-void"), "rt_lib_leaf_gate_upd", -1, 2],
+                                vec![
+                                    sym("while"),
+                                    vec![sym("<"), sym("i"), 255],
+                                    vec![
+                                        sym("let"),
+                                        vec![
+                                            vec![
+                                                sym("b"),
+                                                sym("i8"),
+                                                vec![sym("load"), sym("i8"), vec![sym("i64->ptr"), vec![sym("+"), sym("src_i"), sym("i")]], 0]
+                                            ]
+                                        ],
+                                        vec![sym("$x13"), vec![sym("zext"), sym("i64"), sym("b")], vec![sym("break")]],
+                                        vec![
+                                            sym("store"),
+                                            sym("i8"),
+                                            vec![sym("i64->ptr"), vec![sym("+"), sym("dst"), sym("i")]],
+                                            0,
+                                            sym("b")
+                                        ],
+                                        vec![sym("set!"), sym("i"), vec![sym("+"), sym("i"), 1]]
+                                    ]
+                                ],
+                                vec![sym("$x4"), vec![sym("i64->ptr"), vec![sym("+"), sym("dst"), sym("i")]], 0, 0]
+                            ],
+                            vec![
+                                sym("progn"),
+                                vec![sym("$x4"), vec![sym("i64->ptr"), sym("dst")], 0, 0],
+                                vec![sym("call-void"), "rt_lib_leaf_gate_upd", -3, 0]
                             ]
-                        ],
-                        vec![sym("$x4"), vec![sym("i64->ptr"), vec![sym("+"), sym("dst"), sym("i")]], 0, 0]
+                        ]
                     ]
                 ]
             ]
@@ -1185,13 +1202,18 @@ fn xa_air_rt_pal_lib_init_and_attach() -> Val {
                                                         0,
                                                         vec![sym("trunc"), sym("i8"), 0]
                                                     ],
-                                                    vec![sym("$x48"), vec![sym("sym-addr"), "rt_lib_init_state"], 0, 1]
+                                                    vec![sym("$x48"), vec![sym("sym-addr"), "rt_lib_init_state"], 0, 1],
+                                                    vec![sym("call-void"), "rt_lib_leaf_gate_upd", -4, 1]
                                                 ],
                                                 vec![
-                                                    sym("$x48"),
-                                                    vec![sym("sym-addr"), "rt_lib_init_state"],
-                                                    0,
-                                                    vec![sym("if"), vec![sym("=="), sym("rc"), -4], 0, sym("rc")]
+                                                    sym("progn"),
+                                                    vec![sym("call-void"), "rt_lib_leaf_gate_upd", -2, 0],
+                                                    vec![
+                                                        sym("$x48"),
+                                                        vec![sym("sym-addr"), "rt_lib_init_state"],
+                                                        0,
+                                                        vec![sym("if"), vec![sym("=="), sym("rc"), -4], 0, sym("rc")]
+                                                    ]
                                                 ]
                                             ],
                                             vec![sym("call-void"), "rt_lib_lock_release"],
@@ -2812,6 +2834,7 @@ fn xa_air_rt_pal_lib_shutdown_and_error() -> Val {
                             vec![sym("=="), sym("st"), 0],
                             vec![
                                 sym("progn"),
+                                vec![sym("call-void"), "rt_lib_leaf_gate_upd", -2, 0],
                                 vec![sym("$x48"), vec![sym("sym-addr"), "rt_lib_init_state"], 0, -2],
                                 vec![sym("call-void"), "rt_lib_lock_release"],
                                 vec![sym("ret"), 0]
@@ -2842,6 +2865,7 @@ fn xa_air_rt_pal_lib_shutdown_and_error() -> Val {
                                 ],
                                 vec![sym("progn"), vec![sym("call-void"), "rt_lib_lock_release"], vec![sym("ret"), -1]]
                             ],
+                            vec![sym("call-void"), "rt_lib_leaf_gate_upd", -2, 0],
                             vec![sym("$x48"), vec![sym("sym-addr"), "rt_lib_init_state"], 0, -2],
                             vec![sym("call-void"), "rt_lib_lock_release"],
                             vec![sym("ret"), 0]
@@ -2849,6 +2873,7 @@ fn xa_air_rt_pal_lib_shutdown_and_error() -> Val {
                         vec![
                             sym("$x11"),
                             vec![sym("=="), sym("st"), -3],
+                            vec![sym("call-void"), "rt_lib_leaf_gate_upd", -2, 0],
                             vec![sym("$x48"), vec![sym("sym-addr"), "rt_lib_init_state"], 0, 4],
                             vec![sym("call-void"), "rt_lib_lock_release"],
                             vec![
@@ -2882,6 +2907,7 @@ fn xa_air_rt_pal_lib_shutdown_and_error() -> Val {
                             ],
                             vec![sym("progn"), vec![sym("call-void"), "rt_lib_lock_release"], vec![sym("ret"), -1]]
                         ],
+                        vec![sym("call-void"), "rt_lib_leaf_gate_upd", -2, 0],
                         vec![sym("$x48"), vec![sym("sym-addr"), "rt_lib_init_state"], 0, 3],
                         vec![sym("call-void"), "rt_lib_lock_release"]
                     ],
@@ -2901,10 +2927,12 @@ fn xa_air_rt_pal_lib_shutdown_and_error() -> Val {
                                 ]
                             ],
                             vec![sym("$x48"), vec![sym("sym-addr"), "rt_lib_init_state"], 0, 1],
+                            vec![sym("call-void"), "rt_lib_leaf_gate_upd", -1, 1],
                             vec![sym("call-void"), "rt_lib_lock_release"],
                             vec![sym("ret"), -1]
                         ]
                     ],
+                    vec![sym("call-void"), "rt_lib_leaf_gate_upd", -2, 0],
                     vec![sym("$x48"), vec![sym("sym-addr"), "rt_lib_init_state"], 0, -2],
                     vec![
                         sym("let"),

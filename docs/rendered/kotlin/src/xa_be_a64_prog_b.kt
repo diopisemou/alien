@@ -2593,15 +2593,25 @@ fun xaBeA64TrampClearErrOnto(libP: Any?, lseP: Any?, done: Any?, retry: Any?, ac
             val __th_1 = a0
             val __th_2 = Pair(listOf("movn", 16L, 0L, 0L), __th_1)
             val __th_3 = Pair(listOf("ldaddal-x", 16L, 31L, 17L), __th_2)
-            return Pair(listOf("lbl", done), __th_3)
+            val __th_4 = Pair(listOf("adr-lbl", 17L, "rt_lib_leaf_gate"), __th_3)
+            val __th_5 = Pair(listOf("movn", 16L, 3L, 0L), __th_4)
+            val __th_6 = Pair(listOf("ldaddal-x", 16L, 31L, 17L), __th_5)
+            return Pair(listOf("lbl", done), __th_6)
         } else {
+            val retry2 = retry + "_g"
             val __th_1 = a0
             val __th_2 = Pair(listOf("lbl", retry), __th_1)
             val __th_3 = Pair(listOf("ldaxr-x", 16L, 17L), __th_2)
             val __th_4 = Pair(listOf("sub-i", 16L, 16L, 1L), __th_3)
             val __th_5 = Pair(listOf("stlxr-x", 9L, 16L, 17L), __th_4)
             val __th_6 = Pair(listOf("cbnz", 9L, retry), __th_5)
-            return Pair(listOf("lbl", done), __th_6)
+            val __th_7 = Pair(listOf("adr-lbl", 17L, "rt_lib_leaf_gate"), __th_6)
+            val __th_8 = Pair(listOf("lbl", retry2), __th_7)
+            val __th_9 = Pair(listOf("ldaxr-x", 16L, 17L), __th_8)
+            val __th_10 = Pair(listOf("sub-i", 16L, 16L, 4L), __th_9)
+            val __th_11 = Pair(listOf("stlxr-x", 9L, 16L, 17L), __th_10)
+            val __th_12 = Pair(listOf("cbnz", 9L, retry2), __th_11)
+            return Pair(listOf("lbl", done), __th_12)
         }
     }
 }

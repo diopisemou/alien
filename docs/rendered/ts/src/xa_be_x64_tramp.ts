@@ -2547,7 +2547,7 @@ export function xaBeX64TrampClearErrOnto(lSkip: unknown, acc: unknown): unknown 
   const __th_1 = acc;
   const __th_2 = xaBeX64TrampEmitConst("70 11 70048;28 11 11", __th_1);
   const __th_3 = cons([5n, "e", lSkip], __th_2);
-  const __th_4 = xaBeX64TrampEmitConst("150 70048 0;15 11 rt_lib_err_active;4 10 -1;72 11 0 10", __th_3);
+  const __th_4 = xaBeX64TrampEmitConst("150 70048 0;15 11 rt_lib_err_active;4 10 -1;72 11 0 10;15 11 rt_lib_leaf_gate;4 10 -4;72 11 0 10", __th_3);
   return cons([0n, lSkip], __th_4);
 }
 

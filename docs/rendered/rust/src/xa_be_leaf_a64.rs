@@ -2521,7 +2521,7 @@ pub fn xa_be_a64_leaf_u_clone_checked_ex(ir_h: Val, flbl: Val, c_sym: Val, fixr:
 /// Unified AArch64 signature gate (Sections 3.1, 3.8): admits register-only signatures AND framed C-stack
 /// signatures up to 16 total parameters via `xa-be-a64-classify-args`.
 pub fn xa_be_a64_leaf_u_sig_p(ps: Val, rt: Val) -> Val {
-    if al_truthy(&(xa_be_x64_leaf_in_p(rt, vec!["i64", "int", "u64", "i32", "u32", "bool", "void", "f64"]))) {
+    if al_truthy(&(xa_be_x64_leaf_in_p(rt, vec!["i64", "int", "u64", "c-ptr", "i32", "u32", "bool", "void", "f64"]))) {
         if al_truthy(&(xa_be_leaf_c_params_ok_p(ps))) {
             al_or(xa_be_a64_leaf_sig_ok_2(ps, "i64", 0, 0), || (xa_list_len(ps) <= 16))
         } else {
@@ -2758,20 +2758,15 @@ pub fn xa_be_a64_leaf_u_assemble(c_sym: Val, ps: Val, r: Val, tags: Val, stk_cls
     }
 }
 
-/// Reversed AArch64 lifecycle entry guards for `c-sym` branching to `slow` before touching any C argument register.
+/// Reversed AArch64 lifecycle entry guard for `c-sym` branching to `slow` before touching any C argument register:
+/// single acquire load of `rt_lib_leaf_gate` (1 iff `init_state==1 && err_active==0 && init_errbuf[0]==0`).
 // local
 fn xa_be_a64_leaf_entry_guards(c_sym: Val, slow: Val) -> Val {
     vec![
-        vec![sym("cbnz"), 9, slow],
-        vec![sym("ldar-b"), 9, 9],
-        vec![sym("adr-lbl"), 9, "rt_lib_init_errbuf"],
-        vec![sym("cbnz"), 9, slow],
-        vec![sym("ldar-x"), 9, 9],
-        vec![sym("adr-lbl"), 9, "rt_lib_err_active"],
         vec![sym("bcond"), "ne", slow],
         vec![sym("cmp-i"), 9, 1],
         vec![sym("ldar-x"), 9, 9],
-        vec![sym("adr-lbl"), 9, "rt_lib_init_state"],
+        vec![sym("adr-lbl"), 9, "rt_lib_leaf_gate"],
         vec![sym("lbl"), c_sym]
     ]
 }

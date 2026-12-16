@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 218 fns, 0 structs | 22 effectful]
+// [Alien pure view (js) | 221 fns, 0 structs | 22 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -1810,11 +1810,10 @@ function xaObjRefsUseEbP(refs) {
   }
 }
 
-/** True when `lmod` was compiled with `-Os` (`"opt-size"` stamped on its functions). */
+/** True when `lmod` was compiled with `-Os` (`"opt-size"` stamped on any of its functions). */
 // local
 function xaObjLmodOptSizeP(lmod) {
-  const fns = xaAirModFuncs(lmod);
-  return (pairp(fns) ? xaAirVHasAttrP(xaAirFnAttrs(head(fns)), "opt-size") : null);
+  return xaObjAnyOptSizeP(xaAirModFuncs(lmod));
 }
 
 /** True when `BTBL2` backtrace metadata should be emitted (omitted only for stripped `--lib -Os` without `-g`). */
@@ -3114,7 +3113,12 @@ function xaObjPrepLmodFpc(forms, td, libP, pfx, minos, sdk, capsStr, shk, o2, co
       : hmod1
   );
   const hmod2b = (al_truthy(xaTgtWasmP(td)) ? xaObjAddFnAttrMod(hmod2, "tgt-wasm") : (al_truthy(xaTgtA64P(td)) ? xaObjAddFnAttrMod(hmod2, "tgt-a64") : hmod2));
-  const hmod3 = (al_eq(o2Real, sym("size")) ? xaObjAddFnAttrMod(hmod2b, "opt-size") : hmod2b);
+  const hmod3a = (al_eq(o2Real, sym("size")) ? xaObjAddFnAttrMod(hmod2b, "opt-size") : hmod2b);
+  const hmod3 = (
+    (al_eq(o2Real, sym("size")) && pairp(exps) && (!al_truthy(xaTgtWasmP(td))))
+      ? xaObjAddFnAttrSet(hmod3a, xaObjX64StrSet(xaObjExportFnNames(exps, null), new Map()), "leaf-exp")
+      : hmod3a
+  );
   const hmod4 = (
     al_truthy(o0P)
       ? xaAirMkMod(
@@ -3324,6 +3328,18 @@ function xaObjWcColdOptsizeFns(fns, acc) {
   }
 }
 
+/** True when any function in `fns` carries `"opt-size"`. */
+// local
+function xaObjAnyOptSizeP(fns) {
+  if ((fns === null)) {
+    return null;
+  } else if (al_truthy(xaAirVHasAttrP(xaAirFnAttrs(head(fns)), "opt-size"))) {
+    return true;
+  } else {
+    return xaObjAnyOptSizeP(tail(fns));
+  }
+}
+
 /**
  * Code-size-budgeted `-O2 --wasm-compact` / `--wasm-embedded` gate: compact modules (`<= 2500` AIR-H insts) get full
  * `-O2` AIR-H/AIR-L optimization (with `"opt-size"` on large acyclic setup functions), while large multi-hundred-function
@@ -3516,6 +3532,45 @@ function xaObjAddFnAttrFns(fns, attr, acc) {
       acc
     ));
   }
+}
+
+/** Stamp `attr` onto module functions whose lowercased name is in `name-set`. */
+// local
+function xaObjAddFnAttrSetFns(fns, nameSet, attr, acc) {
+  if ((fns === null)) {
+    return reverse(acc);
+  } else {
+    const f = head(fns);
+    const hit = al_bool(nameSet.has(stringDowncase(al_str(xaAirFnName(f)))));
+    const nf = (
+      al_truthy(hit)
+        ? xaAirMkFn(
+          xaAirFnName(f),
+          xaAirFnParams(f),
+          xaAirFnRets(f),
+          xaAirFnEffects(f),
+          xaAirFnCaps(f),
+          xaAirFnBlocks(f),
+          xaAirFnValtbl(f),
+          xaAirFnValord(f),
+          xaAirFnBlkidx(f),
+          cons(attr, xaAirFnAttrs(f))
+        )
+        : f
+    );
+    return xaObjAddFnAttrSetFns(tail(fns), nameSet, attr, cons(nf, acc));
+  }
+}
+
+/** Return `hmod` with `attr` stamped on every function whose lowercased name is in `name-set`. */
+// local
+function xaObjAddFnAttrSet(hmod, nameSet, attr) {
+  return xaAirMkMod(
+    xaAirModName(hmod),
+    xaAirModData(hmod),
+    xaObjAddFnAttrSetFns(xaAirModFuncs(hmod), nameSet, attr, null),
+    xaAirModAttrs(hmod)
+  );
 }
 
 /**

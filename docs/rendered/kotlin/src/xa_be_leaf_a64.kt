@@ -2866,7 +2866,7 @@ fun xaBeA64LeafUCloneCheckedEx(irH: Any?, flbl: Any?, cSym: Any?, fixr: Any?, ng
 // Unified AArch64 signature gate (Sections 3.1, 3.8): admits register-only signatures AND framed C-stack
 // signatures up to 16 total parameters via `xa-be-a64-classify-args`.
 fun xaBeA64LeafUSigP(ps: Any?, rt: Any?): Any? {
-    return ((xaBeX64LeafInP(rt, listOf("i64", "int", "u64", "i32", "u32", "bool", "void", "f64"))) != null &&
+    return ((xaBeX64LeafInP(rt, listOf("i64", "int", "u64", "c-ptr", "i32", "u32", "bool", "void", "f64"))) != null &&
         xaBeLeafCParamsOkP(ps) != null &&
         ((xaBeA64LeafSigOk2(ps, "i64", 0L, 0L)) != null || xaListLen(ps) <= 16L))
 }
@@ -3113,19 +3113,14 @@ fun xaBeA64LeafUAssemble(cSym: Any?, ps: Any?, r: Any?, tags: Any?, stkCls: Any?
     }
 }
 
-// Reversed AArch64 lifecycle entry guards for `c-sym` branching to `slow` before touching any C argument register.
+// Reversed AArch64 lifecycle entry guard for `c-sym` branching to `slow` before touching any C argument register:
+// single acquire load of `rt_lib_leaf_gate` (1 iff `init_state==1 && err_active==0 && init_errbuf[0]==0`).
 private fun xaBeA64LeafEntryGuards(cSym: Any?, slow: Any?): Any? {
     return listOf(
-        listOf("cbnz", 9L, slow),
-        listOf("ldar-b", 9L, 9L),
-        listOf("adr-lbl", 9L, "rt_lib_init_errbuf"),
-        listOf("cbnz", 9L, slow),
-        listOf("ldar-x", 9L, 9L),
-        listOf("adr-lbl", 9L, "rt_lib_err_active"),
         listOf("bcond", "ne", slow),
         listOf("cmp-i", 9L, 1L),
         listOf("ldar-x", 9L, 9L),
-        listOf("adr-lbl", 9L, "rt_lib_init_state"),
+        listOf("adr-lbl", 9L, "rt_lib_leaf_gate"),
         listOf("lbl", cSym)
     )
 }

@@ -3012,19 +3012,7 @@ function xaFfiCstrEmitTramp(cSym, flbl, params, retTy, tcR15P, onErr, lCl0, clon
   const lLen1 = (".Lcz_l1_" + cSym);
   const lLens = (".Lcz_ls_" + cSym);
   const lDn = (".Lcz_ld_" + cSym);
-  const g0 = xaRevPrepend(
-    [
-      [0n, cSym],
-      [16n, 11n, "rt_lib_init_state"],
-      [33n, 11n, 1n],
-      [16n, 10n, "rt_lib_err_active"],
-      [25n, 11n, 10n],
-      [16n, 10n, "rt_lib_init_errbuf"],
-      [31n, 10n, 255n],
-      [25n, 11n, 10n]
-    ],
-    null
-  );
+  const g0 = xaRevPrepend([[0n, cSym], [16n, 11n, "rt_lib_leaf_gate"], [10n, 11n, 1n]], null);
   const g1 = xaFfiCstrArgChks(params, 0n, lSlow, cSym, cons([5n, "ne", lSlow], g0));
   const g1b = xaFfiCstrSaveArgs(ng, oneCstr, 0n, cons([12n, 4n, w], g1));
   const g1c = (al_truthy(oneCstr) ? xaFfiCstrEmitLenFast(lLen0, lLen1, lLens, lDn, g1b) : ((nc > 0n) ? xaFfiCstrEmitDescs(params, 0n, ng, null, doff0, lBail, true, g1b) : g1b));

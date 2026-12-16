@@ -1021,7 +1021,9 @@ inline std::string al_bytes_u32(int64_t) { return std::string(4, '\0'); }
       al_list(al_sym("lbl"), "rt_lib_pool_thr"),
       al_list(al_sym("zeros"), int64_t{128}),
       al_list(al_sym("lbl"), "rt_lib_init_errbuf"),
-      al_list(al_sym("zeros"), int64_t{256})
+      al_list(al_sym("zeros"), int64_t{256}),
+      al_list(al_sym("lbl"), "rt_lib_leaf_gate"),
+      al_list(al_sym("zeros"), int64_t{16})
     ),
     [&]() -> AlVal {
       if (al_truthy(apple_p)) {

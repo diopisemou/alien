@@ -4524,7 +4524,10 @@ inline std::string al_string_downcase(std::string s) {
 /// signatures up to 16 total parameters via `xa-be-a64-classify-args`.
 [[nodiscard]] AlVal xa_be_a64_leaf_u_sig_p(auto ps, auto rt) {
   return al_and(
-    xa_be_x64_leaf_in_p(rt, sexp("i64", "int", "u64", "i32", "u32", "bool", "void", "f64")),
+    xa_be_x64_leaf_in_p(
+      rt,
+      sexp("i64", "int", "u64", "c-ptr", "i32", "u32", "bool", "void", "f64")
+    ),
     [&]() -> AlVal {
       return al_and(
         xa_be_leaf_c_params_ok_p(ps),
@@ -4827,20 +4830,15 @@ inline std::string al_string_downcase(std::string s) {
   }
 }
 
-/// Reversed AArch64 lifecycle entry guards for `c-sym` branching to `slow` before touching any C argument register.
+/// Reversed AArch64 lifecycle entry guard for `c-sym` branching to `slow` before touching any C argument register:
+/// single acquire load of `rt_lib_leaf_gate` (1 iff `init_state==1 && err_active==0 && init_errbuf[0]==0`).
 // local
 [[nodiscard]] AlVal xa_be_a64_leaf_entry_guards(auto c_sym, auto slow) {
   return al_list(
-    al_list(al_sym("cbnz"), int64_t{9}, slow),
-    sexp(al_sym("ldar-b"), int64_t{9}, int64_t{9}),
-    sexp(al_sym("adr-lbl"), int64_t{9}, "rt_lib_init_errbuf"),
-    al_list(al_sym("cbnz"), int64_t{9}, slow),
-    sexp(al_sym("ldar-x"), int64_t{9}, int64_t{9}),
-    sexp(al_sym("adr-lbl"), int64_t{9}, "rt_lib_err_active"),
     al_list(al_sym("bcond"), "ne", slow),
     sexp(al_sym("cmp-i"), int64_t{9}, int64_t{1}),
     sexp(al_sym("ldar-x"), int64_t{9}, int64_t{9}),
-    sexp(al_sym("adr-lbl"), int64_t{9}, "rt_lib_init_state"),
+    sexp(al_sym("adr-lbl"), int64_t{9}, "rt_lib_leaf_gate"),
     al_list(al_sym("lbl"), c_sym)
   );
 }

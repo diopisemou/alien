@@ -2328,15 +2328,25 @@ def xa_be_a64_tramp_clear_err_onto(lib_p, lse_p, done, retry, acc):
             __th_1 = a0
             __th_2 = cons([sym("movn"), 16, 0, 0], __th_1)
             __th_3 = cons([sym("ldaddal-x"), 16, 31, 17], __th_2)
-            return cons([sym("lbl"), done], __th_3)
+            __th_4 = cons([sym("adr-lbl"), 17, "rt_lib_leaf_gate"], __th_3)
+            __th_5 = cons([sym("movn"), 16, 3, 0], __th_4)
+            __th_6 = cons([sym("ldaddal-x"), 16, 31, 17], __th_5)
+            return cons([sym("lbl"), done], __th_6)
         else:
+            retry2 = (retry + "_g")
             __th_1 = a0
             __th_2 = cons([sym("lbl"), retry], __th_1)
             __th_3 = cons([sym("ldaxr-x"), 16, 17], __th_2)
             __th_4 = cons([sym("sub-i"), 16, 16, 1], __th_3)
             __th_5 = cons([sym("stlxr-x"), 9, 16, 17], __th_4)
             __th_6 = cons([sym("cbnz"), 9, retry], __th_5)
-            return cons([sym("lbl"), done], __th_6)
+            __th_7 = cons([sym("adr-lbl"), 17, "rt_lib_leaf_gate"], __th_6)
+            __th_8 = cons([sym("lbl"), retry2], __th_7)
+            __th_9 = cons([sym("ldaxr-x"), 16, 17], __th_8)
+            __th_10 = cons([sym("sub-i"), 16, 16, 4], __th_9)
+            __th_11 = cons([sym("stlxr-x"), 9, 16, 17], __th_10)
+            __th_12 = cons([sym("cbnz"), 9, retry2], __th_11)
+            return cons([sym("lbl"), done], __th_12)
 
 # Collect bitmasks `(gmask . fmask)` of incoming GPR (`x0..x7`) and FPR (`d0..d7`) register lanes used by `cls-list`.
 # local

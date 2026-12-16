@@ -4923,7 +4923,9 @@ def xa_air_h2l_lower_rt_access(ins, dsts, orig_args, args, facts, src, attrs, va
             if al_truthy(xa_air_h2l_tvec_float_p(ek))
             else xa_air_h2l_arg_fix_p(3, None, orig_args, args, kmap, valtbl, blocks)
         )
-        if al_truthy(xa_air_h2l_st_sz_p(st0)):
+        if (al_truthy(xa_air_h2l_st_sz_p(st0)) and
+            (al_truthy(xa_air_h2l_st_sz_wasm_p(st0)) or
+                (not (al_truthy(xa_air_h2l_tvec_float_p(ek)) and al_truthy(xa_air_h2l_st_sz_loop_p(st0)))))):
             return xa_air_h2l_emit_packed_set_direct(ek, args, dst, st0)
         else:
             return xa_air_h2l_emit_packed_set(ek, args, kv, ki, kx, dst, st0)

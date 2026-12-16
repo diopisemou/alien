@@ -2998,7 +2998,8 @@ fun xaAirM4bRtDataPal(): Any? {
             val __th_12 = xaRtDataQ("rt_lib_orphan_msgs", 0L, __th_11)
             val __th_13 = xaRtDataQ("rt_has_fsgsbase", 0L, __th_12)
             val __th_14 = xaAirM4bDataZ("rt_lib_pool_thr", 128L, __th_13)
-            xaAirM4bDataZ("rt_lib_init_errbuf", 256L, __th_14)
+            val __th_15 = xaAirM4bDataZ("rt_lib_init_errbuf", 256L, __th_14)
+            xaAirM4bDataZ("rt_lib_leaf_gate", 16L, __th_15)
         }
     )
 }

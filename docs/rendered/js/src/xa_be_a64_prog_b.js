@@ -2338,15 +2338,25 @@ function xaBeA64TrampClearErrOnto(libP, lseP, done, retry, acc) {
       const __th_1 = a0;
       const __th_2 = cons([sym("movn"), 16n, 0n, 0n], __th_1);
       const __th_3 = cons([sym("ldaddal-x"), 16n, 31n, 17n], __th_2);
-      return cons([sym("lbl"), done], __th_3);
+      const __th_4 = cons([sym("adr-lbl"), 17n, "rt_lib_leaf_gate"], __th_3);
+      const __th_5 = cons([sym("movn"), 16n, 3n, 0n], __th_4);
+      const __th_6 = cons([sym("ldaddal-x"), 16n, 31n, 17n], __th_5);
+      return cons([sym("lbl"), done], __th_6);
     } else {
+      const retry2 = (retry + "_g");
       const __th_1 = a0;
       const __th_2 = cons([sym("lbl"), retry], __th_1);
       const __th_3 = cons([sym("ldaxr-x"), 16n, 17n], __th_2);
       const __th_4 = cons([sym("sub-i"), 16n, 16n, 1n], __th_3);
       const __th_5 = cons([sym("stlxr-x"), 9n, 16n, 17n], __th_4);
       const __th_6 = cons([sym("cbnz"), 9n, retry], __th_5);
-      return cons([sym("lbl"), done], __th_6);
+      const __th_7 = cons([sym("adr-lbl"), 17n, "rt_lib_leaf_gate"], __th_6);
+      const __th_8 = cons([sym("lbl"), retry2], __th_7);
+      const __th_9 = cons([sym("ldaxr-x"), 16n, 17n], __th_8);
+      const __th_10 = cons([sym("sub-i"), 16n, 16n, 4n], __th_9);
+      const __th_11 = cons([sym("stlxr-x"), 9n, 16n, 17n], __th_10);
+      const __th_12 = cons([sym("cbnz"), 9n, retry2], __th_11);
+      return cons([sym("lbl"), done], __th_12);
     }
   }
 }

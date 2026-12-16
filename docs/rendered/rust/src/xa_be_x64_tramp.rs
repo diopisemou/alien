@@ -2497,7 +2497,7 @@ pub fn xa_be_x64_tramp_clear_err_onto(l_skip: Val, acc: Val) -> Val {
     let __th_1 = acc;
     let __th_2 = xa_be_x64_tramp_emit_const("70 11 70048;28 11 11", __th_1);
     let __th_3 = cons(vec![5, "e", l_skip], __th_2);
-    let __th_4 = xa_be_x64_tramp_emit_const("150 70048 0;15 11 rt_lib_err_active;4 10 -1;72 11 0 10", __th_3);
+    let __th_4 = xa_be_x64_tramp_emit_const("150 70048 0;15 11 rt_lib_err_active;4 10 -1;72 11 0 10;15 11 rt_lib_leaf_gate;4 10 -4;72 11 0 10", __th_3);
     cons(vec![0, l_skip], __th_4)
 }
 

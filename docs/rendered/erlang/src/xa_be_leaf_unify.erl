@@ -976,7 +976,8 @@ xa_be_leaf_ub_round(S, R) ->
     end,
     S2 = xa_be_leaf_ub_try_each(S1bt, R, r3, xa_be_leaf_ub_r3_cands(al_nth(0, S1bt))),
     S2w = xa_be_leaf_ub_try_each(S2, R, r3w, xa_be_leaf_ub_r3w_cands(al_nth(0, S2))),
-    S3 = case (maps:get("cret", al_nth(0, S2w), nil) =:= "u64") of
+    S3 = case ((maps:get("cret", al_nth(0, S2w), nil) =:= "u64") orelse
+        (maps:get("cret", al_nth(0, S2w), nil) =:= "c-ptr")) of
         true ->
             xa_be_leaf_ub_try_each(
                 S2w,
@@ -3685,6 +3686,7 @@ xa_be_leaf_ub_sig_p(Cps, Cret) ->
     case ((Cret =:= "i64") orelse
         (Cret =:= "int") orelse
         (Cret =:= "u64") orelse
+        (Cret =:= "c-ptr") orelse
         (Cret =:= "i32") orelse
         (Cret =:= "u32") orelse
         (Cret =:= "bool") orelse

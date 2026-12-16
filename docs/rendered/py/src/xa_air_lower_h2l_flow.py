@@ -4012,7 +4012,14 @@ def xa_air_h2l_fn_core(fn, fn_base, data_map):
         lambda: xa_air_v_has_attr_p(fattrs, "wasm-compact")
     )
     wasm_p = xa_air_v_has_attr_p(fattrs, "tgt-wasm")
-    o2_p = (sym("size-wasm") if (al_truthy(sz_p) and al_truthy(wasm_p)) else (sym("size") if al_truthy(sz_p) else (sym("o2-wasm") if (al_truthy(wasm_p) and al_truthy(xa_air_v_has_attr_p(fattrs, "loop-opt"))) else (True if al_truthy(xa_air_v_has_attr_p(fattrs, "loop-opt")) else None))))
+    o2_p = (sym("size-wasm") if (al_truthy(sz_p) and al_truthy(wasm_p)) else (sym("size-exp") if (al_truthy(sz_p) and
+        (al_truthy(xa_air_v_has_attr_p(fattrs, "ffi-export")) or
+            al_truthy(xa_air_v_has_attr_p(fattrs, "leaf-exp"))) and
+        (nb <= 3) and
+        (xa_air_opt_h_inline_count_insts_blks(blocks, 0, nb, 0) <= 12)) else (sym("size-loop") if (al_truthy(sz_p) and
+        (nb <= 14) and
+        (not al_truthy(xa_air_opt_h_inline_acyclic_p(blocks, blkidx))) and
+        (xa_air_opt_h_inline_count_insts_blks(blocks, 0, nb, 0) <= 80)) else (sym("size") if al_truthy(sz_p) else (sym("o2-wasm") if (al_truthy(wasm_p) and al_truthy(xa_air_v_has_attr_p(fattrs, "loop-opt"))) else (True if al_truthy(xa_air_v_has_attr_p(fattrs, "loop-opt")) else None))))))
     uvals0 = (xa_air_h2l_reserve_params(fparams, valtbl) if al_truthy(nth(6, sr)) else None)
     st0a = xa_air_h2l_st_set_o2(
         xa_air_h2l_st_set_elidebox(

@@ -2397,7 +2397,10 @@ def xa_air_opt_ll_build_cands(fns, data_kinds, cnts, acc):
             )
         )
         vec_ok = (
-            (al_bool((data_kinds.get(sym("keep-frames")) is None)) and al_bool((not al_truthy(size_p))))
+            (
+                al_bool((data_kinds.get(sym("keep-frames")) is None)) and
+                al_bool((not al_truthy(xa_air_v_has_attr_p(attrs, "wasm-compact"))))
+            )
             if al_truthy(single_p)
             else None
         )

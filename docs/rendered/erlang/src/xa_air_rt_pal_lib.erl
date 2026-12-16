@@ -57,21 +57,26 @@ xa_air_rt_pal_lib_lifecycle_state() ->
                         '$x9',
                         [dst, ['sym-addr', "rt_lib_init_errbuf"], i, 0],
                         [
-                            '$x12',
-                            src_i,
+                            'if',
+                            ['and', ['!=', src_i, 0], ['!=', [zext, i64, [load, i8, ['i64->ptr', src_i], 0]], 0]],
                             [
-                                while,
-                                ['<', i, 255],
+                                progn,
+                                ['call-void', "rt_lib_leaf_gate_upd", -1, 2],
                                 [
-                                    'let',
-                                    [[b, i8, [load, i8, ['i64->ptr', ['+', src_i, i]], 0]]],
-                                    ['$x13', [zext, i64, b], [break]],
-                                    [store, i8, ['i64->ptr', ['+', dst, i]], 0, b],
-                                    ['set!', i, ['+', i, 1]]
-                                ]
-                            ]
-                        ],
-                        ['$x4', ['i64->ptr', ['+', dst, i]], 0, 0]
+                                    while,
+                                    ['<', i, 255],
+                                    [
+                                        'let',
+                                        [[b, i8, [load, i8, ['i64->ptr', ['+', src_i, i]], 0]]],
+                                        ['$x13', [zext, i64, b], [break]],
+                                        [store, i8, ['i64->ptr', ['+', dst, i]], 0, b],
+                                        ['set!', i, ['+', i, 1]]
+                                    ]
+                                ],
+                                ['$x4', ['i64->ptr', ['+', dst, i]], 0, 0]
+                            ],
+                            [progn, ['$x4', ['i64->ptr', dst], 0, 0], ['call-void', "rt_lib_leaf_gate_upd", -3, 0]]
+                        ]
                     ]
                 ]
             ]
@@ -865,9 +870,14 @@ xa_air_rt_pal_lib_init_and_attach() ->
                                                     ['$x48', ['sym-addr', "rt_const_frozen"], 0, 1],
                                                     ['$x48', ['sym-addr', "rt_multicore_active"], 0, 1],
                                                     [store, i8, ['i64->ptr', ['sym-addr', "rt_lib_init_errbuf"]], 0, [trunc, i8, 0]],
-                                                    ['$x48', ['sym-addr', "rt_lib_init_state"], 0, 1]
+                                                    ['$x48', ['sym-addr', "rt_lib_init_state"], 0, 1],
+                                                    ['call-void', "rt_lib_leaf_gate_upd", -4, 1]
                                                 ],
-                                                ['$x48', ['sym-addr', "rt_lib_init_state"], 0, ['if', ['==', rc, -4], 0, rc]]
+                                                [
+                                                    progn,
+                                                    ['call-void', "rt_lib_leaf_gate_upd", -2, 0],
+                                                    ['$x48', ['sym-addr', "rt_lib_init_state"], 0, ['if', ['==', rc, -4], 0, rc]]
+                                                ]
                                             ],
                                             ['call-void', "rt_lib_lock_release"],
                                             [ret, ['if', ['==', rc, 0], 0, -1]]
@@ -1979,6 +1989,7 @@ xa_air_rt_pal_lib_shutdown_and_error() ->
                             ['==', st, 0],
                             [
                                 progn,
+                                ['call-void', "rt_lib_leaf_gate_upd", -2, 0],
                                 ['$x48', ['sym-addr', "rt_lib_init_state"], 0, -2],
                                 ['call-void', "rt_lib_lock_release"],
                                 [ret, 0]
@@ -1996,6 +2007,7 @@ xa_air_rt_pal_lib_shutdown_and_error() ->
                                 ],
                                 [progn, ['call-void', "rt_lib_lock_release"], [ret, -1]]
                             ],
+                            ['call-void', "rt_lib_leaf_gate_upd", -2, 0],
                             ['$x48', ['sym-addr', "rt_lib_init_state"], 0, -2],
                             ['call-void', "rt_lib_lock_release"],
                             [ret, 0]
@@ -2003,6 +2015,7 @@ xa_air_rt_pal_lib_shutdown_and_error() ->
                         [
                             '$x11',
                             ['==', st, -3],
+                            ['call-void', "rt_lib_leaf_gate_upd", -2, 0],
                             ['$x48', ['sym-addr', "rt_lib_init_state"], 0, 4],
                             ['call-void', "rt_lib_lock_release"],
                             [
@@ -2028,6 +2041,7 @@ xa_air_rt_pal_lib_shutdown_and_error() ->
                             ['!=', [load, i64, ['i64->ptr', ['sym-addr', "rt_lib_tc_count"]], 0], 0],
                             [progn, ['call-void', "rt_lib_lock_release"], [ret, -1]]
                         ],
+                        ['call-void', "rt_lib_leaf_gate_upd", -2, 0],
                         ['$x48', ['sym-addr', "rt_lib_init_state"], 0, 3],
                         ['call-void', "rt_lib_lock_release"]
                     ],
@@ -2039,10 +2053,12 @@ xa_air_rt_pal_lib_shutdown_and_error() ->
                             '$x11',
                             ['or', ['!=', src, 0], ['!=', [load, i64, ['i64->ptr', ['sym-addr', "rt_lib_tc_count"]], 0], 0]],
                             ['$x48', ['sym-addr', "rt_lib_init_state"], 0, 1],
+                            ['call-void', "rt_lib_leaf_gate_upd", -1, 1],
                             ['call-void', "rt_lib_lock_release"],
                             [ret, -1]
                         ]
                     ],
+                    ['call-void', "rt_lib_leaf_gate_upd", -2, 0],
                     ['$x48', ['sym-addr', "rt_lib_init_state"], 0, -2],
                     [
                         'let',

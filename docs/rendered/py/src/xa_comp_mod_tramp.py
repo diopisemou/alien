@@ -2911,19 +2911,7 @@ def xa_ffi_cstr_emit_tramp(c_sym, flbl, params, ret_ty, tc_r15_p, on_err, l_cl0,
     l_len1 = (".Lcz_l1_" + c_sym)
     l_lens = (".Lcz_ls_" + c_sym)
     l_dn = (".Lcz_ld_" + c_sym)
-    g0 = xa_rev_prepend(
-        [
-            [0, c_sym],
-            [16, 11, "rt_lib_init_state"],
-            [33, 11, 1],
-            [16, 10, "rt_lib_err_active"],
-            [25, 11, 10],
-            [16, 10, "rt_lib_init_errbuf"],
-            [31, 10, 255],
-            [25, 11, 10]
-        ],
-        None
-    )
+    g0 = xa_rev_prepend([[0, c_sym], [16, 11, "rt_lib_leaf_gate"], [10, 11, 1]], None)
     g1 = xa_ffi_cstr_arg_chks(params, 0, l_slow, c_sym, cons([5, "ne", l_slow], g0))
     g1b = xa_ffi_cstr_save_args(ng, one_cstr, 0, cons([12, 4, w], g1))
     g1c = (xa_ffi_cstr_emit_len_fast(l_len0, l_len1, l_lens, l_dn, g1b) if al_truthy(one_cstr) else (xa_ffi_cstr_emit_descs(params, 0, ng, None, doff0, l_bail, True, g1b) if (nc > 0) else g1b))

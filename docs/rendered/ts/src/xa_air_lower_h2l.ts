@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 245 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 247 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 function mapPut(m: any, k: any, v: any): any { const out = new Map(m); out.set(k, v); return out; }
@@ -327,7 +327,23 @@ export function xaAirH2lStWasmP(st: unknown): unknown {
 /** Read whether size-compact H->L lowering (`-Os` or `--wasm-compact`) is enabled for the current function. */
 export function xaAirH2lStSzP(st: unknown): unknown {
   const v = al_vec_ref(al_vec_ref(st, 5n), 14n);
-  return (al_eq(v, sym("size")) || al_eq(v, sym("size-wasm")));
+  return (
+    al_eq(v, sym("size")) ||
+    (al_eq(v, sym("size-wasm")) || (al_eq(v, sym("size-exp")) || al_eq(v, sym("size-loop"))))
+  );
+}
+
+/**
+ * True when H->L lowering is in native `-Os` mode for a compact `export-c` target (`'size-exp`: `nb <= 3`, `insts <= 12`),
+ * keeping inline fixnum arithmetic/compare fast paths so `-Os` `--lib` leaf exports retain `-O2` promotion parity.
+ */
+export function xaAirH2lStSzExpP(st: unknown): unknown {
+  return al_eq(al_vec_ref(al_vec_ref(st, 5n), 14n), sym("size-exp"));
+}
+
+/** True when H->L lowering is in native `-Os` mode for a compact looping function (`'size-loop`: `nb <= 14`, `insts <= 80`). */
+export function xaAirH2lStSzLoopP(st: unknown): unknown {
+  return al_eq(al_vec_ref(al_vec_ref(st, 5n), 14n), sym("size-loop"));
 }
 
 /** Set the H->L optimization mode (`'size`, `t`, or `nil`) for the current function. */
@@ -1838,19 +1854,22 @@ export function xaAirH2lTvecRefSzP(ek: unknown, rtn: unknown, known: unknown, in
   return (
     al_truthy(xaAirH2lStSzP(st))
       ? (
+        al_bool((!(al_truthy(known) && al_eq(ek, sym("i64")) && al_truthy(xaAirH2lStSzLoopP(st))))) &&
         (
-          (al_bool((!al_truthy(known))) && al_equal(rtn, "rt_b_at")) ||
           (
-            al_bool((!al_truthy(xaAirH2lTvecFloatP(ek)))) &&
+            (al_bool((!al_truthy(known))) && al_equal(rtn, "rt_b_at")) ||
             (
-              al_bool((xaAirVGetAttr(attrs, "fxuse") === null)) &&
-              (al_bool((!al_truthy(known))) || (al_bool((!al_truthy(inb))) || al_eq(ek, sym("i64"))))
+              al_bool((!al_truthy(xaAirH2lTvecFloatP(ek)))) &&
+              (
+                al_bool((xaAirVGetAttr(attrs, "fxuse") === null)) &&
+                (al_bool((!al_truthy(known))) || (al_bool((!al_truthy(inb))) || al_eq(ek, sym("i64"))))
+              )
             )
+          ) &&
+          (
+            al_bool((!(al_truthy(xaSbHasP(dst, xaAirH2lStElidebox(st)))))) &&
+            al_bool((!(al_truthy(xaSbHasP(dst, xaAirH2lStElideu64(st))))))
           )
-        ) &&
-        (
-          al_bool((!(al_truthy(xaSbHasP(dst, xaAirH2lStElidebox(st)))))) &&
-          al_bool((!(al_truthy(xaSbHasP(dst, xaAirH2lStElideu64(st))))))
         )
       )
       : null
@@ -3267,7 +3286,9 @@ export function xaAirH2lEmitGenArithBody(ovfOp: unknown, isMul: unknown, waOp: u
  * first has a visible tag witness (xa-air-h2l-mul-untag-b-p), so the body untags the other one.
  */
 export function xaAirH2lEmitGenArith(info: unknown, aOp: unknown, bOp: unknown, dst: unknown, aFix: unknown, bFix: unknown, aConst: unknown, bConst: unknown, st: unknown): unknown {
-  if ((al_truthy(xaAirH2lStSzP(st)) && (!(al_truthy(aFix) && al_truthy(bFix))))) {
+  if ((al_truthy(xaAirH2lStSzP(st)) &&
+    (!al_truthy(xaAirH2lStSzExpP(st))) &&
+    (!(al_truthy(aFix) && al_truthy(bFix))))) {
     return xaAirH2lEmitDst(dst, "val", "call.rt", [[sym("imm-sym"), nth(1n, info)], aOp, bOp], null, st);
   } else {
     const ovfOp = nth(0n, info);

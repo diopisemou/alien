@@ -1965,6 +1965,7 @@ xa_acr_lib_shutdown_routines() ->
                             ['!=', [load, i64, ['i64->ptr', ['sym-addr', "rt_lib_tc_count"]], 0], 0],
                             [progn, ['call-void', "rt_lib_lock_release"], [ret, -1]]
                         ],
+                        ['call-void', "rt_lib_leaf_gate_upd", -2, 0],
                         ['$x48', ['sym-addr', "rt_lib_init_state"], 0, 3],
                         ['call-void', "rt_lib_lock_release"]
                     ],
@@ -1975,6 +1976,7 @@ xa_acr_lib_shutdown_routines() ->
                             progn,
                             ['call-void', "rt_lib_lock_acquire"],
                             ['$x48', ['sym-addr', "rt_lib_init_state"], 0, 1],
+                            ['call-void', "rt_lib_leaf_gate_upd", -1, 1],
                             ['call-void', "rt_lib_lock_release"],
                             [ret, -1]
                         ]
@@ -1986,6 +1988,7 @@ xa_acr_lib_shutdown_routines() ->
                         ['!=', [load, i64, ['i64->ptr', ['sym-addr', "rt_lib_tc_count"]], 0], 0],
                         [progn, ['call-void', "rt_lib_lock_release"], [ret, -1]]
                     ],
+                    ['call-void', "rt_lib_leaf_gate_upd", -2, 0],
                     ['$x48', ['sym-addr', "rt_lib_init_state"], 0, -2],
                     [
                         'call-ext-raw-void',

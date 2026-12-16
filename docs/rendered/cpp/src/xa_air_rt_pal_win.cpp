@@ -5172,6 +5172,7 @@ template <typename... Args> inline AlVal sexp(Args&&...) { return {}; }
         int64_t{0},
         int64_t{1}
       ),
+      sexp(al_sym("call-void"), "rt_lib_leaf_gate_upd", int64_t{-4}, int64_t{1}),
       sexp(al_sym("ret"), int64_t{0})
     ),
     sexp(
@@ -5680,6 +5681,7 @@ template <typename... Args> inline AlVal sexp(Args&&...) { return {}; }
           sexp(al_sym("!="), al_sym("st"), int64_t{1}),
           sexp(
             al_sym("progn"),
+            sexp(al_sym("call-void"), "rt_lib_leaf_gate_upd", int64_t{-2}, int64_t{0}),
             sexp(
               al_sym("store-rel"),
               al_sym("i64"),
@@ -5709,6 +5711,7 @@ template <typename... Args> inline AlVal sexp(Args&&...) { return {}; }
             sexp(al_sym("ret"), int64_t{-1})
           )
         ),
+        sexp(al_sym("call-void"), "rt_lib_leaf_gate_upd", int64_t{-2}, int64_t{0}),
         sexp(
           al_sym("store-rel"),
           al_sym("i64"),

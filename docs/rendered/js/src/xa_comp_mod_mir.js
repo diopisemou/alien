@@ -2740,7 +2740,8 @@ function xaAirM4bRtDataPal() {
       const __th_12 = xaRtDataQ("rt_lib_orphan_msgs", 0n, __th_11);
       const __th_13 = xaRtDataQ("rt_has_fsgsbase", 0n, __th_12);
       const __th_14 = xaAirM4bDataZ("rt_lib_pool_thr", 128n, __th_13);
-      return xaAirM4bDataZ("rt_lib_init_errbuf", 256n, __th_14);
+      const __th_15 = xaAirM4bDataZ("rt_lib_init_errbuf", 256n, __th_14);
+      return xaAirM4bDataZ("rt_lib_leaf_gate", 16n, __th_15);
     })()
   );
 }

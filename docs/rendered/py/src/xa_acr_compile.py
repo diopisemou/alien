@@ -2056,6 +2056,7 @@ def xa_acr_lib_shutdown_routines():
                             ],
                             [sym("progn"), [sym("call-void"), "rt_lib_lock_release"], [sym("ret"), -1]]
                         ],
+                        [sym("call-void"), "rt_lib_leaf_gate_upd", -2, 0],
                         [sym("$x48"), [sym("sym-addr"), "rt_lib_init_state"], 0, 3],
                         [sym("call-void"), "rt_lib_lock_release"]
                     ],
@@ -2066,6 +2067,7 @@ def xa_acr_lib_shutdown_routines():
                             sym("progn"),
                             [sym("call-void"), "rt_lib_lock_acquire"],
                             [sym("$x48"), [sym("sym-addr"), "rt_lib_init_state"], 0, 1],
+                            [sym("call-void"), "rt_lib_leaf_gate_upd", -1, 1],
                             [sym("call-void"), "rt_lib_lock_release"],
                             [sym("ret"), -1]
                         ]
@@ -2081,6 +2083,7 @@ def xa_acr_lib_shutdown_routines():
                         ],
                         [sym("progn"), [sym("call-void"), "rt_lib_lock_release"], [sym("ret"), -1]]
                     ],
+                    [sym("call-void"), "rt_lib_leaf_gate_upd", -2, 0],
                     [sym("$x48"), [sym("sym-addr"), "rt_lib_init_state"], 0, -2],
                     [
                         sym("call-ext-raw-void"),

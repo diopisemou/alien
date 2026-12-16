@@ -55,11 +55,11 @@
 ;; Exports that must get the TC-free leaf entry.
 (def lfp-leaf-syms () -> (list str)
   (list "leaf_add1" "leaf_fma" "leaf_bitops" "leaf_id" "leaf_u64_id" "leaf_i32" "leaf_u32" "leaf_bool" "leaf_not"
-    "leaf_lt" "leaf_pick" "leaf_abs" "leaf_loop" "leaf_six" "leaf_shl" "leaf_void"))
+    "leaf_lt" "leaf_pick" "leaf_abs" "leaf_loop" "leaf_six" "leaf_shl" "leaf_void" "gen_fadd"))
 
 ;; Exports that must keep the general trampoline (non-fixnum return, f32, error, allocation, extern-c call).
 (def lfp-gen-syms () -> (list str)
-  (list "gen_nil" "gen_fadd" "gen_f32" "gen_err" "gen_alloc" "gen_reent"))
+  (list "gen_nil" "gen_f32" "gen_err" "gen_alloc" "gen_reent"))
 
 ;; Wave 4A-3 framed Tier-1 stack-arg leaf (`gen_seven`: 7 i64 args, 7th arg read-only from `0x10(%rbp)`).
 (def lfp-stk-syms () -> (list str)
@@ -217,6 +217,42 @@
         (lfp-check st1 (cat "T1-no-leaf-entry-" target (if lib-p "-lib" "-standalone"))
           (and (fx= (nth 0 d) 0) (lfp-no-leaf-p (s/split-lines (nth 1 d)) (lfp-leaf-syms))))))))
 
+;; Extract disassembly lines of symbol `sym` from `objdump -d` output.
+(def lfp-fn-body ((lines (list str)) (sym str) (in-fn bool) (acc (list str))) -> (list str)
+  (if (null lines)
+    (reverse acc)
+    (let ((ln (car lines)))
+      (cond
+        ((and (not in-fn) (s/contains ln (cat "<" sym ">:")))
+         (lfp-fn-body (cdr lines) sym t nil))
+        ((and in-fn (s/contains ln ">:"))
+         (reverse acc))
+        (in-fn (lfp-fn-body (cdr lines) sym t (cons ln acc)))
+        (t (lfp-fn-body (cdr lines) sym nil acc))))))
+
+;; True when an x86-64 AT&T objdump line (GNU or LLVM) is a byte store to memory (`movb` or `mov %<byte-reg>,(...)`).
+(def- lfp-x64-byte-store-p ((ln str)) -> bool
+  (or (s/contains ln "movb")
+      (and (s/contains ln "mov ") (s/contains ln "(")
+           (or (s/contains ln "%al,") (s/contains ln "%bl,") (s/contains ln "%cl,") (s/contains ln "%dl,")
+               (s/contains ln "%sil,") (s/contains ln "%dil,") (s/contains ln "b,")))))
+
+;; Verify `rt_lib_set_init_err` clears `rt_lib_init_errbuf[0]=0` BEFORE reopening bit 1 (`st-pre >= 1` before 1st
+;; `rt_lib_leaf_gate_upd`), performs ZERO byte stores between the two gate updates (`st-mid == 0`), and closes bit 1
+;; BEFORE writing non-empty error bytes + trailing NUL (`st-post >= 2` after 2nd `rt_lib_leaf_gate_upd`, `u-cnt == 2`).
+(def lfp-init-err-order-p ((rows (list str)) (u-cnt i64) (st-pre i64) (st-mid i64) (st-post i64)) -> bool
+  (if (null rows)
+    (and (fx= u-cnt 2) (fx>= st-pre 1) (fx= st-mid 0) (fx>= st-post 2))
+    (let* ((ln (car rows))
+           (is-st (lfp-x64-byte-store-p ln))
+           (is-u (s/contains ln "rt_lib_leaf_gate_upd")))
+      (cond
+        (is-u (lfp-init-err-order-p (cdr rows) (fx+ u-cnt 1) st-pre st-mid st-post))
+        ((and is-st (fx= u-cnt 0)) (lfp-init-err-order-p (cdr rows) u-cnt (fx+ st-pre 1) st-mid st-post))
+        ((and is-st (fx= u-cnt 1)) (lfp-init-err-order-p (cdr rows) u-cnt st-pre (fx+ st-mid 1) st-post))
+        ((and is-st (fx= u-cnt 2)) (lfp-init-err-order-p (cdr rows) u-cnt st-pre st-mid (fx+ st-post 1)))
+        (t (lfp-init-err-order-p (cdr rows) u-cnt st-pre st-mid st-post))))))
+
 ;; Run the regression checks D1, L1, L2 and T1 in tmp, returning the final counters.
 (def lfp-regression ((alien str) (tmp str)) -> (pair i64 i64) (!io !fs !exec !try)
   (let* ((src (cat tmp "/lfp_lib.aln"))
@@ -231,9 +267,12 @@
          (st1 (if (null objdump)
                 (lfp-skip st0 "D1-disassembly" "objdump")
                 (let* ((d (lfp-run "objdump" (list objdump "-d" "--no-show-raw-insn" obj)))
-                       (ls (s/split-lines (nth 1 d))))
-                  (lfp-stk-checks (lfp-t2-checks (lfp-dis-checks (lfp-dis-checks st0 ls (lfp-leaf-syms) t "D1-leaf-entry-") ls (lfp-gen-syms) nil
-                    "D1-general-trampoline-") ls (lfp-t2-syms)) ls (lfp-stk-syms)))))
+                       (ls (s/split-lines (nth 1 d)))
+                       (ie-ok (lfp-init-err-order-p (lfp-fn-body ls "rt_lib_set_init_err" nil nil) 0 0 0 0)))
+                  (lfp-check
+                    (lfp-stk-checks (lfp-t2-checks (lfp-dis-checks (lfp-dis-checks st0 ls (lfp-leaf-syms) t "D1-leaf-entry-") ls (lfp-gen-syms) nil
+                      "D1-general-trampoline-") ls (lfp-t2-syms)) ls (lfp-stk-syms))
+                    "D1-rt-lib-set-init-err-gate-before-write" ie-ok))))
          (st2 (if (null gcc)
                 (lfp-skip st1 "L1/L2-live-c-host" "gcc")
                 (let* ((host-c (cat tmp "/lfp_host.c"))

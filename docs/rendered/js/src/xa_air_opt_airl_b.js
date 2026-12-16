@@ -4250,7 +4250,19 @@ function xaAirOptLFnPreEx(fn0, allowMlP) {
   const f2m = (al_truthy(allowMlP) ? xaAirOptR8MemloopFn(f2) : f2);
   const f3 = (
     al_truthy(xaAirVHasAttrP(xaAirFnAttrs(f2), "opt-size"))
-      ? xaAirOptLO2Pre(f2)
+      ? (
+        al_truthy(wasmP)
+          ? xaAirOptLO2Pre(f2)
+          : (() => {
+            const f2p = xaAirOptLO2Pre(f2);
+            const f2l = xaAirOptLoopFn(f2p);
+            if (al_eq(f2l, f2p)) {
+              return f2p;
+            } else {
+              return xaAirOptR8FoldIdxMemFn(f2l);
+            }
+          })()
+      )
       : xaAirOptR8FoldIdxMemFn(xaAirOptR8IfconvIncFn(xaAirOptR8ColdRetFn(xaAirOptBwFn(xaAirOptLoopFn(xaAirOptLO2Pre(xaAirOptLUnrollScanFn(xaAirOptR8SinkExtractFn(f2m))))))))
   );
   const f4 = xaAirOptKbLo32Fn(xaAirOptLO2PostPre(f3));

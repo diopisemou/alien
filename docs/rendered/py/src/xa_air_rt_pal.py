@@ -115,6 +115,7 @@ def xa_air_rt_pal_data():
         [sym("data"), "rt_has_fsgsbase", "raw", 0],
         [sym("data"), "rt_lib_pool_thr", "bytes", xa_air_rt_pal_zeros(128, None)],
         [sym("data"), "rt_lib_init_errbuf", "bytes", xa_air_rt_pal_zeros(256, None)],
+        [sym("data"), "rt_lib_leaf_gate", "bytes", xa_air_rt_pal_zeros(16, None)],
         [sym("data"), "rt_pal_futex_table", "bytes", xa_air_rt_pal_zeros(8192, None)],
         [sym("data"), "rt_d_ffi_slab_state", "raw", xa_air_rt_pal_zeros(120, None)],
         [sym("data"), "rt_d_sym_t", "string", "t"],

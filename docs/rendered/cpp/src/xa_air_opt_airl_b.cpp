@@ -6277,7 +6277,23 @@ inline std::string al_format_sexp(const AlVal&) { return {}; }
     }
   }();
   const auto f2m = al_if(al_truthy(allow_ml_p), [&]() { return xa_air_opt_r8_memloop_fn(f2); }, [&]() { return f2; });
-  const auto f3 = al_if(al_truthy(xa_air_v_has_attr_p(xa_air_fn_attrs(f2), "opt-size")), [&]() { return xa_air_opt_l_o2_pre(f2); }, [&]() { return xa_air_opt_r8_fold_idx_mem_fn(xa_air_opt_r8_ifconv_inc_fn(xa_air_opt_r8_cold_ret_fn(xa_air_opt_bw_fn(xa_air_opt_loop_fn(xa_air_opt_l_o2_pre(xa_air_opt_l_unroll_scan_fn(xa_air_opt_r8_sink_extract_fn(f2m)))))))); });
+  const auto f3 = [&]() -> AlVal {
+    if (al_truthy(xa_air_v_has_attr_p(xa_air_fn_attrs(f2), "opt-size"))) {
+      if (al_truthy(wasm_p)) {
+        return xa_air_opt_l_o2_pre(f2);
+      } else {
+        const auto f2p = xa_air_opt_l_o2_pre(f2);
+        const auto f2l = xa_air_opt_loop_fn(f2p);
+        if (al_eq(f2l, f2p)) {
+          return f2p;
+        } else {
+          return xa_air_opt_r8_fold_idx_mem_fn(f2l);
+        }
+      }
+    } else {
+      return xa_air_opt_r8_fold_idx_mem_fn(xa_air_opt_r8_ifconv_inc_fn(xa_air_opt_r8_cold_ret_fn(xa_air_opt_bw_fn(xa_air_opt_loop_fn(xa_air_opt_l_o2_pre(xa_air_opt_l_unroll_scan_fn(xa_air_opt_r8_sink_extract_fn(f2m))))))));
+    }
+  }();
   const auto f4 = xa_air_opt_kb_lo32_fn(xa_air_opt_l_o2_post_pre(f3));
   if (al_truthy(wasm_p)) {
     return f4;

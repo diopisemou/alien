@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 218 fns, 0 structs | 22 effectful]
+// [Alien pure view (go) | 221 fns, 0 structs | 22 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -2168,11 +2168,10 @@ func xaObjRefsUseEbP(refs any) any {
 	}
 }
 
-// True when `lmod` was compiled with `-Os` (`"opt-size"` stamped on its functions).
+// True when `lmod` was compiled with `-Os` (`"opt-size"` stamped on any of its functions).
 // local
 func xaObjLmodOptSizeP(lmod any) any {
-	fns := xaAirModFuncs(lmod)
-	return alAnd(pairp(fns), func() any { return xaAirVHasAttrP(xaAirFnAttrs(alHead(fns)), "opt-size") })
+	return xaObjAnyOptSizeP(xaAirModFuncs(lmod))
 }
 
 // True when `BTBL2` backtrace metadata should be emitted (omitted only for stripped `--lib -Os` without `-g`).
@@ -3771,7 +3770,18 @@ func xaObjPrepLmodFpc(forms any, td any, libP any, pfx any, minos any, sdk any, 
 			return hmod2
 		}
 	}()
-	hmod3 := func() any { if alEq(o2Real, alSym("size")) { return xaObjAddFnAttrMod(hmod2b, "opt-size") }; return hmod2b }()
+	hmod3a := func() any { if alEq(o2Real, alSym("size")) { return xaObjAddFnAttrMod(hmod2b, "opt-size") }; return hmod2b }()
+	hmod3 := func() any {
+		if (alEq(o2Real, alSym("size")) && pairp(exps) && (!alTruthy(xaTgtWasmP(td)))) {
+			return xaObjAddFnAttrSet(
+				hmod3a,
+				xaObjX64StrSet(xaObjExportFnNames(exps, nil), map[any]any{}),
+				"leaf-exp",
+			)
+		} else {
+			return hmod3a
+		}
+	}()
 	hmod4 := func() any {
 		if alTruthy(o0P) {
 			return xaAirMkMod(
@@ -4019,6 +4029,18 @@ func xaObjWcColdOptsizeFns(fns any, acc any) any {
 	}
 }
 
+// True when any function in `fns` carries `"opt-size"`.
+// local
+func xaObjAnyOptSizeP(fns any) any {
+	if (fns == nil) {
+		return nil
+	} else if alTruthy(xaAirVHasAttrP(xaAirFnAttrs(alHead(fns)), "opt-size")) {
+		return true
+	} else {
+		return xaObjAnyOptSizeP(alTail(fns))
+	}
+}
+
 // Code-size-budgeted `-O2 --wasm-compact` / `--wasm-embedded` gate: compact modules (`<= 2500` AIR-H insts) get full
 // `-O2` AIR-H/AIR-L optimization (with `"opt-size"` on large acyclic setup functions), while large multi-hundred-function
 // applications (`> 2500` AIR-H insts) keep `"wasm-compact"` to hold binary size strictly within budget.
@@ -4221,6 +4243,47 @@ func xaObjAddFnAttrFns(fns any, attr any, acc any) any {
 			), acc),
 		)
 	}
+}
+
+// Stamp `attr` onto module functions whose lowercased name is in `name-set`.
+// local
+func xaObjAddFnAttrSetFns(fns any, nameSet any, attr any, acc any) any {
+	if (fns == nil) {
+		return reverse(acc)
+	} else {
+		f := alHead(fns)
+		hit := alHas(nameSet, stringDowncase(alStr(xaAirFnName(f))))
+		nf := func() any {
+			if alTruthy(hit) {
+				return xaAirMkFn(
+					xaAirFnName(f),
+					xaAirFnParams(f),
+					xaAirFnRets(f),
+					xaAirFnEffects(f),
+					xaAirFnCaps(f),
+					xaAirFnBlocks(f),
+					xaAirFnValtbl(f),
+					xaAirFnValord(f),
+					xaAirFnBlkidx(f),
+					alCons(attr, xaAirFnAttrs(f)),
+				)
+			} else {
+				return f
+			}
+		}()
+		return xaObjAddFnAttrSetFns(alTail(fns), nameSet, attr, alCons(nf, acc))
+	}
+}
+
+// Return `hmod` with `attr` stamped on every function whose lowercased name is in `name-set`.
+// local
+func xaObjAddFnAttrSet(hmod any, nameSet any, attr any) any {
+	return xaAirMkMod(
+		xaAirModName(hmod),
+		xaAirModData(hmod),
+		xaObjAddFnAttrSetFns(xaAirModFuncs(hmod), nameSet, attr, nil),
+		xaAirModAttrs(hmod),
+	)
 }
 
 // Mark every user function `no-loop-vec` (the attribute of a `'no-vec` definition), so the AIR-L loop vectorizer

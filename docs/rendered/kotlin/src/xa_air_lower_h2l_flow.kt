@@ -5585,6 +5585,18 @@ fun xaAirH2lFnCore(fn: Any?, fnBase: Any?, dataMap: Any?): Any? {
             (szP != null && wasmP != null) -> {
                 "size-wasm"
             }
+            (szP != null &&
+                ((xaAirVHasAttrP(fattrs, "ffi-export")) != null || (xaAirVHasAttrP(fattrs, "leaf-exp")) != null) &&
+                nb <= 3L &&
+                xaAirOptHInlineCountInstsBlks(blocks, 0L, nb, 0L) <= 12L) -> {
+                "size-exp"
+            }
+            (szP != null &&
+                nb <= 14L &&
+                !((xaAirOptHInlineAcyclicP(blocks, blkidx)) != null) &&
+                xaAirOptHInlineCountInstsBlks(blocks, 0L, nb, 0L) <= 80L) -> {
+                "size-loop"
+            }
             szP != null -> {
                 "size"
             }

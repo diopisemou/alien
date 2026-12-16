@@ -1067,10 +1067,9 @@
         t
         (xa-obj-refs-use-eb-p (cdr refs))))))
 
-;; True when `lmod` was compiled with `-Os` (`"opt-size"` stamped on its functions).
+;; True when `lmod` was compiled with `-Os` (`"opt-size"` stamped on any of its functions).
 (def- xa-obj-lmod-opt-size-p (lmod)
-  (let ((fns (xa-air-mod-funcs lmod)))
-    (and (pairp fns) (xa-air-v-has-attr-p (xa-air-fn-attrs (car fns)) "opt-size"))))
+  (xa-obj-any-opt-size-p (xa-air-mod-funcs lmod)))
 
 ;; True when `BTBL2` backtrace metadata should be emitted (omitted only for stripped `--lib -Os` without `-g`).
 (def- xa-obj-keep-btbl-p (lib-p lmod cmod td)
@@ -1852,7 +1851,10 @@
          (hmod2b (cond ((xa-tgt-wasm-p td) (xa-obj-add-fn-attr-mod hmod2 "tgt-wasm"))
                        ((xa-tgt-a64-p td) (xa-obj-add-fn-attr-mod hmod2 "tgt-a64"))
                        (t hmod2)))
-         (hmod3 (if (eq o2-real 'size) (xa-obj-add-fn-attr-mod hmod2b "opt-size") hmod2b))
+         (hmod3a (if (eq o2-real 'size) (xa-obj-add-fn-attr-mod hmod2b "opt-size") hmod2b))
+         (hmod3 (if (and (eq o2-real 'size) (pairp exps) (not (xa-tgt-wasm-p td)))
+                  (xa-obj-add-fn-attr-set hmod3a (xa-obj-x64-str-set (xa-obj-export-fn-names exps nil) (map)) "leaf-exp")
+                  hmod3a))
          (hmod4 (if o0-p (xa-air-mk-mod (xa-air-mod-name hmod3) (xa-air-mod-data hmod3) (xa-air-mod-funcs hmod3)
                            (cons "opt-o0" (xa-air-mod-attrs hmod3))) hmod3))
          (hmod (if fs-p
@@ -1954,6 +1956,13 @@
                   fn)))
       (xa-obj-wc-cold-optsize-fns (cdr fns) (cons nfn acc)))))
 
+;; True when any function in `fns` carries `"opt-size"`.
+(def- xa-obj-any-opt-size-p (fns)
+  (cond
+    ((null fns) nil)
+    ((xa-air-v-has-attr-p (xa-air-fn-attrs (car fns)) "opt-size") t)
+    (t (xa-obj-any-opt-size-p (cdr fns)))))
+
 ;; Code-size-budgeted `-O2 --wasm-compact` / `--wasm-embedded` gate: compact modules (`<= 2500` AIR-H insts) get full
 ;; `-O2` AIR-H/AIR-L optimization (with `"opt-size"` on large acyclic setup functions), while large multi-hundred-function
 ;; applications (`> 2500` AIR-H insts) keep `"wasm-compact"` to hold binary size strictly within budget.
@@ -2050,6 +2059,24 @@
                 (xa-air-fn-caps f) (xa-air-fn-blocks f) (xa-air-fn-valtbl f) (xa-air-fn-valord f) (xa-air-fn-blkidx f)
                 (cons attr (xa-air-fn-attrs f)))
               acc)))))
+
+;; Stamp `attr` onto module functions whose lowercased name is in `name-set`.
+(def- xa-obj-add-fn-attr-set-fns (fns name-set attr acc)
+  (if (null fns)
+    (reverse acc)
+    (let* ((f (car fns))
+           (hit (has name-set (string-downcase (str (xa-air-fn-name f)))))
+           (nf (if hit
+                 (xa-air-mk-fn (xa-air-fn-name f) (xa-air-fn-params f) (xa-air-fn-rets f) (xa-air-fn-effects f)
+                   (xa-air-fn-caps f) (xa-air-fn-blocks f) (xa-air-fn-valtbl f) (xa-air-fn-valord f) (xa-air-fn-blkidx f)
+                   (cons attr (xa-air-fn-attrs f)))
+                 f)))
+      (xa-obj-add-fn-attr-set-fns (cdr fns) name-set attr (cons nf acc)))))
+
+;; Return `hmod` with `attr` stamped on every function whose lowercased name is in `name-set`.
+(def- xa-obj-add-fn-attr-set (hmod name-set attr)
+  (xa-air-mk-mod (xa-air-mod-name hmod) (xa-air-mod-data hmod)
+    (xa-obj-add-fn-attr-set-fns (xa-air-mod-funcs hmod) name-set attr nil) (xa-air-mod-attrs hmod)))
 
 ;; Mark every user function `no-loop-vec` (the attribute of a `'no-vec` definition), so the AIR-L loop vectorizer
 ;; keeps --wasm-no-simd loops scalar instead of emitting v.* ops the backend would reject.

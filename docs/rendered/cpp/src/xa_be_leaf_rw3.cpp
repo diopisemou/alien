@@ -1848,9 +1848,9 @@ template <typename C> inline auto al_reverse(const C& xs) {
   }
 }
 
-/// True when R3 keeps the R4 joins on its read word: a signed `rt_ffi_read_i64` read under C `-> u64` only.
+/// True when R3 keeps the R4 joins on its read word: a signed `rt_ffi_read_i64` read under C `-> u64`/`c-ptr` only.
 [[nodiscard]] AlVal xa_be_leaf_rw_r3_keep_p(auto rsym, auto cret) {
-  return (al_equal(rsym, "rt_ffi_read_i64") && al_equal(cret, "u64"));
+  return (al_equal(rsym, "rt_ffi_read_i64") && (al_equal(cret, "u64") || al_equal(cret, "c-ptr")));
 }
 
 /// R3 under C `-> u64` on a signed `rt_ffi_read_i64` word: collapse each R4 diamond on q as `collapse-q` does, but keep
@@ -2506,7 +2506,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
   const auto ci = al_if(al_truthy(v), [&]() { return xa_be_leaf_rw_dinst(ref, v); }, [&]() { return nullptr; });
   const auto x = [&]() -> AlVal {
     if (al_truthy(ci) &&
-      al_equal(al_get(ref, "cret"), "u64") &&
+      (al_equal(al_get(ref, "cret"), "u64") || al_equal(al_get(ref, "cret"), "c-ptr")) &&
       al_equal(xa_be_leaf_rw_rt_sym(ci), "rt_w1d_u64_to_val") &&
       (xa_list_len(xa_air_inst_args(ci)) == int64_t{2}) &&
       (xa_be_leaf_rw_nuses(ref, v) == int64_t{1})) {
@@ -3919,7 +3919,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
 [[nodiscard]] AlVal xa_be_leaf_rw_r5u64_ret_ok_p(auto ref, auto bm, auto v) {
   const auto rp = al_get(ref, "rp");
   const auto rn = al_if((al_has(bm, v) && al_truthy(xa_be_leaf_rw_vname(al_get(bm, v)))), [&]() { return xa_be_leaf_rw_vname(al_get(bm, v)); }, [&]() { return v; });
-  return (al_equal(al_get(ref, "cret"), "u64") &&
+  return ((al_equal(al_get(ref, "cret"), "u64") || al_equal(al_get(ref, "cret"), "c-ptr")) &&
     (al_is_null(rn) || (!(al_has(rp, rn))) || al_eq(al_get(rp, rn), al_sym("unsigned"))));
 }
 
@@ -5459,7 +5459,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
   const auto rng = [&]() -> AlVal {
     if (al_equal(cret, "i64") || al_equal(cret, "int")) {
       return al_list(xa_be_leaf_iv_smin(), xa_be_leaf_iv_smax());
-    } else if (al_equal(cret, "u64")) {
+    } else if (al_equal(cret, "u64") || al_equal(cret, "c-ptr")) {
       return al_list(int64_t{0}, xa_be_leaf_iv_smax());
     } else if (al_equal(cret, "i32")) {
       return al_list(
@@ -5502,7 +5502,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
     } else {
       return al_list(al_sym("chk-u"), m63);
     }
-  } else if (al_equal(cret, "u64")) {
+  } else if (al_equal(cret, "u64") || al_equal(cret, "c-ptr")) {
     if (al_eq(rp, al_sym("unsigned"))) {
       return al_list(al_sym("var"));
     } else if (xa_be_leaf_iv_lo(av) >= int64_t{0}) {

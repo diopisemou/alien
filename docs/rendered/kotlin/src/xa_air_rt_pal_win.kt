@@ -2955,6 +2955,7 @@ private fun xaAirRtPalWinInitAndAttach(): Any? {
                 listOf("trunc", "i8", 0L)
             ),
             listOf("store-rel", "i64", listOf("i64->ptr", listOf("sym-addr", "rt_lib_init_state")), 0L, 1L),
+            listOf("call-void", "rt_lib_leaf_gate_upd", -4L, 1L),
             listOf("ret", 0L)
         ),
         listOf(
@@ -3272,6 +3273,7 @@ private fun xaAirRtPalWinShutdownAndError(): Any? {
                     listOf("!=", "st", 1L),
                     listOf(
                         "progn",
+                        listOf("call-void", "rt_lib_leaf_gate_upd", -2L, 0L),
                         listOf("store-rel", "i64", listOf("i64->ptr", listOf("sym-addr", "rt_lib_init_state")), 0L, -2L),
                         listOf("call-void", "rt_lib_lock_release"),
                         listOf("ret", 0L)
@@ -3286,6 +3288,7 @@ private fun xaAirRtPalWinShutdownAndError(): Any? {
                     ),
                     listOf("progn", listOf("call-void", "rt_lib_lock_release"), listOf("ret", -1L))
                 ),
+                listOf("call-void", "rt_lib_leaf_gate_upd", -2L, 0L),
                 listOf("store-rel", "i64", listOf("i64->ptr", listOf("sym-addr", "rt_lib_init_state")), 0L, -2L),
                 listOf(
                     "let",

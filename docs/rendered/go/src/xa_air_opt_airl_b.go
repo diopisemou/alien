@@ -5413,7 +5413,23 @@ func xaAirOptLFnPreEx(fn0 any, allowMlP any) any {
 		}
 	}()
 	f2m := func() any { if alTruthy(allowMlP) { return xaAirOptR8MemloopFn(f2) }; return f2 }()
-	f3 := func() any { if alTruthy(xaAirVHasAttrP(xaAirFnAttrs(f2), "opt-size")) { return xaAirOptLO2Pre(f2) }; return xaAirOptR8FoldIdxMemFn(xaAirOptR8IfconvIncFn(xaAirOptR8ColdRetFn(xaAirOptBwFn(xaAirOptLoopFn(xaAirOptLO2Pre(xaAirOptLUnrollScanFn(xaAirOptR8SinkExtractFn(f2m)))))))) }()
+	f3 := func() any {
+		if alTruthy(xaAirVHasAttrP(xaAirFnAttrs(f2), "opt-size")) {
+			if alTruthy(wasmP) {
+				return xaAirOptLO2Pre(f2)
+			} else {
+				f2p := xaAirOptLO2Pre(f2)
+				f2l := xaAirOptLoopFn(f2p)
+				if alEq(f2l, f2p) {
+					return f2p
+				} else {
+					return xaAirOptR8FoldIdxMemFn(f2l)
+				}
+			}
+		} else {
+			return xaAirOptR8FoldIdxMemFn(xaAirOptR8IfconvIncFn(xaAirOptR8ColdRetFn(xaAirOptBwFn(xaAirOptLoopFn(xaAirOptLO2Pre(xaAirOptLUnrollScanFn(xaAirOptR8SinkExtractFn(f2m))))))))
+		}
+	}()
 	f4 := xaAirOptKbLo32Fn(xaAirOptLO2PostPre(f3))
 	if alTruthy(wasmP) {
 		return f4

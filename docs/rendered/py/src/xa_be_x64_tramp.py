@@ -2709,7 +2709,7 @@ def xa_be_x64_tramp_clear_err_onto(l_skip, acc):
     __th_1 = acc
     __th_2 = xa_be_x64_tramp_emit_const("70 11 70048;28 11 11", __th_1)
     __th_3 = cons([5, "e", l_skip], __th_2)
-    __th_4 = xa_be_x64_tramp_emit_const("150 70048 0;15 11 rt_lib_err_active;4 10 -1;72 11 0 10", __th_3)
+    __th_4 = xa_be_x64_tramp_emit_const("150 70048 0;15 11 rt_lib_err_active;4 10 -1;72 11 0 10;15 11 rt_lib_leaf_gate;4 10 -4;72 11 0 10", __th_3)
     return cons([0, l_skip], __th_4)
 
 # local

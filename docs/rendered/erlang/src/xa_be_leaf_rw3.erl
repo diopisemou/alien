@@ -1247,9 +1247,9 @@ xa_be_leaf_rw_r3(Ref, Jn) ->
             end
     end.
 
-%% True when R3 keeps the R4 joins on its read word: a signed `rt_ffi_read_i64` read under C `-> u64` only.
+%% True when R3 keeps the R4 joins on its read word: a signed `rt_ffi_read_i64` read under C `-> u64`/`c-ptr` only.
 xa_be_leaf_rw_r3_keep_p(Rsym, Cret) ->
-    ((Rsym =:= "rt_ffi_read_i64") andalso (Cret =:= "u64")).
+    ((Rsym =:= "rt_ffi_read_i64") andalso ((Cret =:= "u64") orelse (Cret =:= "c-ptr"))).
 
 %% R3 under C `-> u64` on a signed `rt_ffi_read_i64` word: collapse each R4 diamond on q as `collapse-q` does, but keep
 %% the join parameter J (retyped `i64`, fed by the raw word on the head's new `(jump J q)`) so the `val_to_low_u64`
@@ -1854,7 +1854,7 @@ xa_be_leaf_rw_r5(Ref, Bn) ->
         false -> nil
     end,
     X = case (al_truthy(Ci) andalso
-        (maps:get("cret", Ref, nil) =:= "u64") andalso
+        ((maps:get("cret", Ref, nil) =:= "u64") orelse (maps:get("cret", Ref, nil) =:= "c-ptr")) andalso
         (xa_be_leaf_rw_rt_sym(Ci) =:= "rt_w1d_u64_to_val") andalso
         (xa_list_len(xa_air_inst_args(Ci)) =:= 2) andalso
         (xa_be_leaf_rw_nuses(Ref, V) =:= 1)) of
@@ -3173,7 +3173,7 @@ xa_be_leaf_rw_r5u64_ret_ok_p(Ref, Bm, V) ->
         true -> xa_be_leaf_rw_vname(maps:get(V, Bm, nil));
         false -> V
     end,
-    ((maps:get("cret", Ref, nil) =:= "u64") andalso
+    (((maps:get("cret", Ref, nil) =:= "u64") orelse (maps:get("cret", Ref, nil) =:= "c-ptr")) andalso
         ((Rn =:= nil orelse Rn =:= []) orelse
             (not maps:is_key(Rn, Rp)) orelse
             (maps:get(Rn, Rp, nil) =:= unsigned))).
@@ -4508,7 +4508,7 @@ xa_be_leaf_rw_r6_plan(Cl, Cret) ->
 xa_be_leaf_rw_r6_fx(N, Av, Cret) ->
     Rng = case ((Cret =:= "i64") orelse (Cret =:= "int")) of
         true -> [xa_be_leaf_iv_smin(), xa_be_leaf_iv_smax()];
-        false -> case (Cret =:= "u64") of
+        false -> case ((Cret =:= "u64") orelse (Cret =:= "c-ptr")) of
             true -> [0, xa_be_leaf_iv_smax()];
             false -> case (Cret =:= "i32") of
                 true -> [(0 - xa_be_leaf_iv_pow2(34)), (xa_be_leaf_iv_pow2(34) - 8)];
@@ -4554,7 +4554,7 @@ xa_be_leaf_rw_r6_raw(Rp, Av, Cret) ->
                 false -> ['chk-u', M63]
             end
         end;
-        false -> case (Cret =:= "u64") of
+        false -> case ((Cret =:= "u64") orelse (Cret =:= "c-ptr")) of
             true -> case (Rp =:= unsigned) of
                 true -> [var];
                 false -> case (xa_be_leaf_iv_lo(Av) >= 0) of

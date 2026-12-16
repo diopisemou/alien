@@ -682,6 +682,39 @@ private fun xaAirRtPalFfiErrorsAndPointers(): Any? {
     return listOf(
         listOf(
             "routine",
+            "rt_lib_leaf_gate_upd",
+            listOf(listOf("cmask", "i64"), listOf("smask", "i64")),
+            "->",
+            null,
+            listOf("attrs", "noguard", "no-tc"),
+            listOf(
+                "impl",
+                listOf("static", listOf("ret")),
+                listOf(
+                    "portable",
+                    listOf(
+                        "let",
+                        listOf(listOf("gp", "ptr", listOf("i64->ptr", listOf("sym-addr", "rt_lib_leaf_gate")))),
+                        listOf(
+                            "while",
+                            listOf("==", 1L, 1L),
+                            listOf(
+                                "let",
+                                listOf(listOf("old", "i64", listOf("load-acq", "i64", "gp", 0L))),
+                                listOf(
+                                    "let-mv",
+                                    listOf(listOf("_prev", "i64"), listOf("ok", "b1")),
+                                    listOf("cas", "i64", "gp", 0L, "old", listOf("or", listOf("and", "old", "cmask"), "smask")),
+                                    listOf("if", "ok", listOf("ret"))
+                                )
+                            )
+                        )
+                    )
+                )
+            )
+        ),
+        listOf(
+            "routine",
             "rt_lib_err_active_add",
             listOf(listOf("delta", "i64")),
             "->",
@@ -692,7 +725,32 @@ private fun xaAirRtPalFfiErrorsAndPointers(): Any? {
                 listOf("static", listOf("ret")),
                 listOf(
                     "portable",
-                    listOf("xadd", "i64", listOf("i64->ptr", listOf("sym-addr", "rt_lib_err_active")), 0L, "delta"),
+                    listOf(
+                        "if",
+                        listOf(">", "delta", 0L),
+                        listOf(
+                            "progn",
+                            listOf(
+                                "xadd",
+                                "i64",
+                                listOf("i64->ptr", listOf("sym-addr", "rt_lib_leaf_gate")),
+                                0L,
+                                listOf("shl", "delta", 2L)
+                            ),
+                            listOf("xadd", "i64", listOf("i64->ptr", listOf("sym-addr", "rt_lib_err_active")), 0L, "delta")
+                        ),
+                        listOf(
+                            "progn",
+                            listOf("xadd", "i64", listOf("i64->ptr", listOf("sym-addr", "rt_lib_err_active")), 0L, "delta"),
+                            listOf(
+                                "xadd",
+                                "i64",
+                                listOf("i64->ptr", listOf("sym-addr", "rt_lib_leaf_gate")),
+                                0L,
+                                listOf("shl", "delta", 2L)
+                            )
+                        )
+                    ),
                     listOf("ret")
                 )
             )

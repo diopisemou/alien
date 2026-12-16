@@ -5689,7 +5689,9 @@ private fun xaAirH2lLowerRtAccess(ins: Any?, dsts: Any?, origArgs: Any?, args: A
             val kv = xaAirH2lArgKindP(1L, ak1, origArgs, args, kmap, xaAirH2lTvecKindStr(ek))
             val ki = xaAirH2lArgFixP(2L, ak2, origArgs, args, kmap, valtbl, blocks)
             val kx = if (xaAirH2lTvecFloatP(ek) != null) xaAirH2lArgKindP(3L, null, origArgs, args, kmap, "f64") else xaAirH2lArgFixP(3L, null, origArgs, args, kmap, valtbl, blocks)
-            if (xaAirH2lStSzP(st0) != null) {
+            if (xaAirH2lStSzP(st0) != null &&
+                (xaAirH2lStSzWasmP(st0) != null ||
+                    !(xaAirH2lTvecFloatP(ek) != null && xaAirH2lStSzLoopP(st0) != null))) {
                 return xaAirH2lEmitPackedSetDirect(ek, args, dst, st0)
             } else {
                 return xaAirH2lEmitPackedSet(ek, args, kv, ki, kx, dst, st0)

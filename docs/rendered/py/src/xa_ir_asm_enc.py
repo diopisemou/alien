@@ -3178,8 +3178,11 @@ def xa_rt_bss_buffer_p(lbl):
                                                     (
                                                         al_equal(lbl, "rt_lib_init_errbuf") or
                                                         (
-                                                            al_equal(lbl, "rt_lib_pool_thr") or
-                                                            (al_equal(lbl, "rt_slab_pool") or al_equal(lbl, "xa_qs_cells"))
+                                                            al_equal(lbl, "rt_lib_leaf_gate") or
+                                                            (
+                                                                al_equal(lbl, "rt_lib_pool_thr") or
+                                                                (al_equal(lbl, "rt_slab_pool") or al_equal(lbl, "xa_qs_cells"))
+                                                            )
                                                         )
                                                     )
                                                 )

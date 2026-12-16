@@ -4238,6 +4238,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     (al_equal(ret_ty, "i64") ||
       al_equal(ret_ty, "int") ||
       al_equal(ret_ty, "u64") ||
+      al_equal(ret_ty, "c-ptr") ||
       al_equal(ret_ty, "i32") ||
       al_equal(ret_ty, "u32") ||
       al_equal(ret_ty, "bool") ||
@@ -5440,13 +5441,13 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
-/// Assemble the three-symbol x86-64 leaf of export c-sym (Section 3.6): `c-sym` (frameless guard: the RIP-relative
-/// `rt_lib_init_state` load first, then each per-tag entry check ending in its own flag-setting op and `jne
-/// xa_lf_slow_<c-sym>`, so an argument that fails its entry check leaves after that check alone (the Section 6.3
-/// forced-slow no-regression rule), then `init_state ^ 1`, `rt_lib_err_active`, and the `rt_lib_init_errbuf` byte OR-ed
-/// into r11 with the final `jne`; the checks use r11/r10/rax/r9 (r9 only on SysV) and never touch an argument register;
-/// Tier 1 then packs the arguments), `xa_lf_fast_<c-sym>` (the clone record's fast body), and `xa_lf_slow_<c-sym>` (the
-/// general trampoline), contiguous and in that order.
+/// Assemble the three-symbol x86-64 leaf of export c-sym (Section 3.6): `c-sym` (frameless guard: single RIP-relative
+/// `rt_lib_leaf_gate` load first [1 iff `init_state==1 && err_active==0 && init_errbuf[0]==0`], then each per-tag entry
+/// check ending in its own flag-setting op and `jne xa_lf_slow_<c-sym>`, so an argument that fails its entry check
+/// leaves after that check alone [the Section 6.3 forced-slow no-regression rule], then `cmpq $1, %r11; jne`; the
+/// checks use r11/r10/rax/r9 [r9 only on SysV] and never touch an argument register; Tier 1 then packs the arguments),
+/// `xa_lf_fast_<c-sym>` (the clone record's fast body), and `xa_lf_slow_<c-sym>` (the general trampoline), contiguous
+/// and in that order.
 [[nodiscard]] AlVal xa_be_x64_leaf_emit_tramp3(auto c_sym, auto alien_fn, auto params, auto ret_ty, auto on_err, auto cl, auto td, auto tags) {
   const auto eps = xa_be_leaf_entry_params(params, tags);
   const auto win64_p = al_and((!al_is_null(td)), [&]() -> AlVal { return xa_tgt_win64_abi_p(td); });
@@ -5471,7 +5472,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }();
   const auto g0 = [&]() -> AlVal {
     [[maybe_unused]] const auto _x_th_1 = al_list(al_list(int64_t{0}, c_sym), al_list(int64_t{51}));
-    return al_cons(al_list(int64_t{16}, int64_t{11}, "rt_lib_init_state"), _x_th_1);
+    return al_cons(al_list(int64_t{16}, int64_t{11}, "rt_lib_leaf_gate"), _x_th_1);
   }();
   const auto ga = [&]() -> AlVal {
     if (!al_is_null(stk_cls)) {
@@ -5489,13 +5490,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }();
   const auto g1 = [&]() -> AlVal {
     [[maybe_unused]] const auto _x_th_1 = ga;
-    [[maybe_unused]] const auto _x_th_2 = al_cons(al_list(int64_t{33}, int64_t{11}, int64_t{1}), _x_th_1);
-    [[maybe_unused]] const auto _x_th_3 = al_cons(al_list(int64_t{16}, int64_t{0}, "rt_lib_err_active"), _x_th_2);
-    [[maybe_unused]] const auto _x_th_4 = al_cons(al_list(int64_t{25}, int64_t{11}, int64_t{0}), _x_th_3);
-    [[maybe_unused]] const auto _x_th_5 = al_cons(al_list(int64_t{16}, int64_t{10}, "rt_lib_init_errbuf"), _x_th_4);
-    [[maybe_unused]] const auto _x_th_6 = al_cons(al_list(int64_t{31}, int64_t{10}, int64_t{255}), _x_th_5);
-    [[maybe_unused]] const auto _x_th_7 = al_cons(al_list(int64_t{25}, int64_t{11}, int64_t{10}), _x_th_6);
-    return al_cons(al_list(int64_t{5}, "ne", l_slow), _x_th_7);
+    [[maybe_unused]] const auto _x_th_2 = al_cons(al_list(int64_t{10}, int64_t{11}, int64_t{1}), _x_th_1);
+    return al_cons(al_list(int64_t{5}, "ne", l_slow), _x_th_2);
   }();
   const auto g2 = [&]() -> AlVal {
     if (al_truthy(raw_p)) {
@@ -6154,13 +6150,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     );
     const auto g1 = al_list(
       al_list(int64_t{5}, "ne", l_slow),
-      sexp(int64_t{25}, int64_t{11}, int64_t{10}),
-      sexp(int64_t{31}, int64_t{10}, int64_t{255}),
-      sexp(int64_t{16}, int64_t{10}, "rt_lib_init_errbuf"),
-      sexp(int64_t{25}, int64_t{11}, int64_t{0}),
-      sexp(int64_t{16}, int64_t{0}, "rt_lib_err_active"),
-      sexp(int64_t{33}, int64_t{11}, int64_t{1}),
-      sexp(int64_t{16}, int64_t{11}, "rt_lib_init_state"),
+      sexp(int64_t{10}, int64_t{11}, int64_t{1}),
+      sexp(int64_t{16}, int64_t{11}, "rt_lib_leaf_gate"),
       sexp(int64_t{51}),
       al_list(int64_t{0}, c_sym)
     );

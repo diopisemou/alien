@@ -3183,6 +3183,7 @@ function xaAirRtPalWinInitAndAttach(): unknown {
         [sym("trunc"), sym("i8"), 0n]
       ],
       [sym("store-rel"), sym("i64"), [sym("i64->ptr"), [sym("sym-addr"), "rt_lib_init_state"]], 0n, 1n],
+      [sym("call-void"), "rt_lib_leaf_gate_upd", -4n, 1n],
       [sym("ret"), 0n]
     ],
     [
@@ -3505,6 +3506,7 @@ function xaAirRtPalWinShutdownAndError(): unknown {
           [sym("!="), sym("st"), 1n],
           [
             sym("progn"),
+            [sym("call-void"), "rt_lib_leaf_gate_upd", -2n, 0n],
             [sym("store-rel"), sym("i64"), [sym("i64->ptr"), [sym("sym-addr"), "rt_lib_init_state"]], 0n, -2n],
             [sym("call-void"), "rt_lib_lock_release"],
             [sym("ret"), 0n]
@@ -3519,6 +3521,7 @@ function xaAirRtPalWinShutdownAndError(): unknown {
           ],
           [sym("progn"), [sym("call-void"), "rt_lib_lock_release"], [sym("ret"), -1n]]
         ],
+        [sym("call-void"), "rt_lib_leaf_gate_upd", -2n, 0n],
         [sym("store-rel"), sym("i64"), [sym("i64->ptr"), [sym("sym-addr"), "rt_lib_init_state"]], 0n, -2n],
         [
           sym("let"),

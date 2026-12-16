@@ -832,7 +832,7 @@ pub fn xa_be_leaf_ub_round(s: Val, r: Val) -> Val {
     };
     let s2 = xa_be_leaf_ub_try_each(s1bt, r, sym("r3"), xa_be_leaf_ub_r3_cands(nth(0, s1bt)));
     let s2w = xa_be_leaf_ub_try_each(s2, r, sym("r3w"), xa_be_leaf_ub_r3w_cands(nth(0, s2)));
-    let s3 = if ((nth(0, s2w)).get("cret") == "u64") {
+    let s3 = if (((nth(0, s2w)).get("cret") == "u64") || ((nth(0, s2w)).get("cret") == "c-ptr")) {
         xa_be_leaf_ub_try_each(s2w, r, sym("r5"), xa_be_leaf_ub_blks_by_top(nth(0, s2w), (nth(0, s2w)).get("order"), "ret"))
     } else {
         s2w
@@ -3155,6 +3155,7 @@ pub fn xa_be_leaf_ub_sig_p(cps: Val, cret: Val) -> Val {
     if ((cret == "i64") ||
             (cret == "int") ||
             (cret == "u64") ||
+            (cret == "c-ptr") ||
             (cret == "i32") ||
             (cret == "u32") ||
             (cret == "bool") ||

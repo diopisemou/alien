@@ -2499,7 +2499,10 @@ def xa_air_m4b_rt_data_pal():
                                                                                                             lambda __th_13:
                                                                                                                 (
                                                                                                                     lambda __th_14:
-                                                                                                                        xa_air_m4b_data_z("rt_lib_init_errbuf", 256, __th_14)
+                                                                                                                        (
+                                                                                                                            lambda __th_15:
+                                                                                                                                xa_air_m4b_data_z("rt_lib_leaf_gate", 16, __th_15)
+                                                                                                                        )(xa_air_m4b_data_z("rt_lib_init_errbuf", 256, __th_14))
                                                                                                                 )(xa_air_m4b_data_z("rt_lib_pool_thr", 128, __th_13))
                                                                                                         )(xa_rt_data_q("rt_has_fsgsbase", 0, __th_12))
                                                                                                 )(xa_rt_data_q("rt_lib_orphan_msgs", 0, __th_11))

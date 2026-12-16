@@ -72,21 +72,34 @@ private fun xaAirRtPalLibLifecycleState(): Any? {
                         "\$x9",
                         listOf("dst", listOf("sym-addr", "rt_lib_init_errbuf"), "i", 0L),
                         listOf(
-                            "\$x12",
-                            "src_i",
+                            "if",
                             listOf(
-                                "while",
-                                listOf("<", "i", 255L),
+                                "and",
+                                listOf("!=", "src_i", 0L),
+                                listOf("!=", listOf("zext", "i64", listOf("load", "i8", listOf("i64->ptr", "src_i"), 0L)), 0L)
+                            ),
+                            listOf(
+                                "progn",
+                                listOf("call-void", "rt_lib_leaf_gate_upd", -1L, 2L),
                                 listOf(
-                                    "let",
-                                    listOf(listOf("b", "i8", listOf("load", "i8", listOf("i64->ptr", listOf("+", "src_i", "i")), 0L))),
-                                    listOf("\$x13", listOf("zext", "i64", "b"), listOf("break")),
-                                    listOf("store", "i8", listOf("i64->ptr", listOf("+", "dst", "i")), 0L, "b"),
-                                    listOf("set!", "i", listOf("+", "i", 1L))
-                                )
+                                    "while",
+                                    listOf("<", "i", 255L),
+                                    listOf(
+                                        "let",
+                                        listOf(listOf("b", "i8", listOf("load", "i8", listOf("i64->ptr", listOf("+", "src_i", "i")), 0L))),
+                                        listOf("\$x13", listOf("zext", "i64", "b"), listOf("break")),
+                                        listOf("store", "i8", listOf("i64->ptr", listOf("+", "dst", "i")), 0L, "b"),
+                                        listOf("set!", "i", listOf("+", "i", 1L))
+                                    )
+                                ),
+                                listOf("\$x4", listOf("i64->ptr", listOf("+", "dst", "i")), 0L, 0L)
+                            ),
+                            listOf(
+                                "progn",
+                                listOf("\$x4", listOf("i64->ptr", "dst"), 0L, 0L),
+                                listOf("call-void", "rt_lib_leaf_gate_upd", -3L, 0L)
                             )
-                        ),
-                        listOf("\$x4", listOf("i64->ptr", listOf("+", "dst", "i")), 0L, 0L)
+                        )
                     )
                 )
             )
@@ -1083,13 +1096,18 @@ private fun xaAirRtPalLibInitAndAttach(): Any? {
                                                         0L,
                                                         listOf("trunc", "i8", 0L)
                                                     ),
-                                                    listOf("\$x48", listOf("sym-addr", "rt_lib_init_state"), 0L, 1L)
+                                                    listOf("\$x48", listOf("sym-addr", "rt_lib_init_state"), 0L, 1L),
+                                                    listOf("call-void", "rt_lib_leaf_gate_upd", -4L, 1L)
                                                 ),
                                                 listOf(
-                                                    "\$x48",
-                                                    listOf("sym-addr", "rt_lib_init_state"),
-                                                    0L,
-                                                    listOf("if", listOf("==", "rc", -4L), 0L, "rc")
+                                                    "progn",
+                                                    listOf("call-void", "rt_lib_leaf_gate_upd", -2L, 0L),
+                                                    listOf(
+                                                        "\$x48",
+                                                        listOf("sym-addr", "rt_lib_init_state"),
+                                                        0L,
+                                                        listOf("if", listOf("==", "rc", -4L), 0L, "rc")
+                                                    )
                                                 )
                                             ),
                                             listOf("call-void", "rt_lib_lock_release"),
@@ -2487,6 +2505,7 @@ private fun xaAirRtPalLibShutdownAndError(): Any? {
                             listOf("==", "st", 0L),
                             listOf(
                                 "progn",
+                                listOf("call-void", "rt_lib_leaf_gate_upd", -2L, 0L),
                                 listOf("\$x48", listOf("sym-addr", "rt_lib_init_state"), 0L, -2L),
                                 listOf("call-void", "rt_lib_lock_release"),
                                 listOf("ret", 0L)
@@ -2512,6 +2531,7 @@ private fun xaAirRtPalLibShutdownAndError(): Any? {
                                 ),
                                 listOf("progn", listOf("call-void", "rt_lib_lock_release"), listOf("ret", -1L))
                             ),
+                            listOf("call-void", "rt_lib_leaf_gate_upd", -2L, 0L),
                             listOf("\$x48", listOf("sym-addr", "rt_lib_init_state"), 0L, -2L),
                             listOf("call-void", "rt_lib_lock_release"),
                             listOf("ret", 0L)
@@ -2519,6 +2539,7 @@ private fun xaAirRtPalLibShutdownAndError(): Any? {
                         listOf(
                             "\$x11",
                             listOf("==", "st", -3L),
+                            listOf("call-void", "rt_lib_leaf_gate_upd", -2L, 0L),
                             listOf("\$x48", listOf("sym-addr", "rt_lib_init_state"), 0L, 4L),
                             listOf("call-void", "rt_lib_lock_release"),
                             listOf(
@@ -2552,6 +2573,7 @@ private fun xaAirRtPalLibShutdownAndError(): Any? {
                             ),
                             listOf("progn", listOf("call-void", "rt_lib_lock_release"), listOf("ret", -1L))
                         ),
+                        listOf("call-void", "rt_lib_leaf_gate_upd", -2L, 0L),
                         listOf("\$x48", listOf("sym-addr", "rt_lib_init_state"), 0L, 3L),
                         listOf("call-void", "rt_lib_lock_release")
                     ),
@@ -2571,10 +2593,12 @@ private fun xaAirRtPalLibShutdownAndError(): Any? {
                                 )
                             ),
                             listOf("\$x48", listOf("sym-addr", "rt_lib_init_state"), 0L, 1L),
+                            listOf("call-void", "rt_lib_leaf_gate_upd", -1L, 1L),
                             listOf("call-void", "rt_lib_lock_release"),
                             listOf("ret", -1L)
                         )
                     ),
+                    listOf("call-void", "rt_lib_leaf_gate_upd", -2L, 0L),
                     listOf("\$x48", listOf("sym-addr", "rt_lib_init_state"), 0L, -2L),
                     listOf(
                         "let",

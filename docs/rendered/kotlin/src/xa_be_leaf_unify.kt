@@ -924,7 +924,7 @@ fun xaBeLeafUbRound(s: Any?, r: Any?): Any? {
     val s2 = xaBeLeafUbTryEach(s1bt, r, "r3", xaBeLeafUbR3Cands(nth(0L, s1bt)))
     val s2w = xaBeLeafUbTryEach(s2, r, "r3w", xaBeLeafUbR3wCands(nth(0L, s2)))
     val s3 = run {
-        if ((nth(0L, s2w))["cret"] == "u64") {
+        if ((nth(0L, s2w))["cret"] == "u64" || (nth(0L, s2w))["cret"] == "c-ptr") {
             xaBeLeafUbTryEach(
                 s2w,
                 r,
@@ -3370,6 +3370,7 @@ fun xaBeLeafUbSigP(cps: Any?, cret: Any?): Any? {
     return ((cret == "i64" ||
             cret == "int" ||
             cret == "u64" ||
+            cret == "c-ptr" ||
             cret == "i32" ||
             cret == "u32" ||
             cret == "bool" ||

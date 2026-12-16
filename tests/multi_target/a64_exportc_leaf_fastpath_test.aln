@@ -46,6 +46,7 @@
     "(export-c \"leaf_add1\" add1 ((x i64)) -> i64)\n"
     "(export-c \"leaf_id\" id ((x i64)) -> i64)\n"
     "(export-c \"leaf_ptr\" id ((x c-ptr)) -> i64)\n"
+    "(export-c \"leaf_ret_ptr\" id ((x c-ptr)) -> c-ptr)\n"
     "(export-c \"leaf_si\" id ((x i32)) -> i64)\n"
     "(export-c \"leaf_ui\" id ((x u32)) -> i64)\n"
     "(export-c \"leaf_not\" negate-bool ((b bool)) -> bool)\n"
@@ -130,20 +131,20 @@
       (and (pairp body)
            (if (not leaf) (alf-slow-start (car body))
              (and (pairp pre) (equal (car (alf-inst (car pre))) "adrp")
-                  (fx= (alf-op-count pre "ldar" 0) 2)
-                  (fx= (alf-op-count pre "ldarb" 0) 1)
+                  (fx= (alf-op-count pre "ldar" 0) 1)
+                  (fx= (alf-op-count pre "ldarb" 0) 0)
                   (fx> (alf-op-count pre "ret" 0) 0)
                   (alf-clean pre '("svc" "brk" "bl" "blr" "br" "str" "strb" "stur" "stp" "stlr" "ldp" "mrs" "msr" "sdiv" "udiv")
                     '("sp" "wsp" "x16" "x17" "x18" "w18" "x19" "x20" "x21" "x22" "x23" "x24" "x25" "x26" "x27" "x28" "x29" "x30"))
                   (if apple
-                    (and (fx>= (alf-count pre "ARM64_RELOC_PAGE21" 0) 3)
+                    (and (fx>= (alf-count pre "ARM64_RELOC_PAGE21" 0) 1)
                          (fx= (alf-count pre "ARM64_RELOC_PAGE21" 0) (alf-count pre "ARM64_RELOC_PAGEOFF12" 0))
                          (fx= (alf-count pre "ARM64_RELOC_GOT" 0) 0))
-                    (and (fx>= (alf-count pre "R_AARCH64_ADR_PREL_PG_HI21" 0) 3)
-                         (fx>= (alf-count pre "R_AARCH64_ADD_ABS_LO12_NC" 0) 3)))))))))
+                    (and (fx>= (alf-count pre "R_AARCH64_ADR_PREL_PG_HI21" 0) 1)
+                         (fx>= (alf-count pre "R_AARCH64_ADD_ABS_LO12_NC" 0) 1)))))))))
 
 ;; Wave 4A-1 Tier-2 framed leaf (BigInt promotion and a witnessed division bail before any effect): the frameless
-;; guard (2 ldar + 1 ldarb), then the fp-first frame `stp x29, x30, [sp, #-0x10]!; mov x29, sp; sub sp, sp, #n`, a
+;; guard (1 folded ldar on rt_lib_leaf_gate), then the fp-first frame `stp x29, x30, [sp, #-0x10]!; mov x29, sp; sub sp, sp, #n`, a
 ;; `ret`, and the bailout `b` to the general trampoline, which starts at the next `sub sp, sp` (names are not
 ;; used: Mach-O renames locals); no call, svc, brk, or TC register.
 (def- alf-t2-symbol ((sym str) (table (list str)) (rows (list str)) (apple bool)) -> bool !io
@@ -152,7 +153,7 @@
          (pre (alf-prefix-n body 300 2 nil)))
     (alf-check (cat "tier2 " sym)
       (and (pairp pre) (equal (car (alf-inst (car pre))) "adrp")
-           (fx= (alf-op-count pre "ldar" 0) 2) (fx= (alf-op-count pre "ldarb" 0) 1)
+           (fx= (alf-op-count pre "ldar" 0) 1) (fx= (alf-op-count pre "ldarb" 0) 0)
            (fx= (alf-op-count pre "stp" 0) 1) (fx> (alf-op-count pre "ret" 0) 0) (fx> (alf-op-count pre "b" 0) 0)
            (alf-clean pre '("svc" "brk" "bl" "blr" "br" "mrs" "msr") '("x18" "w18" "x28"))))))
 
@@ -165,7 +166,7 @@
     (t (alf-prefix-n (cdr rows) (fx- fuel 1) k (cons (car rows) acc)))))
 
 ;; Wave 4A-3 Tier-1 framed stack-arg leaf (`gen_nine`: 9 i64 args, 9th arg read-only from `[x29, #0x10]`): frameless
-;; guard (2 ldar + 1 ldarb + `[sp]` range check), then canonical N==0 fp-first frame `stp x29, x30; mov x29, sp`
+;; guard (1 folded ldar + `[sp]` range check), then canonical N==0 fp-first frame `stp x29, x30; mov x29, sp`
 ;; (zero redundant `sub sp, sp, #0x0`), `[x29, #0x10]` load, and `ret` before the general trampoline's `sub sp, sp`;
 ;; no call, svc, brk, or TC register.
 (def- alf-stk-symbol ((sym str) (table (list str)) (rows (list str)) (apple bool)) -> bool !io
@@ -174,7 +175,7 @@
          (pre (alf-prefix body 300 nil)))
     (alf-check (cat "w4a3-stack " sym)
       (and (pairp pre) (equal (car (alf-inst (car pre))) "adrp")
-           (fx= (alf-op-count pre "ldar" 0) 2) (fx= (alf-op-count pre "ldarb" 0) 1)
+           (fx= (alf-op-count pre "ldar" 0) 1) (fx= (alf-op-count pre "ldarb" 0) 0)
            (fx= (alf-op-count pre "stp" 0) 1) (fx> (alf-op-count pre "ret" 0) 0)
            (fx> (alf-count pre "[x29, #0x10]" 0) 0)
            (fx= (alf-count pre "sp, sp, #0x0" 0) 0)
@@ -189,6 +190,31 @@
   (or (null syms)
       (and (alf-symbol (car syms) table rows apple leaf) (alf-symbols (cdr syms) table rows apple leaf))))
 
+;; Verify `rt_lib_set_init_err` clears `rt_lib_init_errbuf[0]=0` BEFORE reopening bit 1 (`st-pre >= 1` before 1st
+;; `rt_lib_leaf_gate_upd`), performs ZERO byte stores between the two gate updates (`st-mid == 0`), and closes bit 1
+;; BEFORE writing non-empty error bytes + trailing NUL (`st-post >= 2` after 2nd `rt_lib_leaf_gate_upd`, `u-cnt == 2`).
+(def- alf-scan-init-err ((rows (list str)) (u-cnt i64) (st-pre i64) (st-mid i64) (st-post i64)) -> bool
+  (if (or (null rows) (s/contains (car rows) ">:"))
+    (and (fx= u-cnt 2) (fx>= st-pre 1) (fx= st-mid 0) (fx>= st-post 2))
+    (let* ((ln (car rows))
+           (op (car (alf-inst ln)))
+           (is-st (or (equal op "strb") (equal op "sturb")))
+           (is-u (s/contains ln "rt_lib_leaf_gate_upd")))
+      (cond
+        (is-u (alf-scan-init-err (cdr rows) (fx+ u-cnt 1) st-pre st-mid st-post))
+        ((and is-st (fx= u-cnt 0)) (alf-scan-init-err (cdr rows) u-cnt (fx+ st-pre 1) st-mid st-post))
+        ((and is-st (fx= u-cnt 1)) (alf-scan-init-err (cdr rows) u-cnt st-pre (fx+ st-mid 1) st-post))
+        ((and is-st (fx= u-cnt 2)) (alf-scan-init-err (cdr rows) u-cnt st-pre st-mid (fx+ st-post 1)))
+        (t (alf-scan-init-err (cdr rows) u-cnt st-pre st-mid st-post))))))
+
+(def- alf-init-err-order ((table (list str)) (rows (list str)) (apple bool)) -> bool !io
+  (if apple
+    t
+    (let* ((addr (alf-sym-address table "rt_lib_set_init_err"))
+           (body (if (null addr) nil (alf-symbol-body rows addr))))
+      (alf-check "rt_lib_set_init_err gate-before-write order"
+        (and (pairp body) (alf-scan-init-err body 0 0 0 0))))))
+
 ;; Audit one target without relying on Linux symbol naming in Mach-O.
 (def- alf-target (alien od dir src target leaf opt) (!io !exec)
   (let* ((apple (s/contains target "-apple-"))
@@ -201,7 +227,8 @@
              (rows (s/split-lines (alf-run (list od "-d" "-r" "--no-show-raw-insn" obj)))))
         (if apple (alf-check "whole Mach-O has zero svc and x18/w18" (alf-clean rows '("svc") '("x18" "w18")))
           nil)
-        (alf-symbols '("leaf_add1" "leaf_id" "leaf_ptr" "leaf_si" "leaf_ui" "leaf_not" "leaf_pick8" "leaf_abs") table rows apple leaf)
+        (if leaf (alf-init-err-order table rows apple) nil)
+        (alf-symbols '("leaf_add1" "leaf_id" "leaf_ptr" "leaf_ret_ptr" "leaf_si" "leaf_ui" "leaf_not" "leaf_pick8" "leaf_abs") table rows apple leaf)
         (alf-symbols (if leaf '("gen_nil" "gen_fail" "gen_nested") '("gen_big" "gen_nil" "gen_div" "gen_nine" "gen_fail" "gen_nested")) table rows apple nil)
         (if leaf (alf-t2-symbols '("gen_big" "gen_div") table rows apple) nil)
         (if leaf (alf-stk-symbol "gen_nine" table rows apple) nil)))
@@ -298,6 +325,8 @@
     (let ((linux (alf-target alien od dir src "aarch64-linux" t "-O1")))
       (alf-targets '("aarch64-apple-darwin" "aarch64-apple-ios" "aarch64-apple-ios-sim" "aarch64-linux-android") alien od dir src)
       (alf-target alien od dir src "aarch64-linux" t "-O2")
+      (alf-target alien od dir src "aarch64-linux" t "-Os")
+      (alf-target alien od dir src "aarch64-apple-ios" t "-Os")
       (alf-target alien od dir src "aarch64-linux" nil "-O1")
       (alf-live dir linux))
     (sh/rm-rf dir)

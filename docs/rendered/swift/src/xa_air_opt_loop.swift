@@ -4707,36 +4707,44 @@ func xaAirOptLoopPhaseC(_ kind: Any?, _ fn: Any?, _ done: Any?, _ cnt: Int64, _ 
 /// serve those loops better, rewrote nothing), strength-reduction and unrolling phases: returns (fn count). Phases share
 /// one function context while none of them rewrites the function (xa-air-opt-loop-fcx-c).
 func xaAirOptLoopPhases(_ fn: Any?) -> Any? {
+    let szP = xaAirOptLicmTagP(xaAirFnAttrs(fn), "opt-size")
     let fx0 = xaAirOptLoopFcx(fn)
-    let f0 = (fx0 == nil ? fn : xaAirOptLoopPropFactsFx(fn, fx0))
-    let p1 = xaAirOptLoopPhaseC("bce", f0, [:], 0, 6, (f0 == fn ? (fn, fx0) : nil))
-    let f1a = (nth(2, p1) > 0 ? xaAirOptLFnCore(nth(0, p1)) : nth(0, p1))
-    let f1b = (nth(2, p1) > 0 ? xaWordLBceSarFn(f1a) : f1a)
-    let f1 = (f1b == f1a ? f1a : xaAirOptLFnCore(f1b))
-    let noVec = ((xaAirOptLicmTagP(xaAirFnAttrs(f1), "no-loop-vec")) != nil ||
-        (xaAirOptLicmTagP(xaAirFnAttrs(f1), "opt-size")) != nil)
-    let pv = (noVec != nil ? [f1, nth(1, p1), nth(2, p1)] : xaAirOptLoopVecPhaseAll(f1, nth(1, p1), nth(2, p1), 4))
-    let vd = nth(2, pv) > nth(2, p1)
-    let f2 = (vd != nil ? xaAirOptLFnCore(nth(0, pv)) : nth(0, pv))
-    let pm = (vd != nil ? [f2, nth(1, pv), nth(2, pv), nil] : xaAirOptLoopPhaseC("mbce", f2, nth(1, pv), nth(2, pv), 6, nth(3, p1)))
-    let f3 = (nth(2, pm) > nth(2, pv) ? xaAirOptLFnCore(nth(0, pm)) : nth(0, pm))
-    let b3 = xaAirFnBlocks(f3)
-    let pw = ({
-        if (vecp(b3) &&
-            (xaAirPwfAnyProbeP(b3, 0, Int64(b3.count))) != nil &&
-            !(xaAirOptLoopWbceSkipPtwP(f3) != nil)) {
-            return xaAirOptLoopPhaseC("wbce", f3, nth(1, pm), nth(2, pm), 6, (f3 == nth(0, pm) ? nth(3, pm) : nil))
+    if szP != nil {
+        if fx0 == nil {
+            return [fn, 0]
         } else {
-            return [f3, nth(1, pm), nth(2, pm), (f3 == nth(0, pm) ? nth(3, pm) : nil)]
+            let p2 = xaAirOptLoopPhaseC("lsr", fn, [:], 0, 3, (fn, fx0))
+            return [nth(0, p2), nth(2, p2)]
         }
-    }())
-    let f4 = (nth(2, pw) > nth(2, pm) ? xaAirOptLFnCore(nth(0, pw)) : nth(0, pw))
-    let p2 = xaAirOptLoopPhaseC("lsr", f4, nth(1, pw), nth(2, pw), 6, (f4 == nth(0, pw) ? nth(3, pw) : nil))
-    let f5 = nth(0, p2)
-    let noUnroll = ((xaAirOptLicmTagP(xaAirFnAttrs(f5), "opt-size")) != nil ||
-        (xaAirOptLicmTagP(xaAirFnAttrs(f5), "wasm-compact")) != nil)
-    let p3 = (noUnroll != nil ? p2 : xaAirOptLoopPhaseC("unroll", f5, nth(1, p2), nth(2, p2), 6, nth(3, p2)))
-    return [nth(0, p3), nth(2, p3)]
+    } else {
+        let f0 = (fx0 == nil ? fn : xaAirOptLoopPropFactsFx(fn, fx0))
+        let p1 = xaAirOptLoopPhaseC("bce", f0, [:], 0, 6, (f0 == fn ? (fn, fx0) : nil))
+        let f1a = (nth(2, p1) > 0 ? xaAirOptLFnCore(nth(0, p1)) : nth(0, p1))
+        let f1b = (nth(2, p1) > 0 ? xaWordLBceSarFn(f1a) : f1a)
+        let f1 = (f1b == f1a ? f1a : xaAirOptLFnCore(f1b))
+        let noVec = xaAirOptLicmTagP(xaAirFnAttrs(f1), "no-loop-vec")
+        let pv = (noVec != nil ? [f1, nth(1, p1), nth(2, p1)] : xaAirOptLoopVecPhaseAll(f1, nth(1, p1), nth(2, p1), 4))
+        let vd = nth(2, pv) > nth(2, p1)
+        let f2 = (vd != nil ? xaAirOptLFnCore(nth(0, pv)) : nth(0, pv))
+        let pm = (vd != nil ? [f2, nth(1, pv), nth(2, pv), nil] : xaAirOptLoopPhaseC("mbce", f2, nth(1, pv), nth(2, pv), 6, nth(3, p1)))
+        let f3 = (nth(2, pm) > nth(2, pv) ? xaAirOptLFnCore(nth(0, pm)) : nth(0, pm))
+        let b3 = xaAirFnBlocks(f3)
+        let pw = ({
+            if (vecp(b3) &&
+                (xaAirPwfAnyProbeP(b3, 0, Int64(b3.count))) != nil &&
+                !(xaAirOptLoopWbceSkipPtwP(f3) != nil)) {
+                return xaAirOptLoopPhaseC("wbce", f3, nth(1, pm), nth(2, pm), 6, (f3 == nth(0, pm) ? nth(3, pm) : nil))
+            } else {
+                return [f3, nth(1, pm), nth(2, pm), (f3 == nth(0, pm) ? nth(3, pm) : nil)]
+            }
+        }())
+        let f4 = (nth(2, pw) > nth(2, pm) ? xaAirOptLFnCore(nth(0, pw)) : nth(0, pw))
+        let p2 = xaAirOptLoopPhaseC("lsr", f4, nth(1, pw), nth(2, pw), 6, (f4 == nth(0, pw) ? nth(3, pw) : nil))
+        let f5 = nth(0, p2)
+        let noUnroll = xaAirOptLicmTagP(xaAirFnAttrs(f5), "wasm-compact")
+        let p3 = (noUnroll != nil ? p2 : xaAirOptLoopPhaseC("unroll", f5, nth(1, p2), nth(2, p2), 6, nth(3, p2)))
+        return [nth(0, p3), nth(2, p3)]
+    }
 }
 
 /// Public AIR-L loop pass: loop BCE versioning, IV strength reduction and selective unrolling on `loop-opt`
@@ -4756,9 +4764,10 @@ func xaAirOptLoopFn(_ fn: Any?) -> Any? {
     } else if (xaAirOptRpoHasHcaseP(xaAirOptLicmIota(0, nb, nil), blocks)) != nil {
         return fn
     } else {
-        let r = (nb > 600 ? [fn, 0] : xaAirOptLoopPhases(fn))
+        let szP = xaAirOptLicmTagP(xaAirFnAttrs(fn), "opt-size")
+        let r = (nb > ((szP != nil ? 80 : 600)) ? [fn, 0] : xaAirOptLoopPhases(fn))
         let f1 = (nth(1, r) == 0 ? fn : xaWordLoopPostOpt(nth(0, r)))
-        let f2 = xaAirOptR3MlLoopFn(f1)
+        let f2 = (szP != nil ? f1 : xaAirOptR3MlLoopFn(f1))
         if f2 == f1 {
             return f1
         } else {

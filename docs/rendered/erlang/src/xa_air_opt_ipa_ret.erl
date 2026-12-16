@@ -3337,7 +3337,8 @@ xa_air_opt_ll_build_cands(Fns, DataKinds, Cnts, Acc) ->
                 (not al_truthy(xa_air_v_has_attr_p(Attrs, "ffi-export")))),
             VecOk = case al_truthy(SingleP) of
                 true ->
-                    (al_null(maps:get('keep-frames', DataKinds, nil)) andalso (not al_truthy(SizeP)));
+                    (al_null(maps:get('keep-frames', DataKinds, nil)) andalso
+                        (not al_truthy(xa_air_v_has_attr_p(Attrs, "wasm-compact"))));
                 false -> nil
             end,
             Ok0 = case al_truthy(xa_air_opt_licm_tag_p(Attrs, "loop-opt")) of

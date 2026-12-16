@@ -5301,6 +5301,7 @@ fun xaAirH2lEmitGenCmp(info: Any?, aOp: Any?, bOp: Any?, dst: Any?, aFix: Any?, 
         }
         (xaAirH2lStSzP(st) != null &&
             !(xaAirH2lStSzWasmP(st) != null) &&
+            !(xaAirH2lStSzExpP(st) != null) &&
             !(aFix != null && bFix != null)) -> {
             return xaAirH2lEmitGenCmpRt(rtLbl, aOp, bOp, dst, st)
         }

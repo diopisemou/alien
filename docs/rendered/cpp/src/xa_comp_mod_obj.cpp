@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 218 fns, 0 structs | 22 effectful]
+// [Alien pure view (cpp) | 221 fns, 0 structs | 22 effectful]
 
 #include <any>
 #include <cstddef>
@@ -487,12 +487,14 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
 [[nodiscard]] AlVal xa_obj_init_rt_roots(auto cmod);
 [[nodiscard]] AlVal xa_obj_x64_compile_fns_td_ir(auto funcs, auto fn_lbl_map, auto data_map, auto cmod, auto ra_tgt, auto td, auto check_p, auto acc);
 [[nodiscard]] AlVal xa_obj_a64_compile_fns_nhr(auto funcs, auto fn_lbl_map, auto data_map, auto cmod, auto ra_tgt, auto nhr, auto check_p, auto acc);
+[[nodiscard]] AlVal xa_obj_any_opt_size_p(auto fns);
 [[nodiscard]] AlVal xa_obj_wasm_compact_o2_mod(auto mod);
 [[nodiscard]] AlVal xa_obj_wasm_unspec_print_mod(auto lmod);
 [[nodiscard]] AlVal xa_obj_wasm_no_simd_p(auto td);
 [[nodiscard]] AlVal xa_obj_wasm_compact_p(auto td);
 [[nodiscard]] AlVal xa_obj_add_fn_attr_mod(auto hmod, auto attr);
 [[nodiscard]] AlVal xa_obj_add_fn_attr_fns(auto fns, auto attr, auto acc);
+[[nodiscard]] AlVal xa_obj_add_fn_attr_set(auto hmod, auto name_set, auto attr);
 [[nodiscard]] AlVal xa_obj_no_loop_vec_mod(auto hmod);
 [[nodiscard]] AlVal xa_obj_no_loop_vec_fns(auto fns, auto acc);
 [[nodiscard]] AlVal xa_compile_air_obj_opts_stash(auto forms, auto tgt_desc, auto out_obj_path, auto lib_p, auto lib_pfx, auto hdr_path, auto modmap_path, auto minos, auto sdk, auto caps_str, auto shk, auto o2, auto contracts, auto tc_mode, auto nursery_bytes, auto allow_stash);
@@ -2821,16 +2823,10 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   }
 }
 
-/// True when `lmod` was compiled with `-Os` (`"opt-size"` stamped on its functions).
+/// True when `lmod` was compiled with `-Os` (`"opt-size"` stamped on any of its functions).
 // local
 [[nodiscard]] AlVal xa_obj_lmod_opt_size_p(auto lmod) {
-  const auto fns = xa_air_mod_funcs(lmod);
-  return al_and(
-    al_is_pair(fns),
-    [&]() -> AlVal {
-      return xa_air_v_has_attr_p(xa_air_fn_attrs(al_head(fns)), "opt-size");
-    }
-  );
+  return xa_obj_any_opt_size_p(xa_air_mod_funcs(lmod));
 }
 
 /// True when `BTBL2` backtrace metadata should be emitted (omitted only for stripped `--lib -Os` without `-g`).
@@ -4695,7 +4691,18 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       return hmod2;
     }
   }();
-  const auto hmod3 = al_if(al_eq(o2_real, al_sym("size")), [&]() { return xa_obj_add_fn_attr_mod(hmod2b, "opt-size"); }, [&]() { return hmod2b; });
+  const auto hmod3a = al_if(al_eq(o2_real, al_sym("size")), [&]() { return xa_obj_add_fn_attr_mod(hmod2b, "opt-size"); }, [&]() { return hmod2b; });
+  const auto hmod3 = [&]() -> AlVal {
+    if (al_eq(o2_real, al_sym("size")) && al_is_pair(exps) && (!al_truthy(xa_tgt_wasm_p(td)))) {
+      return xa_obj_add_fn_attr_set(
+        hmod3a,
+        xa_obj_x64_str_set(xa_obj_export_fn_names(exps, nullptr), AlMap{}),
+        "leaf-exp"
+      );
+    } else {
+      return hmod3a;
+    }
+  }();
   const auto hmod4 = [&]() -> AlVal {
     if (al_truthy(o0_p)) {
       return xa_air_mk_mod(
@@ -4930,6 +4937,18 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   }
 }
 
+/// True when any function in `fns` carries `"opt-size"`.
+// local
+[[nodiscard]] AlVal xa_obj_any_opt_size_p(auto fns) {
+  if (al_is_null(fns)) {
+    return nullptr;
+  } else if (al_truthy(xa_air_v_has_attr_p(xa_air_fn_attrs(al_head(fns)), "opt-size"))) {
+    return true;
+  } else {
+    return xa_obj_any_opt_size_p(al_tail(fns));
+  }
+}
+
 /// Code-size-budgeted `-O2 --wasm-compact` / `--wasm-embedded` gate: compact modules (`<= 2500` AIR-H insts) get full
 /// `-O2` AIR-H/AIR-L optimization (with `"opt-size"` on large acyclic setup functions), while large multi-hundred-function
 /// applications (`> 2500` AIR-H insts) keep `"wasm-compact"` to hold binary size strictly within budget.
@@ -5140,6 +5159,47 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       ), acc)
     );
   }
+}
+
+/// Stamp `attr` onto module functions whose lowercased name is in `name-set`.
+// local
+[[nodiscard]] AlVal xa_obj_add_fn_attr_set_fns(auto fns, auto name_set, auto attr, auto acc) {
+  if (al_is_null(fns)) {
+    return al_reverse(acc);
+  } else {
+    const auto f = al_head(fns);
+    const auto hit = al_has(name_set, al_string_downcase(al_str(xa_air_fn_name(f))));
+    const auto nf = [&]() -> AlVal {
+      if (al_truthy(hit)) {
+        return xa_air_mk_fn(
+          xa_air_fn_name(f),
+          xa_air_fn_params(f),
+          xa_air_fn_rets(f),
+          xa_air_fn_effects(f),
+          xa_air_fn_caps(f),
+          xa_air_fn_blocks(f),
+          xa_air_fn_valtbl(f),
+          xa_air_fn_valord(f),
+          xa_air_fn_blkidx(f),
+          al_cons(attr, xa_air_fn_attrs(f))
+        );
+      } else {
+        return f;
+      }
+    }();
+    return xa_obj_add_fn_attr_set_fns(al_tail(fns), name_set, attr, al_cons(nf, acc));
+  }
+}
+
+/// Return `hmod` with `attr` stamped on every function whose lowercased name is in `name-set`.
+// local
+[[nodiscard]] AlVal xa_obj_add_fn_attr_set(auto hmod, auto name_set, auto attr) {
+  return xa_air_mk_mod(
+    xa_air_mod_name(hmod),
+    xa_air_mod_data(hmod),
+    xa_obj_add_fn_attr_set_fns(xa_air_mod_funcs(hmod), name_set, attr, nullptr),
+    xa_air_mod_attrs(hmod)
+  );
 }
 
 /// Mark every user function `no-loop-vec` (the attribute of a `'no-vec` definition), so the AIR-L loop vectorizer

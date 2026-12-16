@@ -4859,50 +4859,54 @@ pub fn xa_air_opt_loop_phase_c(kind: Val, fn_: Val, done: Val, cnt: i64, left: i
 /// serve those loops better, rewrote nothing), strength-reduction and unrolling phases: returns (fn count). Phases share
 /// one function context while none of them rewrites the function (xa-air-opt-loop-fcx-c).
 pub fn xa_air_opt_loop_phases(fn_: Val) -> Val {
+    let sz_p = xa_air_opt_licm_tag_p(xa_air_fn_attrs(fn_), "opt-size");
     let fx0 = xa_air_opt_loop_fcx(fn_);
-    let f0 = (if fx0.is_none() { fn_ } else { xa_air_opt_loop_prop_facts_fx(fn_, fx0) });
-    let p1 = xa_air_opt_loop_phase_c(sym("bce"), f0, HashMap::new(), 0, 6, (if al_eq(f0, fn_) { cons(fn_, fx0) } else { None }));
-    let f1a = (if (nth(2, p1) > 0) { xa_air_opt_l_fn_core(nth(0, p1)) } else { nth(0, p1) });
-    let f1b = (if (nth(2, p1) > 0) { xa_word_l_bce_sar_fn(f1a) } else { f1a });
-    let f1 = (if al_eq(f1b, f1a) { f1a } else { xa_air_opt_l_fn_core(f1b) });
-    let no_vec = al_or(
-        xa_air_opt_licm_tag_p(xa_air_fn_attrs(f1), "no-loop-vec"),
-        || xa_air_opt_licm_tag_p(xa_air_fn_attrs(f1), "opt-size")
-    );
-    let pv = if al_truthy(&(no_vec)) {
-        vec![f1, nth(1, p1), nth(2, p1)]
+    if al_truthy(&(sz_p)) {
+        if fx0.is_none() {
+            vec![fn_, 0]
+        } else {
+            let p2 = xa_air_opt_loop_phase_c(sym("lsr"), fn_, HashMap::new(), 0, 3, cons(fn_, fx0));
+            vec![nth(0, p2), nth(2, p2)]
+        }
     } else {
-        xa_air_opt_loop_vec_phase_all(f1, nth(1, p1), nth(2, p1), 4)
-    };
-    let vd = (nth(2, pv) > nth(2, p1));
-    let f2 = (if al_truthy(&(vd)) { xa_air_opt_l_fn_core(nth(0, pv)) } else { nth(0, pv) });
-    let pm = if al_truthy(&(vd)) {
-        vec![f2, nth(1, pv), nth(2, pv), None]
-    } else {
-        xa_air_opt_loop_phase_c(sym("mbce"), f2, nth(1, pv), nth(2, pv), 6, nth(3, p1))
-    };
-    let f3 = (if (nth(2, pm) > nth(2, pv)) { xa_air_opt_l_fn_core(nth(0, pm)) } else { nth(0, pm) });
-    let b3 = xa_air_fn_blocks(f3);
-    let pw = if (vecp(b3) &&
-            al_truthy(&(xa_air_pwf_any_probe_p(b3, 0, b3.len()))) &&
-            (!al_truthy(&(xa_air_opt_loop_wbce_skip_ptw_p(f3))))) {
-        xa_air_opt_loop_phase_c(sym("wbce"), f3, nth(1, pm), nth(2, pm), 6, (if al_eq(f3, nth(0, pm)) { nth(3, pm) } else { None }))
-    } else {
-        vec![f3, nth(1, pm), nth(2, pm), (if al_eq(f3, nth(0, pm)) { nth(3, pm) } else { None })]
-    };
-    let f4 = (if (nth(2, pw) > nth(2, pm)) { xa_air_opt_l_fn_core(nth(0, pw)) } else { nth(0, pw) });
-    let p2 = xa_air_opt_loop_phase_c(sym("lsr"), f4, nth(1, pw), nth(2, pw), 6, (if al_eq(f4, nth(0, pw)) { nth(3, pw) } else { None }));
-    let f5 = nth(0, p2);
-    let no_unroll = al_or(
-        xa_air_opt_licm_tag_p(xa_air_fn_attrs(f5), "opt-size"),
-        || xa_air_opt_licm_tag_p(xa_air_fn_attrs(f5), "wasm-compact")
-    );
-    let p3 = if al_truthy(&(no_unroll)) {
-        p2
-    } else {
-        xa_air_opt_loop_phase_c(sym("unroll"), f5, nth(1, p2), nth(2, p2), 6, nth(3, p2))
-    };
-    vec![nth(0, p3), nth(2, p3)]
+        let f0 = (if fx0.is_none() { fn_ } else { xa_air_opt_loop_prop_facts_fx(fn_, fx0) });
+        let p1 = xa_air_opt_loop_phase_c(sym("bce"), f0, HashMap::new(), 0, 6, (if al_eq(f0, fn_) { cons(fn_, fx0) } else { None }));
+        let f1a = (if (nth(2, p1) > 0) { xa_air_opt_l_fn_core(nth(0, p1)) } else { nth(0, p1) });
+        let f1b = (if (nth(2, p1) > 0) { xa_word_l_bce_sar_fn(f1a) } else { f1a });
+        let f1 = (if al_eq(f1b, f1a) { f1a } else { xa_air_opt_l_fn_core(f1b) });
+        let no_vec = xa_air_opt_licm_tag_p(xa_air_fn_attrs(f1), "no-loop-vec");
+        let pv = if al_truthy(&(no_vec)) {
+            vec![f1, nth(1, p1), nth(2, p1)]
+        } else {
+            xa_air_opt_loop_vec_phase_all(f1, nth(1, p1), nth(2, p1), 4)
+        };
+        let vd = (nth(2, pv) > nth(2, p1));
+        let f2 = (if al_truthy(&(vd)) { xa_air_opt_l_fn_core(nth(0, pv)) } else { nth(0, pv) });
+        let pm = if al_truthy(&(vd)) {
+            vec![f2, nth(1, pv), nth(2, pv), None]
+        } else {
+            xa_air_opt_loop_phase_c(sym("mbce"), f2, nth(1, pv), nth(2, pv), 6, nth(3, p1))
+        };
+        let f3 = (if (nth(2, pm) > nth(2, pv)) { xa_air_opt_l_fn_core(nth(0, pm)) } else { nth(0, pm) });
+        let b3 = xa_air_fn_blocks(f3);
+        let pw = if (vecp(b3) &&
+                al_truthy(&(xa_air_pwf_any_probe_p(b3, 0, b3.len()))) &&
+                (!al_truthy(&(xa_air_opt_loop_wbce_skip_ptw_p(f3))))) {
+            xa_air_opt_loop_phase_c(sym("wbce"), f3, nth(1, pm), nth(2, pm), 6, (if al_eq(f3, nth(0, pm)) { nth(3, pm) } else { None }))
+        } else {
+            vec![f3, nth(1, pm), nth(2, pm), (if al_eq(f3, nth(0, pm)) { nth(3, pm) } else { None })]
+        };
+        let f4 = (if (nth(2, pw) > nth(2, pm)) { xa_air_opt_l_fn_core(nth(0, pw)) } else { nth(0, pw) });
+        let p2 = xa_air_opt_loop_phase_c(sym("lsr"), f4, nth(1, pw), nth(2, pw), 6, (if al_eq(f4, nth(0, pw)) { nth(3, pw) } else { None }));
+        let f5 = nth(0, p2);
+        let no_unroll = xa_air_opt_licm_tag_p(xa_air_fn_attrs(f5), "wasm-compact");
+        let p3 = if al_truthy(&(no_unroll)) {
+            p2
+        } else {
+            xa_air_opt_loop_phase_c(sym("unroll"), f5, nth(1, p2), nth(2, p2), 6, nth(3, p2))
+        };
+        vec![nth(0, p3), nth(2, p3)]
+    }
 }
 
 /// Public AIR-L loop pass: loop BCE versioning, IV strength reduction and selective unrolling on `loop-opt`
@@ -4922,9 +4926,14 @@ pub fn xa_air_opt_loop_fn(fn_: Val) -> Val {
     } else if al_truthy(&(xa_air_opt_rpo_has_hcase_p(xa_air_opt_licm_iota(0, nb, None), blocks))) {
         fn_
     } else {
-        let r = (if (nb > 600) { vec![fn_, 0] } else { xa_air_opt_loop_phases(fn_) });
+        let sz_p = xa_air_opt_licm_tag_p(xa_air_fn_attrs(fn_), "opt-size");
+        let r = if (nb > (if al_truthy(&(sz_p)) { 80 } else { 600 })) {
+            vec![fn_, 0]
+        } else {
+            xa_air_opt_loop_phases(fn_)
+        };
         let f1 = (if (nth(1, r) == 0) { fn_ } else { xa_word_loop_post_opt(nth(0, r)) });
-        let f2 = xa_air_opt_r3_ml_loop_fn(f1);
+        let f2 = (if al_truthy(&(sz_p)) { f1 } else { xa_air_opt_r3_ml_loop_fn(f1) });
         if al_eq(f2, f1) {
             f1
         } else {

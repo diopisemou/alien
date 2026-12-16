@@ -1072,7 +1072,7 @@ func xaBeLeafUbRound(s any, r any) any {
 	s2 := xaBeLeafUbTryEach(s1bt, r, alSym("r3"), xaBeLeafUbR3Cands(nth(0, s1bt)))
 	s2w := xaBeLeafUbTryEach(s2, r, alSym("r3w"), xaBeLeafUbR3wCands(nth(0, s2)))
 	s3 := func() any {
-		if alEqual(alGet(nth(0, s2w), "cret"), "u64") {
+		if (alEqual(alGet(nth(0, s2w), "cret"), "u64") || alEqual(alGet(nth(0, s2w), "cret"), "c-ptr")) {
 			return xaBeLeafUbTryEach(
 				s2w,
 				r,
@@ -3693,6 +3693,7 @@ func xaBeLeafUbSigP(cps any, cret any) any {
 		(alEqual(cret, "i64") ||
 			alEqual(cret, "int") ||
 			alEqual(cret, "u64") ||
+			alEqual(cret, "c-ptr") ||
 			alEqual(cret, "i32") ||
 			alEqual(cret, "u32") ||
 			alEqual(cret, "bool") ||

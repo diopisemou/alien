@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 245 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 247 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -437,7 +437,21 @@ func xaAirH2lStWasmP(st any) any {
 // Read whether size-compact H->L lowering (`-Os` or `--wasm-compact`) is enabled for the current function.
 func xaAirH2lStSzP(st any) any {
 	v := alVecRef(alVecRef(st, 5), 14)
-	return (alEq(v, alSym("size")) || alEq(v, alSym("size-wasm")))
+	return (alEq(v, alSym("size")) ||
+		alEq(v, alSym("size-wasm")) ||
+		alEq(v, alSym("size-exp")) ||
+		alEq(v, alSym("size-loop")))
+}
+
+// True when H->L lowering is in native `-Os` mode for a compact `export-c` target (`'size-exp`: `nb <= 3`, `insts <= 12`),
+// keeping inline fixnum arithmetic/compare fast paths so `-Os` `--lib` leaf exports retain `-O2` promotion parity.
+func xaAirH2lStSzExpP(st any) any {
+	return alEq(alVecRef(alVecRef(st, 5), 14), alSym("size-exp"))
+}
+
+// True when H->L lowering is in native `-Os` mode for a compact looping function (`'size-loop`: `nb <= 14`, `insts <= 80`).
+func xaAirH2lStSzLoopP(st any) any {
+	return alEq(alVecRef(alVecRef(st, 5), 14), alSym("size-loop"))
 }
 
 // Set the H->L optimization mode (`'size`, `t`, or `nil`) for the current function.
@@ -1820,7 +1834,8 @@ func xaAirH2lTvecRefSzP(ek any, rtn any, known any, inb any, attrs any, dst any,
 	return alAnd(
 		xaAirH2lStSzP(st),
 		func() any {
-			return ((((!alTruthy(known)) && alEqual(rtn, "rt_b_at")) ||
+			return ((!(alTruthy(known) && alEq(ek, alSym("i64")) && alTruthy(xaAirH2lStSzLoopP(st)))) &&
+				(((!alTruthy(known)) && alEqual(rtn, "rt_b_at")) ||
 					((!alTruthy(xaAirH2lTvecFloatP(ek))) &&
 						(xaAirVGetAttr(attrs, "fxuse") == nil) &&
 						((!alTruthy(known)) || (!alTruthy(inb)) || alEq(ek, alSym("i64"))))) &&
@@ -3427,7 +3442,9 @@ func xaAirH2lEmitGenArithBody(ovfOp any, isMul any, waOp any, wbOp any, aConst a
 // runtime fallback (`rt_add2`/`sub2`/`mul2`). A product of two variables passes its operands swapped when only the
 // first has a visible tag witness (xa-air-h2l-mul-untag-b-p), so the body untags the other one.
 func xaAirH2lEmitGenArith(info any, aOp any, bOp any, dst any, aFix any, bFix any, aConst any, bConst any, st any) any {
-	if (alTruthy(xaAirH2lStSzP(st)) && (!(alTruthy(aFix) && alTruthy(bFix)))) {
+	if (alTruthy(xaAirH2lStSzP(st)) &&
+		(!alTruthy(xaAirH2lStSzExpP(st))) &&
+		(!(alTruthy(aFix) && alTruthy(bFix)))) {
 		return xaAirH2lEmitDst(
 			dst,
 			"val",

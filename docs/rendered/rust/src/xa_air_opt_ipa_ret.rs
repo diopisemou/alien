@@ -2773,7 +2773,10 @@ fn xa_air_opt_ll_build_cands(fns: Val, data_kinds: Val, cnts: Val, acc: Val) -> 
             )
         );
         let vec_ok = if al_truthy(&(single_p)) {
-            (data_kinds.get(sym("keep-frames")).is_none() && (!al_truthy(&(size_p))))
+            (
+                data_kinds.get(sym("keep-frames")).is_none() &&
+                (!(al_truthy(&(xa_air_v_has_attr_p(attrs, "wasm-compact")))))
+            )
         } else {
             None
         };

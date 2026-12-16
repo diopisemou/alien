@@ -4611,7 +4611,9 @@ function xaAirH2lLowerRtAccess(ins: unknown, dsts: unknown, origArgs: unknown, a
         ? xaAirH2lArgKindP(3n, null, origArgs, args, kmap, "f64")
         : xaAirH2lArgFixP(3n, null, origArgs, args, kmap, valtbl, blocks)
     );
-    if (al_truthy(xaAirH2lStSzP(st0))) {
+    if ((al_truthy(xaAirH2lStSzP(st0)) &&
+      (al_truthy(xaAirH2lStSzWasmP(st0)) ||
+        (!(al_truthy(xaAirH2lTvecFloatP(ek)) && al_truthy(xaAirH2lStSzLoopP(st0))))))) {
       return xaAirH2lEmitPackedSetDirect(ek, args, dst, st0);
     } else {
       return xaAirH2lEmitPackedSet(ek, args, kv, ki, kx, dst, st0);

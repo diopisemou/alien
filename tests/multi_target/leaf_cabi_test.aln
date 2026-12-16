@@ -106,7 +106,8 @@
 ;; The exact balanced ffi-last-err clear emitted by `xa-be-x64-tramp-clear-err-onto` with skip label `l`.
 (def- lc-clear-seq ((l str)) -> (list any)
   (list (list 70 11 70048) (list 28 11 11) (list 5 "e" l) (list 150 70048 0)
-        (list 15 11 "rt_lib_err_active") (list 4 10 -1) (list 72 11 0 10) (list 0 l)))
+        (list 15 11 "rt_lib_err_active") (list 4 10 -1) (list 72 11 0 10)
+        (list 15 11 "rt_lib_leaf_gate") (list 4 10 -4) (list 72 11 0 10) (list 0 l)))
 
 ;; True when IR list `ir` starts with one complete balanced ffi-last-err clear. A clear whose skip label belongs to
 ;; the deleted `xa-be-x64-leaf-patch-r15-err` post-pass (`.Ltramp_r15ce_*`) is never accepted, so its labels reach the
@@ -114,7 +115,7 @@
 (def- lc-clear-at-p ((ir (list any))) -> bool
   (let ((j (if (and (pairp ir) (pairp (cdr ir)) (pairp (cdr (cdr ir)))) (nth 2 ir) nil)))
     (and (pairp j) (equal (car j) 5) (stringp (nth 2 j)) (not (s/starts-with (nth 2 j) ".Ltramp_r15ce_"))
-         (equal (lc-take ir 8 nil) (lc-clear-seq (nth 2 j))))))
+         (equal (lc-take ir 11 nil) (lc-clear-seq (nth 2 j))))))
 
 ;; Return the first k elements of xs in order.
 (def- lc-take ((xs (list any)) (k i64) (acc (list any))) -> (list any)
@@ -139,7 +140,7 @@
     (list bal raw bad stale ncat)
     (let ((i (car ir)))
       (cond
-        ((lc-clear-at-p ir) (lc-ir-scan (lc-drop ir 8) nil (fx+ bal 1) raw bad stale ncat))
+        ((lc-clear-at-p ir) (lc-ir-scan (lc-drop ir 11) nil (fx+ bal 1) raw bad stale ncat))
         ((equal i '(150 70048 0)) (lc-ir-scan (cdr ir) seen bal (fx+ raw 1) bad stale ncat))
         ((equal i '(150 70048 1)) (lc-ir-scan (cdr ir) seen bal raw (if seen bad (fx+ bad 1)) stale ncat))
         ((equal i '(9 "rt_ffi_set_last_err_val")) (lc-ir-scan (cdr ir) t bal raw bad stale (fx+ ncat 1)))
@@ -355,13 +356,25 @@
 ;; branch target in `tgts` may land strictly inside the window (after its first instruction and before the
 ;; post-xaddq address), so no second predecessor can enter past the load / test / je predicate.
 (def- lc-dis-clear-len ((xs (list any)) (tc str) (relocs (list str)) (tgts (list i64))) -> i64
-  (let* ((w (lc-take xs 10 nil))
-         (k (cond
-              ((equal (lc-tx-at w 7) "I lock xaddq %r10, (%r11)") 8)
-              ((and (equal (lc-tx-at w 7) "I lock") (equal (lc-tx-at w 8) "I xaddq %r10, (%r11)")) 9)
-              (t 0)))
+  (let* ((w (lc-take xs 16 nil))
+         (k1 (cond
+               ((equal (lc-tx-at w 7) "I lock xaddq %r10, (%r11)") 8)
+               ((and (equal (lc-tx-at w 7) "I lock") (equal (lc-tx-at w 8) "I xaddq %r10, (%r11)")) 9)
+               (t 0)))
+         (k2 (cond
+               ((fx<= k1 0) 0)
+               ((and (equal (lc-tx-at w k1) "I leaq (%rip), %r11")
+                     (member (lc-tx-at w (fx+ k1 1)) relocs)
+                     (fx= (lc-pc-at w (fx+ k1 2)) (fx+ (lc-pc-at w k1) 7))
+                     (fx= (lc-pc-at w (fx+ k1 1)) (fx+ (lc-pc-at w k1) 3))
+                     (equal (lc-tx-at w (fx+ k1 2)) "I movq $-0x4, %r10"))
+                (cond
+                  ((equal (lc-tx-at w (fx+ k1 3)) "I lock xaddq %r10, (%r11)") (fx+ k1 4))
+                  ((and (equal (lc-tx-at w (fx+ k1 3)) "I lock") (equal (lc-tx-at w (fx+ k1 4)) "I xaddq %r10, (%r11)")) (fx+ k1 5))
+                  (t k1)))
+               (t k1)))
          (jt (if (s/starts-with (lc-tx-at w 2) "I je ") (lc-branch-target (lc-tx-at w 2)) nil)))
-    (if (and (fx> k 0) (not (null jt))
+    (if (and (fx> k1 0) (not (null jt))
              (equal (lc-tx-at w 0) (cat "I movq " tc ", %r11"))
              (equal (lc-tx-at w 1) "I testq %r11, %r11")
              (equal (lc-tx-at w 3) (cat "I movq $0x0, " tc))
@@ -370,10 +383,10 @@
              (fx= (lc-pc-at w 6) (fx+ (lc-pc-at w 4) 7))
              (fx= (lc-pc-at w 5) (fx+ (lc-pc-at w 4) 3)) (fx= (lc-pc-at w 5) (fx- (lc-pc-at w 6) 4))
              (equal (lc-tx-at w 6) "I movq $-0x1, %r10")
-             (s/starts-with (lc-tx-at w k) "I ")
-             (fx= jt (lc-pc-at w k))
-             (not (lc-inside-p tgts (lc-pc-at w 0) (lc-pc-at w k))))
-      k
+             (s/starts-with (lc-tx-at w k2) "I ")
+             (fx= jt (lc-pc-at w k2))
+             (not (lc-inside-p tgts (lc-pc-at w 0) (lc-pc-at w k2))))
+      k2
       0)))
 
 ;; True when item `it` is an actual `call`/`callq` of rt_ffi_set_last_err_val: by decoded target, or through the
@@ -439,16 +452,20 @@
 (def- lc-to-hex-loop ((n i64) (acc str)) -> str
   (if (fx= n 0) acc (lc-to-hex-loop (fxshr n 4) (cat (sub "0123456789abcdef" (fxand n 15) (fx+ (fxand n 15) 1)) acc))))
 
-;; Accepted relocations for `leaq (%rip), %r11` of rt_lib_err_active: by symbol, or `.data+(off - 4)` from `-t`.
-(def- lc-err-relocs ((table (list str))) -> (list str)
-  (let ((row (lc-find-row table " rt_lib_err_active")))
+;; Accepted relocations for `leaq (%rip), %r11` / leaf guard of `rt_lib_err_active` and `rt_lib_leaf_gate`.
+(def- lc-sym-reloc ((table (list str)) (sym str)) -> (list str)
+  (let* ((row (lc-find-row table (cat " " sym)))
+         (base (cat "R R_X86_64_PC32 " sym "-0x4")))
     (if (null row)
-      (list "R R_X86_64_PC32 rt_lib_err_active-0x4")
-      (let ((off (lc-hex (cat "0x" (lc-strip-zeros (car (s/split-ws row)))))))
-        (list "R R_X86_64_PC32 rt_lib_err_active-0x4"
-              (if (and (s/contains row " .data") (not (null off)) (fx>= off 4))
-                (cat "R R_X86_64_PC32 .data+" (lc-to-hex (fx- off 4)))
-                "R R_X86_64_PC32 rt_lib_err_active-0x4"))))))
+      (list base)
+      (let* ((off (lc-hex (cat "0x" (lc-strip-zeros (car (s/split-ws row))))))
+             (sec (cond ((s/contains row " .data") ".data") ((s/contains row " .bss") ".bss") (t nil))))
+        (if (and (stringp sec) (not (null off)) (fx>= off 4))
+          (list base (cat "R R_X86_64_PC32 " sec "+" (lc-to-hex (fx- off 4))))
+          (list base))))))
+
+(def- lc-err-relocs ((table (list str))) -> (list str)
+  (append (lc-sym-reloc table "rt_lib_err_active") (lc-sym-reloc table "rt_lib_leaf_gate")))
 
 ;; Strip leading zeros from a hex digit string, keeping at least one digit.
 (def- lc-strip-zeros ((h str)) -> str
@@ -947,6 +964,8 @@
     "(export-c \"u64_mix\" u64-mix ((a u64) (b u64)) -> u64)\n"
     "(def noop-alloc ((x int)) -> int (len (cons x nil)))\n"
     "(export-c \"noop_alloc\" noop-alloc ((x i64)) -> i64)\n"
+    "(def id-cptr ((x int)) -> int x)\n"
+    "(export-c \"ret_cptr\" id-cptr ((x i64)) -> c-ptr :on-error 0)\n"
     "(def press ((a i64) (b i64) (c i64) (d i64)) -> i64\n"
     "  (let* ((e (fxxor a (fxshl b 1))) (f (fxxor b (fxshl c 2))) (g (fxxor c (fxshl d 3))) (h (fxxor d (fxshl a 4)))\n"
     "         (i (fxand e f)) (j (fxand g h)) (k (fxor e g)) (l (fxor f h)) (m (fxxor i k)) (n (fxxor j l))\n"
@@ -1066,10 +1085,10 @@
          (r (lc-run (list od "-d" "--no-show-raw-insn" obj))))
     (lc-pb-tiers s1 "x86-64-pc-windows-msvc default" (s/split-lines (at r 1))
       (list (list "pkt_parse" 1) (list "add1_int_pure" 0) (list "read_u8" 1) (list "write_i32" 0) (list "u64_mix" 1)
-            (list "noop_alloc" 0) (list "press" 1)))))
+            (list "noop_alloc" 0) (list "ret_cptr" 0) (list "press" 1)))))
 
 (def- lc-pb-want () -> (list any)
-  (list (list "pkt_parse" 1) (list "add1_int_pure" 2) (list "read_u8" 1) (list "write_i32" 2) (list "u64_mix" 1) (list "noop_alloc" 0) (list "press" 1)))
+  (list (list "pkt_parse" 1) (list "add1_int_pure" 2) (list "read_u8" 1) (list "write_i32" 2) (list "u64_mix" 1) (list "noop_alloc" 0) (list "ret_cptr" 2) (list "press" 1)))
 
 ;; Live x86-64 C host: fast values, Tier-2 bailouts (overflow, range, NULL) reproduce the slow path exactly, the
 ;; framed callee-saved leaf preserves every C nonvolatile and matches a reference over 100000 random inputs.
@@ -1078,7 +1097,7 @@
     "#include <stdio.h>\n#include <stdint.h>\n"
     "int alien_lib_init(void); const char *alien_last_error(void);\n"
     "int64_t pkt_parse(void*,void*), add1_int_pure(int64_t), read_u8(void*), write_i32(void*, int64_t), noop_alloc(int64_t);\n"
-    "uint64_t u64_mix(uint64_t,uint64_t); int64_t press(int32_t,int32_t,int32_t,int32_t);\n"
+    "uint64_t u64_mix(uint64_t,uint64_t); int64_t press(int32_t,int32_t,int32_t,int32_t); void *ret_cptr(int64_t);\n"
     "#define CHECK(x) do { if (!(x)) { printf(\"FAIL %d: %s\\n\", __LINE__, #x); return 1; } } while(0)\n"
     "static int64_t ref(int64_t A,int64_t B,int64_t C,int64_t D){\n"
     "  uint64_t a=(uint64_t)A<<3,b=(uint64_t)B<<3,c=(uint64_t)C<<3,d=(uint64_t)D<<3;\n"
@@ -1092,6 +1111,10 @@
     "  CHECK(write_i32(&w,123)==1 && w==123); CHECK(write_i32(&w,1LL<<40)==-1 && alien_last_error()!=0);\n"
     "  CHECK(write_i32(0,5)==-1 && alien_last_error()!=0); CHECK(write_i32(&w,-4)==1 && w==-4 && alien_last_error()==0);\n"
     "  CHECK(u64_mix(UINT64_MAX,5)==(((4ULL<<13)|(4ULL>>51))*11400714819323198485ULL)); CHECK(noop_alloc(3)==1);\n"
+    "  CHECK(ret_cptr(0)==(void*)0 && alien_last_error()==0); CHECK(ret_cptr(4096)==(void*)4096 && alien_last_error()==0);\n"
+    "  CHECK(ret_cptr((1LL<<60)-1)==(void*)((1ULL<<60)-1) && alien_last_error()==0);\n"
+    "  CHECK(ret_cptr(-1)==(void*)0 && alien_last_error()!=0); CHECK(ret_cptr(-77)==(void*)0 && alien_last_error()!=0);\n"
+    "  CHECK(ret_cptr(99)==(void*)99 && alien_last_error()==0);\n"
     "  for(int t=0;t<100000;t++){ s=s*6364136223846793005ULL+1442695040888963407ULL; int32_t a=(int32_t)(s>>20);\n"
     "    s=s*6364136223846793005ULL+1; int32_t b=(int32_t)(s>>24); CHECK(press(a,b,t,-t*7)==ref(a,b,t,-t*7)); }\n"
     "  puts(\"LC_PB_OK\"); return 0; }\n"))
@@ -1165,7 +1188,7 @@
     "int pthread_setspecific(unsigned k,const void *p) { tls=(void*)p; return 0; }\n"
     "int pthread_join(u64 t,void **r) { if(r)*r=0; return 0; }\n"
     "int alien_lib_init(void); const char *alien_last_error(void);\n"
-    "i64 pkt_parse(void*,void*), add1_int_pure(i64), read_u8(void*), write_i32(void*, i64); u64 u64_mix(u64,u64); i64 noop_alloc(i64);\n"
+    "i64 pkt_parse(void*,void*), add1_int_pure(i64), read_u8(void*), write_i32(void*, i64); u64 u64_mix(u64,u64); i64 noop_alloc(i64); void *ret_cptr(i64);\n"
     "static void report(const char *s, u64 n) { register u64 x0 __asm__(\"x0\")=1,x1 __asm__(\"x1\")=(u64)s,x2 __asm__(\"x2\")=n,x8 __asm__(\"x8\")=64; __asm__ volatile(\"svc #0\":\"+r\"(x0):\"r\"(x1),\"r\"(x2),\"r\"(x8):\"memory\"); }\n"
     "#define CHECK(x) do { if (!(x)) { report(#x \"\\n\", sizeof(#x)); return __LINE__; } } while (0)\n"
     "#define FAST(e) do { unsigned r=reads; CHECK(e); CHECK(reads==r); } while (0)\n"
@@ -1184,6 +1207,10 @@
     "  FAST(write_i32(&w, -4) == 1); CHECK(w == -4);\n"
     "  FAST(u64_mix(~0UL, 5) == (((4UL<<13)|(4UL>>51)) * 11400714819323198485UL));\n"
     "  SLOW(noop_alloc(3) == 1);\n"
+    "  FAST(ret_cptr(0) == (void*)0); FAST(ret_cptr(4096) == (void*)4096); FAST(ret_cptr((1L<<60)-1) == (void*)((1UL<<60)-1));\n"
+    "  SLOW(ret_cptr(-1) == (void*)0); CHECK(alien_last_error() != 0);\n"
+    "  SLOW(ret_cptr(-77) == (void*)0); CHECK(alien_last_error() != 0);\n"
+    "  SLOW(ret_cptr(99) == (void*)99); CHECK(alien_last_error() == 0); FAST(ret_cptr(99) == (void*)99);\n"
     "  report(\"KA_OK\\n\", 6); return 0; }\n"))
 
 ;; 4A1j: live AArch64 Linux Tier-1 / Tier-2 leaves under qemu-aarch64 (clang + ld.lld freestanding host).

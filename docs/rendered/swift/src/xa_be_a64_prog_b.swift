@@ -2367,15 +2367,25 @@ func xaBeA64TrampClearErrOnto(_ libP: Any?, _ lseP: Any?, _ done: Any?, _ retry:
             let __th_1 = a0
             let __th_2 = (["movn", 16, 0, 0], __th_1)
             let __th_3 = (["ldaddal-x", 16, 31, 17], __th_2)
-            return (["lbl", done], __th_3)
+            let __th_4 = (["adr-lbl", 17, "rt_lib_leaf_gate"], __th_3)
+            let __th_5 = (["movn", 16, 3, 0], __th_4)
+            let __th_6 = (["ldaddal-x", 16, 31, 17], __th_5)
+            return (["lbl", done], __th_6)
         } else {
+            let retry2 = retry + "_g"
             let __th_1 = a0
             let __th_2 = (["lbl", retry], __th_1)
             let __th_3 = (["ldaxr-x", 16, 17], __th_2)
             let __th_4 = (["sub-i", 16, 16, 1], __th_3)
             let __th_5 = (["stlxr-x", 9, 16, 17], __th_4)
             let __th_6 = (["cbnz", 9, retry], __th_5)
-            return (["lbl", done], __th_6)
+            let __th_7 = (["adr-lbl", 17, "rt_lib_leaf_gate"], __th_6)
+            let __th_8 = (["lbl", retry2], __th_7)
+            let __th_9 = (["ldaxr-x", 16, 17], __th_8)
+            let __th_10 = (["sub-i", 16, 16, 4], __th_9)
+            let __th_11 = (["stlxr-x", 9, 16, 17], __th_10)
+            let __th_12 = (["cbnz", 9, retry2], __th_11)
+            return (["lbl", done], __th_12)
         }
     }
 }

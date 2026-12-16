@@ -829,9 +829,9 @@ func xaBeLeafRwR3(_ ref: Any?, _ jn: Any?) -> Any? {
     }
 }
 
-/// True when R3 keeps the R4 joins on its read word: a signed `rt_ffi_read_i64` read under C `-> u64` only.
+/// True when R3 keeps the R4 joins on its read word: a signed `rt_ffi_read_i64` read under C `-> u64`/`c-ptr` only.
 func xaBeLeafRwR3KeepP(_ rsym: Any?, _ cret: Any?) -> Any? {
-    return (rsym == "rt_ffi_read_i64" && cret == "u64")
+    return (rsym == "rt_ffi_read_i64" && (cret == "u64" || cret == "c-ptr"))
 }
 
 /// R3 under C `-> u64` on a signed `rt_ffi_read_i64` word: collapse each R4 diamond on q as `collapse-q` does, but keep
@@ -1285,7 +1285,7 @@ func xaBeLeafRwR5(_ ref: Any?, _ bn: Any?) -> Any? {
     let ci = (v != nil ? xaBeLeafRwDinst(ref, v) : nil)
     let x = ({
         if (ci != nil &&
-            ref["cret"] == "u64" &&
+            (ref["cret"] == "u64" || ref["cret"] == "c-ptr") &&
             xaBeLeafRwRtSym(ci) == "rt_w1d_u64_to_val" &&
             xaListLen(xaAirInstArgs(ci)) == 2 &&
             xaBeLeafRwNuses(ref, v) == 1) {
@@ -2214,7 +2214,8 @@ func xaBeLeafRwR5u64Prune(_ ref: Any?, _ an: Any?, _ bm: Any?, _ cm: Any?) -> An
 func xaBeLeafRwR5u64RetOkP(_ ref: Any?, _ bm: Any?, _ v: Any?) -> Any? {
     let rp = ref["rp"]
     let rn = (((bm.index(forKey: v) != nil) && xaBeLeafRwVname(bm[v]) != nil) ? xaBeLeafRwVname(bm[v]) : v)
-    return (ref["cret"] == "u64" && (rn == nil || !(rp.index(forKey: rn) != nil) || rp[rn] == "unsigned"))
+    return ((ref["cret"] == "u64" || ref["cret"] == "c-ptr") &&
+        (rn == nil || !(rp.index(forKey: rn) != nil) || rp[rn] == "unsigned"))
 }
 
 func xaBeLeafRwR5u64Keep(_ ref: Any?, _ an: Any?, _ bm: Any?, _ cm: Any?, _ ks: Any?, _ acc: Any?) -> Any? {
@@ -3314,7 +3315,7 @@ func xaBeLeafRwR6Fx(_ n: Any?, _ av: Any?, _ cret: Any?) -> Any? {
     let rng = ({
         if (cret == "i64" || cret == "int") {
             return [xaBeLeafIvSmin(), xaBeLeafIvSmax()]
-        } else if cret == "u64" {
+        } else if (cret == "u64" || cret == "c-ptr") {
             return [0, xaBeLeafIvSmax()]
         } else if cret == "i32" {
             return [0 - xaBeLeafIvPow2(34), xaBeLeafIvPow2(34) - 8]
@@ -3354,7 +3355,7 @@ func xaBeLeafRwR6Raw(_ rp: Any?, _ av: Any?, _ cret: Any?) -> Any? {
         } else {
             return ["chk-u", m63]
         }
-    } else if cret == "u64" {
+    } else if (cret == "u64" || cret == "c-ptr") {
         if rp == "unsigned" {
             return ["var"]
         } else if xaBeLeafIvLo(av) >= 0 {

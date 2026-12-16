@@ -3894,6 +3894,7 @@ def xa_air_h2l_emit_gen_cmp(info, a_op, b_op, dst, a_fix, b_fix, a_const, b_cons
         return xa_air_h2l_emit_fix_vs_bi_cmp(lcmp, rt_lbl, b_op, b_fix, a_op, b_op, a_bi, None, dst, st)
     elif (al_truthy(xa_air_h2l_st_sz_p(st)) and
         (not al_truthy(xa_air_h2l_st_sz_wasm_p(st))) and
+        (not al_truthy(xa_air_h2l_st_sz_exp_p(st))) and
         (not (al_truthy(a_fix) and al_truthy(b_fix)))):
         return xa_air_h2l_emit_gen_cmp_rt(rt_lbl, a_op, b_op, dst, st)
     elif (not (b_bi is None)):

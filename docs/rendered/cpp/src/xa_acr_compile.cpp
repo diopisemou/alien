@@ -6224,6 +6224,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
                 sexp(al_sym("ret"), int64_t{-1})
               )
             ),
+            sexp(al_sym("call-void"), "rt_lib_leaf_gate_upd", int64_t{-2}, int64_t{0}),
             sexp(
               al_sym("$x48"),
               sexp(al_sym("sym-addr"), "rt_lib_init_state"),
@@ -6244,6 +6245,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
                 int64_t{0},
                 int64_t{1}
               ),
+              sexp(al_sym("call-void"), "rt_lib_leaf_gate_upd", int64_t{-1}, int64_t{1}),
               sexp(al_sym("call-void"), "rt_lib_lock_release"),
               sexp(al_sym("ret"), int64_t{-1})
             )
@@ -6272,6 +6274,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
               sexp(al_sym("ret"), int64_t{-1})
             )
           ),
+          sexp(al_sym("call-void"), "rt_lib_leaf_gate_upd", int64_t{-2}, int64_t{0}),
           sexp(
             al_sym("$x48"),
             sexp(al_sym("sym-addr"), "rt_lib_init_state"),

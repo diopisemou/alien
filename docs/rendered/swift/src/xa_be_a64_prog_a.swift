@@ -431,7 +431,9 @@ func xaBeA64RtDataPal(_ appleP: Any?) -> Any? {
             ["lbl", "rt_lib_pool_thr"],
             ["zeros", 128],
             ["lbl", "rt_lib_init_errbuf"],
-            ["zeros", 256]
+            ["zeros", 256],
+            ["lbl", "rt_lib_leaf_gate"],
+            ["zeros", 16]
         ],
         (appleP != nil ? [["align16"], ["lbl", "rt_pal_futex_table"], ["zeros", 8192]] : nil)
     )

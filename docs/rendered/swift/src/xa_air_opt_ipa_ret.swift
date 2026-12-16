@@ -2728,7 +2728,9 @@ private func xaAirOptLlBuildCands(_ fns: Any?, _ dataKinds: Any?, _ cnts: Any?, 
         let singleP = (sites == 1 &&
             !((xaAirVHasAttrP(attrs, "entry")) != nil) &&
             !((xaAirVHasAttrP(attrs, "ffi-export")) != nil))
-        let vecOk = (singleP != nil && dataKinds["keep-frames"] == nil && !(sizeP != nil))
+        let vecOk = (singleP != nil &&
+            dataKinds["keep-frames"] == nil &&
+            !((xaAirVHasAttrP(attrs, "wasm-compact")) != nil))
         let ok0 = ((xaAirOptLicmTagP(attrs, "loop-opt")) != nil &&
             !((xaAirVHasAttrP(attrs, "wproof-body")) != nil) &&
             !(xaAirOptHInlineFnForbiddenAttrP(fn) != nil) &&

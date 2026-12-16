@@ -3356,6 +3356,7 @@ private fun xaAcrLibShutdownRoutines(): Any? {
                             ),
                             listOf("progn", listOf("call-void", "rt_lib_lock_release"), listOf("ret", -1L))
                         ),
+                        listOf("call-void", "rt_lib_leaf_gate_upd", -2L, 0L),
                         listOf("\$x48", listOf("sym-addr", "rt_lib_init_state"), 0L, 3L),
                         listOf("call-void", "rt_lib_lock_release")
                     ),
@@ -3366,6 +3367,7 @@ private fun xaAcrLibShutdownRoutines(): Any? {
                             "progn",
                             listOf("call-void", "rt_lib_lock_acquire"),
                             listOf("\$x48", listOf("sym-addr", "rt_lib_init_state"), 0L, 1L),
+                            listOf("call-void", "rt_lib_leaf_gate_upd", -1L, 1L),
                             listOf("call-void", "rt_lib_lock_release"),
                             listOf("ret", -1L)
                         )
@@ -3381,6 +3383,7 @@ private fun xaAcrLibShutdownRoutines(): Any? {
                         ),
                         listOf("progn", listOf("call-void", "rt_lib_lock_release"), listOf("ret", -1L))
                     ),
+                    listOf("call-void", "rt_lib_leaf_gate_upd", -2L, 0L),
                     listOf("\$x48", listOf("sym-addr", "rt_lib_init_state"), 0L, -2L),
                     listOf(
                         "call-ext-raw-void",

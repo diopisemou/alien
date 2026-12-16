@@ -6661,7 +6661,9 @@ func xaAirH2lLowerRtAccess(ins any, dsts any, origArgs any, args any, facts any,
 		kv := xaAirH2lArgKindP(1, ak1, origArgs, args, kmap, xaAirH2lTvecKindStr(ek))
 		ki := xaAirH2lArgFixP(2, ak2, origArgs, args, kmap, valtbl, blocks)
 		kx := func() any { if alTruthy(xaAirH2lTvecFloatP(ek)) { return xaAirH2lArgKindP(3, nil, origArgs, args, kmap, "f64") }; return xaAirH2lArgFixP(3, nil, origArgs, args, kmap, valtbl, blocks) }()
-		if alTruthy(xaAirH2lStSzP(st0)) {
+		if (alTruthy(xaAirH2lStSzP(st0)) &&
+			(alTruthy(xaAirH2lStSzWasmP(st0)) ||
+				(!(alTruthy(xaAirH2lTvecFloatP(ek)) && alTruthy(xaAirH2lStSzLoopP(st0)))))) {
 			return xaAirH2lEmitPackedSetDirect(ek, args, dst, st0)
 		} else {
 			return xaAirH2lEmitPackedSet(ek, args, kv, ki, kx, dst, st0)

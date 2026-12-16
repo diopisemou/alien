@@ -1682,13 +1682,8 @@ func xaBeX64LeafEmitTrampTags(cSym any, alienFn any, params any, retTy any, onEr
 	slow0 := func() any { if alTruthy(win64P) { return xaBeX64EmitExportCTrampWin64Err(cSym, alienFn, params, retTy, onErr) }; return xaBeX64EmitExportCTrampSysvV2Err(cSym, alienFn, params, retTy, tcR15P, onErr) }()
 	g0 := func() any {
 		__th_1 := []any{[]any{0, cSym}}
-		__th_2 := alCons([]any{16, 11, "rt_lib_init_state"}, __th_1)
-		__th_3 := alCons([]any{33, 11, 1}, __th_2)
-		__th_4 := alCons([]any{16, 10, "rt_lib_err_active"}, __th_3)
-		__th_5 := alCons([]any{25, 11, 10}, __th_4)
-		__th_6 := alCons([]any{16, 10, "rt_lib_init_errbuf"}, __th_5)
-		__th_7 := alCons([]any{31, 10, 255}, __th_6)
-		return alCons([]any{25, 11, 10}, __th_7)
+		__th_2 := alCons([]any{16, 11, "rt_lib_leaf_gate"}, __th_1)
+		return alCons([]any{33, 11, 1}, __th_2)
 	}()
 	g1 := alCons([]any{5, "ne", lSlow}, xaBeX64LeafChkArgsTd(eps, win64P, g0))
 	g2 := xaBeX64LeafTagArgsTd(eps, 0, 0, 0, win64P, g1)

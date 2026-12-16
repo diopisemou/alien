@@ -870,7 +870,8 @@ export function xaBeLeafUbRound(s: unknown, r: unknown): unknown {
   const s2 = xaBeLeafUbTryEach(s1bt, r, sym("r3"), xaBeLeafUbR3Cands(nth(0n, s1bt)));
   const s2w = xaBeLeafUbTryEach(s2, r, sym("r3w"), xaBeLeafUbR3wCands(nth(0n, s2)));
   const s3 = (
-    al_equal(((nth(0n, s2w)).get("cret") ?? null), "u64")
+    (al_equal(((nth(0n, s2w)).get("cret") ?? null), "u64") ||
+      al_equal(((nth(0n, s2w)).get("cret") ?? null), "c-ptr"))
       ? xaBeLeafUbTryEach(s2w, r, sym("r5"), xaBeLeafUbBlksByTop(nth(0n, s2w), ((nth(0n, s2w)).get("order") ?? null), "ret"))
       : s2w
   );
@@ -3242,6 +3243,7 @@ export function xaBeLeafUbSigP(cps: unknown, cret: unknown): unknown {
     (al_equal(cret, "i64") ||
       al_equal(cret, "int") ||
       al_equal(cret, "u64") ||
+      al_equal(cret, "c-ptr") ||
       al_equal(cret, "i32") ||
       al_equal(cret, "u32") ||
       al_equal(cret, "bool") ||

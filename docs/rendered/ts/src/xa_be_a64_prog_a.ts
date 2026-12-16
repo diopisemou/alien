@@ -503,7 +503,9 @@ export function xaBeA64RtDataPal(appleP: unknown): unknown {
       [sym("lbl"), "rt_lib_pool_thr"],
       [sym("zeros"), 128n],
       [sym("lbl"), "rt_lib_init_errbuf"],
-      [sym("zeros"), 256n]
+      [sym("zeros"), 256n],
+      [sym("lbl"), "rt_lib_leaf_gate"],
+      [sym("zeros"), 16n]
     ],
     (
       al_truthy(appleP)

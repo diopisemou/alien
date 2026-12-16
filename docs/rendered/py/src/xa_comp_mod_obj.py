@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 218 fns, 0 structs | 22 effectful]
+# [Alien pure view (python) | 221 fns, 0 structs | 22 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -1609,11 +1609,10 @@ def xa_obj_refs_use_eb_p(refs):
         else:
             return xa_obj_refs_use_eb_p(tail(refs))
 
-# True when `lmod` was compiled with `-Os` (`"opt-size"` stamped on its functions).
+# True when `lmod` was compiled with `-Os` (`"opt-size"` stamped on any of its functions).
 # local
 def xa_obj_lmod_opt_size_p(lmod):
-    fns = xa_air_mod_funcs(lmod)
-    return (xa_air_v_has_attr_p(xa_air_fn_attrs(head(fns)), "opt-size") if pairp(fns) else None)
+    return xa_obj_any_opt_size_p(xa_air_mod_funcs(lmod))
 
 # True when `BTBL2` backtrace metadata should be emitted (omitted only for stripped `--lib -Os` without `-g`).
 # local
@@ -2914,7 +2913,12 @@ def xa_obj_prep_lmod_fpc(forms, td, lib_p, pfx, minos, sdk, caps_str, shk, o2, c
         else hmod1
     )
     hmod2b = (xa_obj_add_fn_attr_mod(hmod2, "tgt-wasm") if al_truthy(xa_tgt_wasm_p(td)) else (xa_obj_add_fn_attr_mod(hmod2, "tgt-a64") if al_truthy(xa_tgt_a64_p(td)) else hmod2))
-    hmod3 = (xa_obj_add_fn_attr_mod(hmod2b, "opt-size") if al_eq(o2_real, sym("size")) else hmod2b)
+    hmod3a = (xa_obj_add_fn_attr_mod(hmod2b, "opt-size") if al_eq(o2_real, sym("size")) else hmod2b)
+    hmod3 = (
+        xa_obj_add_fn_attr_set(hmod3a, xa_obj_x64_str_set(xa_obj_export_fn_names(exps, None), {}), "leaf-exp")
+        if (al_eq(o2_real, sym("size")) and pairp(exps) and (not al_truthy(xa_tgt_wasm_p(td))))
+        else hmod3a
+    )
     hmod4 = (
         xa_air_mk_mod(
             xa_air_mod_name(hmod3),
@@ -3111,6 +3115,16 @@ def xa_obj_wc_cold_optsize_fns(fns, acc):
         )
         return xa_obj_wc_cold_optsize_fns(tail(fns), cons(nfn, acc))
 
+# True when any function in `fns` carries `"opt-size"`.
+# local
+def xa_obj_any_opt_size_p(fns):
+    if (fns is None):
+        return None
+    elif al_truthy(xa_air_v_has_attr_p(xa_air_fn_attrs(head(fns)), "opt-size")):
+        return True
+    else:
+        return xa_obj_any_opt_size_p(tail(fns))
+
 # Code-size-budgeted `-O2 --wasm-compact` / `--wasm-embedded` gate: compact modules (`<= 2500` AIR-H insts) get full
 # `-O2` AIR-H/AIR-L optimization (with `"opt-size"` on large acyclic setup functions), while large multi-hundred-function
 # applications (`> 2500` AIR-H insts) keep `"wasm-compact"` to hold binary size strictly within budget.
@@ -3289,6 +3303,42 @@ def xa_obj_add_fn_attr_fns(fns, attr, acc):
             ),
             acc
         ))
+
+# Stamp `attr` onto module functions whose lowercased name is in `name-set`.
+# local
+def xa_obj_add_fn_attr_set_fns(fns, name_set, attr, acc):
+    if (fns is None):
+        return reverse(acc)
+    else:
+        f = head(fns)
+        hit = al_bool((string_downcase(str(xa_air_fn_name(f))) in name_set))
+        nf = (
+            xa_air_mk_fn(
+                xa_air_fn_name(f),
+                xa_air_fn_params(f),
+                xa_air_fn_rets(f),
+                xa_air_fn_effects(f),
+                xa_air_fn_caps(f),
+                xa_air_fn_blocks(f),
+                xa_air_fn_valtbl(f),
+                xa_air_fn_valord(f),
+                xa_air_fn_blkidx(f),
+                cons(attr, xa_air_fn_attrs(f))
+            )
+            if al_truthy(hit)
+            else f
+        )
+        return xa_obj_add_fn_attr_set_fns(tail(fns), name_set, attr, cons(nf, acc))
+
+# Return `hmod` with `attr` stamped on every function whose lowercased name is in `name-set`.
+# local
+def xa_obj_add_fn_attr_set(hmod, name_set, attr):
+    return xa_air_mk_mod(
+        xa_air_mod_name(hmod),
+        xa_air_mod_data(hmod),
+        xa_obj_add_fn_attr_set_fns(xa_air_mod_funcs(hmod), name_set, attr, None),
+        xa_air_mod_attrs(hmod)
+    )
 
 # Mark every user function `no-loop-vec` (the attribute of a `'no-vec` definition), so the AIR-L loop vectorizer
 # keeps --wasm-no-simd loops scalar instead of emitting v.* ops the backend would reject.

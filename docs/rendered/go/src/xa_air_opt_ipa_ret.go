@@ -3373,7 +3373,8 @@ func xaAirOptLlBuildCands(fns any, dataKinds any, cnts any, acc any) any {
 		vecOk := alAnd(
 			singleP,
 			func() any {
-				return ((alGet(dataKinds, alSym("keep-frames")) == nil) && (!alTruthy(sizeP)))
+				return ((alGet(dataKinds, alSym("keep-frames")) == nil) &&
+					(!(alTruthy(xaAirVHasAttrP(attrs, "wasm-compact")))))
 			},
 		)
 		ok0 := alAnd(

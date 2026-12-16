@@ -4671,7 +4671,14 @@ pub fn xa_air_h2l_fn_core(fn_: Val, fn_base: Val, data_map: Val) -> Val {
     let fattrs = xa_air_fn_attrs(fn_);
     let sz_p = al_or(xa_air_v_has_attr_p(fattrs, "opt-size"), || xa_air_v_has_attr_p(fattrs, "wasm-compact"));
     let wasm_p = xa_air_v_has_attr_p(fattrs, "tgt-wasm");
-    let o2_p = (if (al_truthy(&(sz_p)) && al_truthy(&(wasm_p))) { sym("size-wasm") } else { (if al_truthy(&(sz_p)) { sym("size") } else { (if (al_truthy(&(wasm_p)) && al_truthy(&(xa_air_v_has_attr_p(fattrs, "loop-opt")))) { sym("o2-wasm") } else { (if al_truthy(&(xa_air_v_has_attr_p(fattrs, "loop-opt"))) { true } else { None }) }) }) });
+    let o2_p = (if (al_truthy(&(sz_p)) && al_truthy(&(wasm_p))) { sym("size-wasm") } else { (if (al_truthy(&(sz_p)) &&
+        (al_truthy(&(xa_air_v_has_attr_p(fattrs, "ffi-export"))) ||
+            al_truthy(&(xa_air_v_has_attr_p(fattrs, "leaf-exp")))) &&
+        (nb <= 3) &&
+        (xa_air_opt_h_inline_count_insts_blks(blocks, 0, nb, 0) <= 12)) { sym("size-exp") } else { (if (al_truthy(&(sz_p)) &&
+        (nb <= 14) &&
+        (!(al_truthy(&(xa_air_opt_h_inline_acyclic_p(blocks, blkidx))))) &&
+        (xa_air_opt_h_inline_count_insts_blks(blocks, 0, nb, 0) <= 80)) { sym("size-loop") } else { (if al_truthy(&(sz_p)) { sym("size") } else { (if (al_truthy(&(wasm_p)) && al_truthy(&(xa_air_v_has_attr_p(fattrs, "loop-opt")))) { sym("o2-wasm") } else { (if al_truthy(&(xa_air_v_has_attr_p(fattrs, "loop-opt"))) { true } else { None }) }) }) }) }) });
     let uvals0 = (if al_truthy(&(nth(6, sr))) { xa_air_h2l_reserve_params(fparams, valtbl) } else { None });
     let st0a = xa_air_h2l_st_set_o2(
         xa_air_h2l_st_set_elidebox(

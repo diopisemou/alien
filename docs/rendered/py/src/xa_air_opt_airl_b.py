@@ -3724,7 +3724,17 @@ def xa_air_opt_l_fn_pre_ex(fn0, allow_ml_p):
     )
     f2m = (xa_air_opt_r8_memloop_fn(f2) if al_truthy(allow_ml_p) else f2)
     f3 = (
-        xa_air_opt_l_o2_pre(f2)
+        (
+            xa_air_opt_l_o2_pre(f2)
+            if al_truthy(wasm_p)
+            else (
+                lambda f2p:
+                    (
+                        lambda f2l:
+                            (f2p if al_eq(f2l, f2p) else xa_air_opt_r8_fold_idx_mem_fn(f2l))
+                    )(xa_air_opt_loop_fn(f2p))
+            )(xa_air_opt_l_o2_pre(f2))
+        )
         if al_truthy(xa_air_v_has_attr_p(xa_air_fn_attrs(f2), "opt-size"))
         else xa_air_opt_r8_fold_idx_mem_fn(xa_air_opt_r8_ifconv_inc_fn(xa_air_opt_r8_cold_ret_fn(xa_air_opt_bw_fn(xa_air_opt_loop_fn(xa_air_opt_l_o2_pre(xa_air_opt_l_unroll_scan_fn(xa_air_opt_r8_sink_extract_fn(f2m))))))))
     )

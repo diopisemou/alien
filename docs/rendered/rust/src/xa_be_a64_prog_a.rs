@@ -487,7 +487,9 @@ pub fn xa_be_a64_rt_data_pal(apple_p: Val) -> Val {
             vec![sym("lbl"), "rt_lib_pool_thr"],
             vec![sym("zeros"), 128],
             vec![sym("lbl"), "rt_lib_init_errbuf"],
-            vec![sym("zeros"), 256]
+            vec![sym("zeros"), 256],
+            vec![sym("lbl"), "rt_lib_leaf_gate"],
+            vec![sym("zeros"), 16]
         ],
         if al_truthy(&(apple_p)) {
             vec![vec![sym("align16")], vec![sym("lbl"), "rt_pal_futex_table"], vec![sym("zeros"), 8192]]

@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 245 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 247 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -241,7 +241,21 @@ pub fn xa_air_h2l_st_wasm_p(st: Val) -> Val {
 /// Read whether size-compact H->L lowering (`-Os` or `--wasm-compact`) is enabled for the current function.
 pub fn xa_air_h2l_st_sz_p(st: Val) -> Val {
     let v = st[5][14];
-    (al_eq(v, sym("size")) || al_eq(v, sym("size-wasm")))
+    (
+        al_eq(v, sym("size")) ||
+        (al_eq(v, sym("size-wasm")) || (al_eq(v, sym("size-exp")) || al_eq(v, sym("size-loop"))))
+    )
+}
+
+/// True when H->L lowering is in native `-Os` mode for a compact `export-c` target (`'size-exp`: `nb <= 3`, `insts <= 12`),
+/// keeping inline fixnum arithmetic/compare fast paths so `-Os` `--lib` leaf exports retain `-O2` promotion parity.
+pub fn xa_air_h2l_st_sz_exp_p(st: Val) -> Val {
+    al_eq(st[5][14], sym("size-exp"))
+}
+
+/// True when H->L lowering is in native `-Os` mode for a compact looping function (`'size-loop`: `nb <= 14`, `insts <= 80`).
+pub fn xa_air_h2l_st_sz_loop_p(st: Val) -> Val {
+    al_eq(st[5][14], sym("size-loop"))
 }
 
 /// Set the H->L optimization mode (`'size`, `t`, or `nil`) for the current function.
@@ -1623,19 +1637,22 @@ pub fn xa_air_h2l_emit_packed_set_direct(ek: Val, args: Val, dst: Val, st: Val) 
 pub fn xa_air_h2l_tvec_ref_sz_p(ek: Val, rtn: Val, known: Val, inb: Val, attrs: Val, dst: Val, st: Val) -> Val {
     if al_truthy(&(xa_air_h2l_st_sz_p(st))) {
         (
+            (!(al_truthy(&(known)) && al_eq(ek, sym("i64")) && al_truthy(&(xa_air_h2l_st_sz_loop_p(st))))) &&
             (
-                ((!al_truthy(&(known))) && (rtn == "rt_b_at")) ||
                 (
-                    (!al_truthy(&(xa_air_h2l_tvec_float_p(ek)))) &&
+                    ((!al_truthy(&(known))) && (rtn == "rt_b_at")) ||
                     (
-                        (xa_air_v_get_attr(attrs, "fxuse")).is_none() &&
-                        ((!al_truthy(&(known))) || ((!al_truthy(&(inb))) || al_eq(ek, sym("i64"))))
+                        (!al_truthy(&(xa_air_h2l_tvec_float_p(ek)))) &&
+                        (
+                            (xa_air_v_get_attr(attrs, "fxuse")).is_none() &&
+                            ((!al_truthy(&(known))) || ((!al_truthy(&(inb))) || al_eq(ek, sym("i64"))))
+                        )
                     )
+                ) &&
+                (
+                    (!(al_truthy(&(xa_sb_has_p(dst, xa_air_h2l_st_elidebox(st)))))) &&
+                    (!(al_truthy(&(xa_sb_has_p(dst, xa_air_h2l_st_elideu64(st))))))
                 )
-            ) &&
-            (
-                (!(al_truthy(&(xa_sb_has_p(dst, xa_air_h2l_st_elidebox(st)))))) &&
-                (!(al_truthy(&(xa_sb_has_p(dst, xa_air_h2l_st_elideu64(st))))))
             )
         )
     } else {
@@ -2986,7 +3003,9 @@ pub fn xa_air_h2l_emit_gen_arith_body(ovf_op: Val, is_mul: Val, wa_op: Val, wb_o
 /// runtime fallback (`rt_add2`/`sub2`/`mul2`). A product of two variables passes its operands swapped when only the
 /// first has a visible tag witness (xa-air-h2l-mul-untag-b-p), so the body untags the other one.
 pub fn xa_air_h2l_emit_gen_arith(info: Val, a_op: Val, b_op: Val, dst: Val, a_fix: Val, b_fix: Val, a_const: Val, b_const: Val, st: Val) -> Val {
-    if (al_truthy(&(xa_air_h2l_st_sz_p(st))) && (!(al_truthy(&(a_fix)) && al_truthy(&(b_fix))))) {
+    if (al_truthy(&(xa_air_h2l_st_sz_p(st))) &&
+        (!al_truthy(&(xa_air_h2l_st_sz_exp_p(st)))) &&
+        (!(al_truthy(&(a_fix)) && al_truthy(&(b_fix))))) {
         xa_air_h2l_emit_dst(dst, "val", "call.rt", vec![vec![sym("imm-sym"), nth(1, info)], a_op, b_op], None, st)
     } else {
         let ovf_op = nth(0, info);

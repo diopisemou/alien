@@ -4691,7 +4691,23 @@ private func xaAirOptLFnPreEx(_ fn0: Any?, _ allowMlP: Any?) -> Any? {
         }
     }())
     let f2m = (allowMlP != nil ? xaAirOptR8MemloopFn(f2) : f2)
-    let f3 = ((xaAirVHasAttrP(xaAirFnAttrs(f2), "opt-size")) != nil ? xaAirOptLO2Pre(f2) : xaAirOptR8FoldIdxMemFn(xaAirOptR8IfconvIncFn(xaAirOptR8ColdRetFn(xaAirOptBwFn(xaAirOptLoopFn(xaAirOptLO2Pre(xaAirOptLUnrollScanFn(xaAirOptR8SinkExtractFn(f2m)))))))))
+    let f3 = ({
+        if (xaAirVHasAttrP(xaAirFnAttrs(f2), "opt-size")) != nil {
+            if wasmP != nil {
+                return xaAirOptLO2Pre(f2)
+            } else {
+                let f2p = xaAirOptLO2Pre(f2)
+                let f2l = xaAirOptLoopFn(f2p)
+                if f2l == f2p {
+                    return f2p
+                } else {
+                    return xaAirOptR8FoldIdxMemFn(f2l)
+                }
+            }
+        } else {
+            return xaAirOptR8FoldIdxMemFn(xaAirOptR8IfconvIncFn(xaAirOptR8ColdRetFn(xaAirOptBwFn(xaAirOptLoopFn(xaAirOptLO2Pre(xaAirOptLUnrollScanFn(xaAirOptR8SinkExtractFn(f2m))))))))
+        }
+    }())
     let f4 = xaAirOptKbLo32Fn(xaAirOptLO2PostPre(f3))
     if wasmP != nil {
         return f4

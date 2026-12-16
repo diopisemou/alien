@@ -4799,6 +4799,7 @@ function xaAirH2lEmitGenCmp(info, aOp, bOp, dst, aFix, bFix, aConst, bConst, val
     return xaAirH2lEmitFixVsBiCmp(lcmp, rtLbl, bOp, bFix, aOp, bOp, aBi, null, dst, st);
   } else if ((al_truthy(xaAirH2lStSzP(st)) &&
     (!al_truthy(xaAirH2lStSzWasmP(st))) &&
+    (!al_truthy(xaAirH2lStSzExpP(st))) &&
     (!(al_truthy(aFix) && al_truthy(bFix))))) {
     return xaAirH2lEmitGenCmpRt(rtLbl, aOp, bOp, dst, st);
   } else if ((!(bBi === null))) {

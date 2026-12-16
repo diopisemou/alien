@@ -4217,7 +4217,8 @@ template <typename C> inline auto al_reverse(const C& xs) {
     const auto vec_ok = al_and(
       single_p,
       [&]() -> AlVal {
-        return (al_is_null(al_get(data_kinds, al_sym("keep-frames"))) && (!al_truthy(size_p)));
+        return (al_is_null(al_get(data_kinds, al_sym("keep-frames"))) &&
+          (!(al_truthy(xa_air_v_has_attr_p(attrs, "wasm-compact")))));
       }
     );
     const auto ok0 = al_and(

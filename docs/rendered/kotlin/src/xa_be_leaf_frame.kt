@@ -2931,6 +2931,7 @@ fun xaBeX64LeafUSigP(params: Any?, retTy: Any?, win64P: Any?): Any? {
     return ((retTy == "i64" ||
             retTy == "int" ||
             retTy == "u64" ||
+            retTy == "c-ptr" ||
             retTy == "i32" ||
             retTy == "u32" ||
             retTy == "bool" ||
@@ -3998,13 +3999,13 @@ fun xaBeX64LeafFinalScan(code: Any?, i: Any?, lbls: Any?, d: Any?, epiN: Any?, b
     }
 }
 
-// Assemble the three-symbol x86-64 leaf of export c-sym (Section 3.6): `c-sym` (frameless guard: the RIP-relative
-// `rt_lib_init_state` load first, then each per-tag entry check ending in its own flag-setting op and `jne
-// xa_lf_slow_<c-sym>`, so an argument that fails its entry check leaves after that check alone (the Section 6.3
-// forced-slow no-regression rule), then `init_state ^ 1`, `rt_lib_err_active`, and the `rt_lib_init_errbuf` byte OR-ed
-// into r11 with the final `jne`; the checks use r11/r10/rax/r9 (r9 only on SysV) and never touch an argument register;
-// Tier 1 then packs the arguments), `xa_lf_fast_<c-sym>` (the clone record's fast body), and `xa_lf_slow_<c-sym>` (the
-// general trampoline), contiguous and in that order.
+// Assemble the three-symbol x86-64 leaf of export c-sym (Section 3.6): `c-sym` (frameless guard: single RIP-relative
+// `rt_lib_leaf_gate` load first [1 iff `init_state==1 && err_active==0 && init_errbuf[0]==0`], then each per-tag entry
+// check ending in its own flag-setting op and `jne xa_lf_slow_<c-sym>`, so an argument that fails its entry check
+// leaves after that check alone [the Section 6.3 forced-slow no-regression rule], then `cmpq $1, %r11; jne`; the
+// checks use r11/r10/rax/r9 [r9 only on SysV] and never touch an argument register; Tier 1 then packs the arguments),
+// `xa_lf_fast_<c-sym>` (the clone record's fast body), and `xa_lf_slow_<c-sym>` (the general trampoline), contiguous
+// and in that order.
 fun xaBeX64LeafEmitTramp3(cSym: Any?, alienFn: Any?, params: Any?, retTy: Any?, onErr: Any?, cl: Any?, td: Any?, tags: Any?): Any? {
     val eps = xaBeLeafEntryParams(params, tags)
     val win64P = (td != null && xaTgtWin64AbiP(td) != null)
@@ -4015,18 +4016,13 @@ fun xaBeX64LeafEmitTramp3(cSym: Any?, alienFn: Any?, params: Any?, retTy: Any?, 
     val slow0 = if (win64P != null) xaBeX64EmitExportCTrampWin64Err(cSym, alienFn, params, retTy, onErr) else xaBeX64EmitExportCTrampSysvV2Opt(cSym, alienFn, params, retTy, tcR15P, onErr, true)
     val g0 = run {
         val __th_1 = listOf(listOf(0L, cSym), listOf(51L))
-        Pair(listOf(16L, 11L, "rt_lib_init_state"), __th_1)
+        Pair(listOf(16L, 11L, "rt_lib_leaf_gate"), __th_1)
     }
     val ga = if (stkCls != null) xaBeX64LeafChkCls(stkCls, tags, win64P, lSlow, g0) else xaAppendFast(xaBeX64LeafGEarly(xaBeX64LeafChkArgsTd(eps, win64P, null), lSlow, null), g0)
     val g1 = run {
         val __th_1 = ga
-        val __th_2 = Pair(listOf(33L, 11L, 1L), __th_1)
-        val __th_3 = Pair(listOf(16L, 0L, "rt_lib_err_active"), __th_2)
-        val __th_4 = Pair(listOf(25L, 11L, 0L), __th_3)
-        val __th_5 = Pair(listOf(16L, 10L, "rt_lib_init_errbuf"), __th_4)
-        val __th_6 = Pair(listOf(31L, 10L, 255L), __th_5)
-        val __th_7 = Pair(listOf(25L, 11L, 10L), __th_6)
-        Pair(listOf(5L, "ne", lSlow), __th_7)
+        val __th_2 = Pair(listOf(10L, 11L, 1L), __th_1)
+        Pair(listOf(5L, "ne", lSlow), __th_2)
     }
     val g2 = run {
         when {
@@ -4614,13 +4610,8 @@ fun xaBeX64LeafZcTrampTry(d: Any?, flbl: Any?, idx: Any?, td: Any?): Any? {
         )
         val g1 = listOf(
             listOf(5L, "ne", lSlow),
-            listOf(25L, 11L, 10L),
-            listOf(31L, 10L, 255L),
-            listOf(16L, 10L, "rt_lib_init_errbuf"),
-            listOf(25L, 11L, 0L),
-            listOf(16L, 0L, "rt_lib_err_active"),
-            listOf(33L, 11L, 1L),
-            listOf(16L, 11L, "rt_lib_init_state"),
+            listOf(10L, 11L, 1L),
+            listOf(16L, 11L, "rt_lib_leaf_gate"),
             listOf(51L),
             listOf(0L, cSym)
         )

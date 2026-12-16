@@ -5770,6 +5770,16 @@ func xaAirH2lFnCore(fn any, fnBase any, dataMap any) any {
 	o2P := func() any {
 		if (alTruthy(szP) && alTruthy(wasmP)) {
 			return alSym("size-wasm")
+		} else if (alTruthy(szP) &&
+			(alTruthy(xaAirVHasAttrP(fattrs, "ffi-export")) || alTruthy(xaAirVHasAttrP(fattrs, "leaf-exp"))) &&
+			(nb <= 3) &&
+			(xaAirOptHInlineCountInstsBlks(blocks, 0, nb, 0) <= 12)) {
+			return alSym("size-exp")
+		} else if (alTruthy(szP) &&
+			(nb <= 14) &&
+			(!(alTruthy(xaAirOptHInlineAcyclicP(blocks, blkidx)))) &&
+			(xaAirOptHInlineCountInstsBlks(blocks, 0, nb, 0) <= 80)) {
+			return alSym("size-loop")
 		} else if alTruthy(szP) {
 			return alSym("size")
 		} else if (alTruthy(wasmP) && alTruthy(xaAirVHasAttrP(fattrs, "loop-opt"))) {

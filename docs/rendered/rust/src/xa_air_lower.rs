@@ -4589,6 +4589,7 @@ pub fn xa_air_h2l_emit_gen_cmp(info: Val, a_op: Val, b_op: Val, dst: Val, a_fix:
         xa_air_h2l_emit_fix_vs_bi_cmp(lcmp, rt_lbl, b_op, b_fix, a_op, b_op, a_bi, None, dst, st)
     } else if (al_truthy(&(xa_air_h2l_st_sz_p(st))) &&
         (!al_truthy(&(xa_air_h2l_st_sz_wasm_p(st)))) &&
+        (!al_truthy(&(xa_air_h2l_st_sz_exp_p(st)))) &&
         (!(al_truthy(&(a_fix)) && al_truthy(&(b_fix))))) {
         xa_air_h2l_emit_gen_cmp_rt(rt_lbl, a_op, b_op, dst, st)
     } else if (!b_bi.is_none()) {

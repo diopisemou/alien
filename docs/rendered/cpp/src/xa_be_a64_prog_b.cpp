@@ -4127,15 +4127,25 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       [[maybe_unused]] const auto _x_th_1 = a0;
       [[maybe_unused]] const auto _x_th_2 = al_cons(sexp(al_sym("movn"), int64_t{16}, int64_t{0}, int64_t{0}), _x_th_1);
       [[maybe_unused]] const auto _x_th_3 = al_cons(sexp(al_sym("ldaddal-x"), int64_t{16}, int64_t{31}, int64_t{17}), _x_th_2);
-      return al_cons(al_list(al_sym("lbl"), done), _x_th_3);
+      [[maybe_unused]] const auto _x_th_4 = al_cons(sexp(al_sym("adr-lbl"), int64_t{17}, "rt_lib_leaf_gate"), _x_th_3);
+      [[maybe_unused]] const auto _x_th_5 = al_cons(sexp(al_sym("movn"), int64_t{16}, int64_t{3}, int64_t{0}), _x_th_4);
+      [[maybe_unused]] const auto _x_th_6 = al_cons(sexp(al_sym("ldaddal-x"), int64_t{16}, int64_t{31}, int64_t{17}), _x_th_5);
+      return al_cons(al_list(al_sym("lbl"), done), _x_th_6);
     } else {
+      const auto retry2 = al_cat(retry, "_g");
       [[maybe_unused]] const auto _x_th_1 = a0;
       [[maybe_unused]] const auto _x_th_2 = al_cons(al_list(al_sym("lbl"), retry), _x_th_1);
       [[maybe_unused]] const auto _x_th_3 = al_cons(sexp(al_sym("ldaxr-x"), int64_t{16}, int64_t{17}), _x_th_2);
       [[maybe_unused]] const auto _x_th_4 = al_cons(sexp(al_sym("sub-i"), int64_t{16}, int64_t{16}, int64_t{1}), _x_th_3);
       [[maybe_unused]] const auto _x_th_5 = al_cons(sexp(al_sym("stlxr-x"), int64_t{9}, int64_t{16}, int64_t{17}), _x_th_4);
       [[maybe_unused]] const auto _x_th_6 = al_cons(al_list(al_sym("cbnz"), int64_t{9}, retry), _x_th_5);
-      return al_cons(al_list(al_sym("lbl"), done), _x_th_6);
+      [[maybe_unused]] const auto _x_th_7 = al_cons(sexp(al_sym("adr-lbl"), int64_t{17}, "rt_lib_leaf_gate"), _x_th_6);
+      [[maybe_unused]] const auto _x_th_8 = al_cons(al_list(al_sym("lbl"), retry2), _x_th_7);
+      [[maybe_unused]] const auto _x_th_9 = al_cons(sexp(al_sym("ldaxr-x"), int64_t{16}, int64_t{17}), _x_th_8);
+      [[maybe_unused]] const auto _x_th_10 = al_cons(sexp(al_sym("sub-i"), int64_t{16}, int64_t{16}, int64_t{4}), _x_th_9);
+      [[maybe_unused]] const auto _x_th_11 = al_cons(sexp(al_sym("stlxr-x"), int64_t{9}, int64_t{16}, int64_t{17}), _x_th_10);
+      [[maybe_unused]] const auto _x_th_12 = al_cons(al_list(al_sym("cbnz"), int64_t{9}, retry2), _x_th_11);
+      return al_cons(al_list(al_sym("lbl"), done), _x_th_12);
     }
   }
 }

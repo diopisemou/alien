@@ -4502,7 +4502,9 @@ def xa_air_m4b_opt_l_fn_pre(fn0):
             else f1
         )
         if al_truthy(xa_air_v_has_attr_p(xa_air_fn_attrs(f2), "opt-size")):
-            f4 = xa_air_opt_kb_lo32_fn(xa_air_opt_l_o2_post_pre(xa_air_opt_l_o2_pre(f2)))
+            f2p = xa_air_opt_l_o2_pre(f2)
+            f2l = (xa_air_opt_loop_fn(f2p) if al_truthy(cyc) else f2p)
+            f4 = xa_air_opt_kb_lo32_fn(xa_air_opt_l_o2_post_pre((f2p if al_eq(f2l, f2p) else xa_air_opt_r8_fold_idx_mem_fn(f2l))))
             return xa_air_opt_l_cse_imm64_fn((xa_air_opt_l_hoist_imm64_fn(f4) if al_truthy(cyc) else f4))
         elif al_truthy(cyc):
             return xa_air_opt_l_cse_imm64_fn(xa_air_opt_l_hoist_imm64_fn(xa_air_opt_kb_lo32_fn(xa_air_opt_l_o2_post_pre(xa_air_opt_bw_fn(xa_air_opt_loop_fn(xa_air_opt_l_o2_pre(xa_air_opt_l_unroll_scan_fn(f2))))))))

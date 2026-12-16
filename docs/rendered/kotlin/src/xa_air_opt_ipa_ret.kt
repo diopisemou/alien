@@ -3166,7 +3166,9 @@ private fun xaAirOptLlBuildCands(fns: Any?, dataKinds: Any?, cnts: Any?, acc: An
         val singleP = (sites == 1L &&
             !((xaAirVHasAttrP(attrs, "entry")) != null) &&
             !((xaAirVHasAttrP(attrs, "ffi-export")) != null))
-        val vecOk = (singleP != null && dataKinds["keep-frames"] == null && !(sizeP != null))
+        val vecOk = (singleP != null &&
+            dataKinds["keep-frames"] == null &&
+            !((xaAirVHasAttrP(attrs, "wasm-compact")) != null))
         val ok0 = ((xaAirOptLicmTagP(attrs, "loop-opt")) != null &&
             !((xaAirVHasAttrP(attrs, "wproof-body")) != null) &&
             !(xaAirOptHInlineFnForbiddenAttrP(fn) != null) &&

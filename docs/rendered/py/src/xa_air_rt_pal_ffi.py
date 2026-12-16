@@ -725,6 +725,46 @@ def xa_air_rt_pal_ffi_errors_and_pointers():
     return [
         [
             sym("routine"),
+            "rt_lib_leaf_gate_upd",
+            [[sym("cmask"), sym("i64")], [sym("smask"), sym("i64")]],
+            sym("->"),
+            None,
+            [sym("attrs"), sym("noguard"), sym("no-tc")],
+            [
+                sym("impl"),
+                [sym("static"), [sym("ret")]],
+                [
+                    sym("portable"),
+                    [
+                        sym("let"),
+                        [[sym("gp"), sym("ptr"), [sym("i64->ptr"), [sym("sym-addr"), "rt_lib_leaf_gate"]]]],
+                        [
+                            sym("while"),
+                            [sym("=="), 1, 1],
+                            [
+                                sym("let"),
+                                [[sym("old"), sym("i64"), [sym("load-acq"), sym("i64"), sym("gp"), 0]]],
+                                [
+                                    sym("let-mv"),
+                                    [[sym("_prev"), sym("i64")], [sym("ok"), sym("b1")]],
+                                    [
+                                        sym("cas"),
+                                        sym("i64"),
+                                        sym("gp"),
+                                        0,
+                                        sym("old"),
+                                        [sym("or"), [sym("and"), sym("old"), sym("cmask")], sym("smask")]
+                                    ],
+                                    [sym("if"), sym("ok"), [sym("ret")]]
+                                ]
+                            ]
+                        ]
+                    ]
+                ]
+            ]
+        ],
+        [
+            sym("routine"),
             "rt_lib_err_active_add",
             [[sym("delta"), sym("i64")]],
             sym("->"),
@@ -736,11 +776,42 @@ def xa_air_rt_pal_ffi_errors_and_pointers():
                 [
                     sym("portable"),
                     [
-                        sym("xadd"),
-                        sym("i64"),
-                        [sym("i64->ptr"), [sym("sym-addr"), "rt_lib_err_active"]],
-                        0,
-                        sym("delta")
+                        sym("if"),
+                        [sym(">"), sym("delta"), 0],
+                        [
+                            sym("progn"),
+                            [
+                                sym("xadd"),
+                                sym("i64"),
+                                [sym("i64->ptr"), [sym("sym-addr"), "rt_lib_leaf_gate"]],
+                                0,
+                                [sym("shl"), sym("delta"), 2]
+                            ],
+                            [
+                                sym("xadd"),
+                                sym("i64"),
+                                [sym("i64->ptr"), [sym("sym-addr"), "rt_lib_err_active"]],
+                                0,
+                                sym("delta")
+                            ]
+                        ],
+                        [
+                            sym("progn"),
+                            [
+                                sym("xadd"),
+                                sym("i64"),
+                                [sym("i64->ptr"), [sym("sym-addr"), "rt_lib_err_active"]],
+                                0,
+                                sym("delta")
+                            ],
+                            [
+                                sym("xadd"),
+                                sym("i64"),
+                                [sym("i64->ptr"), [sym("sym-addr"), "rt_lib_leaf_gate"]],
+                                0,
+                                [sym("shl"), sym("delta"), 2]
+                            ]
+                        ]
                     ],
                     [sym("ret")]
                 ]

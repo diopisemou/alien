@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 218 fns, 0 structs | 22 effectful]
+// [Alien pure view (rust) | 221 fns, 0 structs | 22 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -1831,11 +1831,10 @@ fn xa_obj_refs_use_eb_p(refs: Val) -> Val {
     }
 }
 
-/// True when `lmod` was compiled with `-Os` (`"opt-size"` stamped on its functions).
+/// True when `lmod` was compiled with `-Os` (`"opt-size"` stamped on any of its functions).
 // local
 fn xa_obj_lmod_opt_size_p(lmod: Val) -> Val {
-    let fns = xa_air_mod_funcs(lmod);
-    (if pairp(fns) { xa_air_v_has_attr_p(xa_air_fn_attrs(head(fns)), "opt-size") } else { None })
+    xa_obj_any_opt_size_p(xa_air_mod_funcs(lmod))
 }
 
 /// True when `BTBL2` backtrace metadata should be emitted (omitted only for stripped `--lib -Os` without `-g`).
@@ -3247,7 +3246,12 @@ pub fn xa_obj_prep_lmod_fpc(forms: Val, td: Val, lib_p: Val, pfx: Val, minos: Va
         hmod1
     };
     let hmod2b = (if al_truthy(&(xa_tgt_wasm_p(td))) { xa_obj_add_fn_attr_mod(hmod2, "tgt-wasm") } else { (if al_truthy(&(xa_tgt_a64_p(td))) { xa_obj_add_fn_attr_mod(hmod2, "tgt-a64") } else { hmod2 }) });
-    let hmod3 = (if al_eq(o2_real, sym("size")) { xa_obj_add_fn_attr_mod(hmod2b, "opt-size") } else { hmod2b });
+    let hmod3a = (if al_eq(o2_real, sym("size")) { xa_obj_add_fn_attr_mod(hmod2b, "opt-size") } else { hmod2b });
+    let hmod3 = if (al_eq(o2_real, sym("size")) && pairp(exps) && (!al_truthy(&(xa_tgt_wasm_p(td))))) {
+        xa_obj_add_fn_attr_set(hmod3a, xa_obj_x64_str_set(xa_obj_export_fn_names(exps, None), HashMap::new()), "leaf-exp")
+    } else {
+        hmod3a
+    };
     let hmod4 = if al_truthy(&(o0_p)) {
         xa_air_mk_mod(
             xa_air_mod_name(hmod3),
@@ -3455,6 +3459,18 @@ fn xa_obj_wc_cold_optsize_fns(fns: Val, acc: Val) -> Val {
     }
 }
 
+/// True when any function in `fns` carries `"opt-size"`.
+// local
+fn xa_obj_any_opt_size_p(fns: Val) -> Val {
+    if fns.is_none() {
+        None
+    } else if al_truthy(&(xa_air_v_has_attr_p(xa_air_fn_attrs(head(fns)), "opt-size"))) {
+        true
+    } else {
+        xa_obj_any_opt_size_p(tail(fns))
+    }
+}
+
 /// Code-size-budgeted `-O2 --wasm-compact` / `--wasm-embedded` gate: compact modules (`<= 2500` AIR-H insts) get full
 /// `-O2` AIR-H/AIR-L optimization (with `"opt-size"` on large acyclic setup functions), while large multi-hundred-function
 /// applications (`> 2500` AIR-H insts) keep `"wasm-compact"` to hold binary size strictly within budget.
@@ -3646,6 +3662,45 @@ pub fn xa_obj_add_fn_attr_fns(fns: Val, attr: Val, acc: Val) -> Val {
             acc
         ))
     }
+}
+
+/// Stamp `attr` onto module functions whose lowercased name is in `name-set`.
+// local
+fn xa_obj_add_fn_attr_set_fns(fns: Val, name_set: Val, attr: Val, acc: Val) -> Val {
+    if fns.is_none() {
+        reverse(acc)
+    } else {
+        let f = head(fns);
+        let hit = name_set.contains_key(string_downcase(xa_air_fn_name(f).to_string()));
+        let nf = if al_truthy(&(hit)) {
+            xa_air_mk_fn(
+                xa_air_fn_name(f),
+                xa_air_fn_params(f),
+                xa_air_fn_rets(f),
+                xa_air_fn_effects(f),
+                xa_air_fn_caps(f),
+                xa_air_fn_blocks(f),
+                xa_air_fn_valtbl(f),
+                xa_air_fn_valord(f),
+                xa_air_fn_blkidx(f),
+                cons(attr, xa_air_fn_attrs(f))
+            )
+        } else {
+            f
+        };
+        xa_obj_add_fn_attr_set_fns(tail(fns), name_set, attr, cons(nf, acc))
+    }
+}
+
+/// Return `hmod` with `attr` stamped on every function whose lowercased name is in `name-set`.
+// local
+fn xa_obj_add_fn_attr_set(hmod: Val, name_set: Val, attr: Val) -> Val {
+    xa_air_mk_mod(
+        xa_air_mod_name(hmod),
+        xa_air_mod_data(hmod),
+        xa_obj_add_fn_attr_set_fns(xa_air_mod_funcs(hmod), name_set, attr, None),
+        xa_air_mod_attrs(hmod)
+    )
 }
 
 /// Mark every user function `no-loop-vec` (the attribute of a `'no-vec` definition), so the AIR-L loop vectorizer

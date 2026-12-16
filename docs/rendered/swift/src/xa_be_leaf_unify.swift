@@ -780,7 +780,7 @@ func xaBeLeafUbRound(_ s: Any?, _ r: Any?) -> Any? {
     }())
     let s2 = xaBeLeafUbTryEach(s1bt, r, "r3", xaBeLeafUbR3Cands(nth(0, s1bt)))
     let s2w = xaBeLeafUbTryEach(s2, r, "r3w", xaBeLeafUbR3wCands(nth(0, s2)))
-    let s3 = ((nth(0, s2w))["cret"] == "u64" ? xaBeLeafUbTryEach(s2w, r, "r5", xaBeLeafUbBlksByTop(nth(0, s2w), (nth(0, s2w))["order"], "ret")) : s2w)
+    let s3 = (((nth(0, s2w))["cret"] == "u64" || (nth(0, s2w))["cret"] == "c-ptr") ? xaBeLeafUbTryEach(s2w, r, "r5", xaBeLeafUbBlksByTop(nth(0, s2w), (nth(0, s2w))["order"], "ret")) : s2w)
     let s3u = xaBeLeafUbTryEach(s3, r, "r5u", xaBeLeafUbR5uCands(nth(0, s3), (nth(0, s3))["order"], nil))
     let s3u64 = (pairp(xaBeLeafUbR5uCands(nth(0, s3u), (nth(0, s3u))["order"], nil)) ? xaBeLeafUbTry(s3u, [r, "r5u64"]) : s3u)
     let s4 = xaBeLeafUbTryEach(
@@ -2938,6 +2938,7 @@ func xaBeLeafUbSigP(_ cps: Any?, _ cret: Any?) -> Any? {
     return ((cret == "i64" ||
             cret == "int" ||
             cret == "u64" ||
+            cret == "c-ptr" ||
             cret == "i32" ||
             cret == "u32" ||
             cret == "bool" ||

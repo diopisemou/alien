@@ -4395,7 +4395,8 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     [[maybe_unused]] const auto _x_th_12 = xa_rt_data_q("rt_lib_orphan_msgs", int64_t{0}, _x_th_11);
     [[maybe_unused]] const auto _x_th_13 = xa_rt_data_q("rt_has_fsgsbase", int64_t{0}, _x_th_12);
     [[maybe_unused]] const auto _x_th_14 = xa_air_m4b_data_z("rt_lib_pool_thr", int64_t{128}, _x_th_13);
-    return xa_air_m4b_data_z("rt_lib_init_errbuf", int64_t{256}, _x_th_14);
+    [[maybe_unused]] const auto _x_th_15 = xa_air_m4b_data_z("rt_lib_init_errbuf", int64_t{256}, _x_th_14);
+    return xa_air_m4b_data_z("rt_lib_leaf_gate", int64_t{16}, _x_th_15);
   }());
 }
 

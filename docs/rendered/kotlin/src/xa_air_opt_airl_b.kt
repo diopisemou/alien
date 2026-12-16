@@ -5193,7 +5193,23 @@ private fun xaAirOptLFnPreEx(fn0: Any?, allowMlP: Any?): Any? {
         }
     }
     val f2m = if (allowMlP != null) xaAirOptR8MemloopFn(f2) else f2
-    val f3 = if ((xaAirVHasAttrP(xaAirFnAttrs(f2), "opt-size")) != null) xaAirOptLO2Pre(f2) else xaAirOptR8FoldIdxMemFn(xaAirOptR8IfconvIncFn(xaAirOptR8ColdRetFn(xaAirOptBwFn(xaAirOptLoopFn(xaAirOptLO2Pre(xaAirOptLUnrollScanFn(xaAirOptR8SinkExtractFn(f2m))))))))
+    val f3 = run {
+        if ((xaAirVHasAttrP(xaAirFnAttrs(f2), "opt-size")) != null) {
+            if (wasmP != null) {
+                xaAirOptLO2Pre(f2)
+            } else {
+                val f2p = xaAirOptLO2Pre(f2)
+                val f2l = xaAirOptLoopFn(f2p)
+                if (f2l == f2p) {
+                    f2p
+                } else {
+                    xaAirOptR8FoldIdxMemFn(f2l)
+                }
+            }
+        } else {
+            xaAirOptR8FoldIdxMemFn(xaAirOptR8IfconvIncFn(xaAirOptR8ColdRetFn(xaAirOptBwFn(xaAirOptLoopFn(xaAirOptLO2Pre(xaAirOptLUnrollScanFn(xaAirOptR8SinkExtractFn(f2m))))))))
+        }
+    }
     val f4 = xaAirOptKbLo32Fn(xaAirOptLO2PostPre(f3))
     if (wasmP != null) {
         return f4

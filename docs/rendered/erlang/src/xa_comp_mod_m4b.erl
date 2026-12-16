@@ -6135,7 +6135,19 @@ xa_air_m4b_opt_l_fn_pre(Fn0) ->
                 false -> F1_1
             end,
             case al_truthy(xa_air_v_has_attr_p(xa_air_fn_attrs(F2_1), "opt-size")) of
-                true -> F4 = xa_air_opt_kb_lo32_fn(xa_air_opt_l_o2_post_pre(xa_air_opt_l_o2_pre(F2_1))),
+                true -> F2p = xa_air_opt_l_o2_pre(F2_1),
+                F2l = case al_truthy(Cyc_1) of
+                    true -> xa_air_opt_loop_fn(F2p);
+                    false -> F2p
+                end,
+                F4 = xa_air_opt_kb_lo32_fn(
+                    xa_air_opt_l_o2_post_pre(
+                        case (F2l =:= F2p) of
+                            true -> F2p;
+                            false -> xa_air_opt_r8_fold_idx_mem_fn(F2l)
+                        end
+                    )
+                ),
                 xa_air_opt_l_cse_imm64_fn(
                     case al_truthy(Cyc_1) of
                         true -> xa_air_opt_l_hoist_imm64_fn(F4);
@@ -6144,13 +6156,13 @@ xa_air_m4b_opt_l_fn_pre(Fn0) ->
                 );
                 false -> case al_truthy(Cyc_1) of
                     true -> xa_air_opt_l_cse_imm64_fn(xa_air_opt_l_hoist_imm64_fn(xa_air_opt_kb_lo32_fn(xa_air_opt_l_o2_post_pre(xa_air_opt_bw_fn(xa_air_opt_loop_fn(xa_air_opt_l_o2_pre(xa_air_opt_l_unroll_scan_fn(F2_1))))))));
-                    false -> F2p = case ((F2_1 =:= F00) andalso ((Pm band 40) =:= 0)) of
+                    false -> F2p_1 = case ((F2_1 =:= F00) andalso ((Pm band 40) =:= 0)) of
                         true -> F2_1;
                         false -> xa_air_opt_l_o2_pre(F2_1)
                     end,
-                    F2b = case ((F2p =:= F00) andalso ((Pm band 8) =:= 0)) of
-                        true -> F2p;
-                        false -> xa_air_opt_bw_fn(F2p)
+                    F2b = case ((F2p_1 =:= F00) andalso ((Pm band 8) =:= 0)) of
+                        true -> F2p_1;
+                        false -> xa_air_opt_bw_fn(F2p_1)
                     end,
                     xa_air_opt_l_cse_imm64_fn(xa_air_opt_kb_lo32_fn(xa_air_opt_l_o2_post_pre(F2b)))
                 end

@@ -2791,15 +2791,25 @@ xa_be_a64_tramp_clear_err_onto(LibP, LseP, Done, Retry, Acc) ->
                     _Th1_1 = A0,
                     _Th2_1 = al_cons([movn, 16, 0, 0], _Th1_1),
                     _Th3_1 = al_cons(['ldaddal-x', 16, 31, 17], _Th2_1),
-                    al_cons([lbl, Done], _Th3_1);
+                    _Th4_1 = al_cons(['adr-lbl', 17, "rt_lib_leaf_gate"], _Th3_1),
+                    _Th5 = al_cons([movn, 16, 3, 0], _Th4_1),
+                    _Th6 = al_cons(['ldaddal-x', 16, 31, 17], _Th5),
+                    al_cons([lbl, Done], _Th6);
                 false ->
+                    Retry2 = (Retry ++ "_g"),
                     _Th1_2 = A0,
                     _Th2_2 = al_cons([lbl, Retry], _Th1_2),
                     _Th3_2 = al_cons(['ldaxr-x', 16, 17], _Th2_2),
-                    _Th4_1 = al_cons(['sub-i', 16, 16, 1], _Th3_2),
-                    _Th5 = al_cons(['stlxr-x', 9, 16, 17], _Th4_1),
-                    _Th6 = al_cons([cbnz, 9, Retry], _Th5),
-                    al_cons([lbl, Done], _Th6)
+                    _Th4_2 = al_cons(['sub-i', 16, 16, 1], _Th3_2),
+                    _Th5_1 = al_cons(['stlxr-x', 9, 16, 17], _Th4_2),
+                    _Th6_1 = al_cons([cbnz, 9, Retry], _Th5_1),
+                    _Th7 = al_cons(['adr-lbl', 17, "rt_lib_leaf_gate"], _Th6_1),
+                    _Th8 = al_cons([lbl, Retry2], _Th7),
+                    _Th9 = al_cons(['ldaxr-x', 16, 17], _Th8),
+                    _Th10 = al_cons(['sub-i', 16, 16, 4], _Th9),
+                    _Th11 = al_cons(['stlxr-x', 9, 16, 17], _Th10),
+                    _Th12 = al_cons([cbnz, 9, Retry2], _Th11),
+                    al_cons([lbl, Done], _Th12)
             end
     end.
 

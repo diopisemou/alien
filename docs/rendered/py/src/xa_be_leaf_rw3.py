@@ -1012,9 +1012,9 @@ def xa_be_leaf_rw_r3(ref, jn):
                     )
                 )
 
-# True when R3 keeps the R4 joins on its read word: a signed `rt_ffi_read_i64` read under C `-> u64` only.
+# True when R3 keeps the R4 joins on its read word: a signed `rt_ffi_read_i64` read under C `-> u64`/`c-ptr` only.
 def xa_be_leaf_rw_r3_keep_p(rsym, cret):
-    return (al_equal(rsym, "rt_ffi_read_i64") and al_equal(cret, "u64"))
+    return (al_equal(rsym, "rt_ffi_read_i64") and (al_equal(cret, "u64") or al_equal(cret, "c-ptr")))
 
 # R3 under C `-> u64` on a signed `rt_ffi_read_i64` word: collapse each R4 diamond on q as `collapse-q` does, but keep
 # the join parameter J (retyped `i64`, fed by the raw word on the head's new `(jump J q)`) so the `val_to_low_u64`
@@ -1541,7 +1541,7 @@ def xa_be_leaf_rw_r5(ref, bn):
     x = (
         xa_be_leaf_rw_arg(ci, 1)
         if (al_truthy(ci) and
-            al_equal(ref.get("cret"), "u64") and
+            (al_equal(ref.get("cret"), "u64") or al_equal(ref.get("cret"), "c-ptr")) and
             al_equal(xa_be_leaf_rw_rt_sym(ci), "rt_w1d_u64_to_val") and
             al_num_eq(xa_list_len(xa_air_inst_args(ci)), 2) and
             al_num_eq(xa_be_leaf_rw_nuses(ref, v), 1))
@@ -2575,7 +2575,7 @@ def xa_be_leaf_rw_r5u64_ret_ok_p(ref, bm, v):
         else v
     )
     return (
-        al_equal(ref.get("cret"), "u64") and
+        (al_equal(ref.get("cret"), "u64") or al_equal(ref.get("cret"), "c-ptr")) and
         (al_bool((rn is None)) or (al_bool((not (rn in rp))) or al_eq(rp.get(rn), sym("unsigned"))))
     )
 
@@ -3641,7 +3641,7 @@ def xa_be_leaf_rw_r6_plan(cl, cret):
         return None
 
 def xa_be_leaf_rw_r6_fx(n, av, cret):
-    rng = ([xa_be_leaf_iv_smin(), xa_be_leaf_iv_smax()] if (al_equal(cret, "i64") or al_equal(cret, "int")) else ([0, xa_be_leaf_iv_smax()] if al_equal(cret, "u64") else ([(0 - xa_be_leaf_iv_pow2(34)), (xa_be_leaf_iv_pow2(34) - 8)] if al_equal(cret, "i32") else ([0, (xa_be_leaf_iv_pow2(35) - 8)] if al_equal(cret, "u32") else None))))
+    rng = ([xa_be_leaf_iv_smin(), xa_be_leaf_iv_smax()] if (al_equal(cret, "i64") or al_equal(cret, "int")) else ([0, xa_be_leaf_iv_smax()] if (al_equal(cret, "u64") or al_equal(cret, "c-ptr")) else ([(0 - xa_be_leaf_iv_pow2(34)), (xa_be_leaf_iv_pow2(34) - 8)] if al_equal(cret, "i32") else ([0, (xa_be_leaf_iv_pow2(35) - 8)] if al_equal(cret, "u32") else None))))
     lo = (nth(0, rng) if al_truthy(rng) else 0)
     hi = (nth(1, rng) if al_truthy(rng) else 0)
     if (rng is None):
@@ -3668,7 +3668,7 @@ def xa_be_leaf_rw_r6_raw(rp, av, cret):
             return [sym("var")]
         else:
             return [sym("chk-u"), m63]
-    elif al_equal(cret, "u64"):
+    elif (al_equal(cret, "u64") or al_equal(cret, "c-ptr")):
         if al_eq(rp, sym("unsigned")):
             return [sym("var")]
         elif (xa_be_leaf_iv_lo(av) >= 0):

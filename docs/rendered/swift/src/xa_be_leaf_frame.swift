@@ -2479,6 +2479,7 @@ func xaBeX64LeafUSigP(_ params: Any?, _ retTy: Any?, _ win64P: Any?) -> Any? {
     return ((retTy == "i64" ||
             retTy == "int" ||
             retTy == "u64" ||
+            retTy == "c-ptr" ||
             retTy == "i32" ||
             retTy == "u32" ||
             retTy == "bool" ||
@@ -3432,13 +3433,13 @@ func xaBeX64LeafFinalScan(_ code: Any?, _ i: Any?, _ lbls: Any?, _ d: Any?, _ ep
     }
 }
 
-/// Assemble the three-symbol x86-64 leaf of export c-sym (Section 3.6): `c-sym` (frameless guard: the RIP-relative
-/// `rt_lib_init_state` load first, then each per-tag entry check ending in its own flag-setting op and `jne
-/// xa_lf_slow_<c-sym>`, so an argument that fails its entry check leaves after that check alone (the Section 6.3
-/// forced-slow no-regression rule), then `init_state ^ 1`, `rt_lib_err_active`, and the `rt_lib_init_errbuf` byte OR-ed
-/// into r11 with the final `jne`; the checks use r11/r10/rax/r9 (r9 only on SysV) and never touch an argument register;
-/// Tier 1 then packs the arguments), `xa_lf_fast_<c-sym>` (the clone record's fast body), and `xa_lf_slow_<c-sym>` (the
-/// general trampoline), contiguous and in that order.
+/// Assemble the three-symbol x86-64 leaf of export c-sym (Section 3.6): `c-sym` (frameless guard: single RIP-relative
+/// `rt_lib_leaf_gate` load first [1 iff `init_state==1 && err_active==0 && init_errbuf[0]==0`], then each per-tag entry
+/// check ending in its own flag-setting op and `jne xa_lf_slow_<c-sym>`, so an argument that fails its entry check
+/// leaves after that check alone [the Section 6.3 forced-slow no-regression rule], then `cmpq $1, %r11; jne`; the
+/// checks use r11/r10/rax/r9 [r9 only on SysV] and never touch an argument register; Tier 1 then packs the arguments),
+/// `xa_lf_fast_<c-sym>` (the clone record's fast body), and `xa_lf_slow_<c-sym>` (the general trampoline), contiguous
+/// and in that order.
 func xaBeX64LeafEmitTramp3(_ cSym: Any?, _ alienFn: Any?, _ params: Any?, _ retTy: Any?, _ onErr: Any?, _ cl: Any?, _ td: Any?, _ tags: Any?) -> Any? {
     let eps = xaBeLeafEntryParams(params, tags)
     let win64P = (td != nil && xaTgtWin64AbiP(td) != nil)
@@ -3449,18 +3450,13 @@ func xaBeX64LeafEmitTramp3(_ cSym: Any?, _ alienFn: Any?, _ params: Any?, _ retT
     let slow0 = (win64P != nil ? xaBeX64EmitExportCTrampWin64Err(cSym, alienFn, params, retTy, onErr) : xaBeX64EmitExportCTrampSysvV2Opt(cSym, alienFn, params, retTy, tcR15P, onErr, true))
     let g0 = ({
         let __th_1 = [[0, cSym], [51]]
-        return ([16, 11, "rt_lib_init_state"], __th_1)
+        return ([16, 11, "rt_lib_leaf_gate"], __th_1)
     }())
     let ga = (stkCls != nil ? xaBeX64LeafChkCls(stkCls, tags, win64P, lSlow, g0) : xaAppendFast(xaBeX64LeafGEarly(xaBeX64LeafChkArgsTd(eps, win64P, nil), lSlow, nil), g0))
     let g1 = ({
         let __th_1 = ga
-        let __th_2 = ([33, 11, 1], __th_1)
-        let __th_3 = ([16, 0, "rt_lib_err_active"], __th_2)
-        let __th_4 = ([25, 11, 0], __th_3)
-        let __th_5 = ([16, 10, "rt_lib_init_errbuf"], __th_4)
-        let __th_6 = ([31, 10, 255], __th_5)
-        let __th_7 = ([25, 11, 10], __th_6)
-        return ([5, "ne", lSlow], __th_7)
+        let __th_2 = ([10, 11, 1], __th_1)
+        return ([5, "ne", lSlow], __th_2)
     }())
     let g2 = ({
         if rawP != nil {
@@ -3967,18 +3963,7 @@ func xaBeX64LeafZcTrampTry(_ d: Any?, _ flbl: Any?, _ idx: Any?, _ td: Any?) -> 
             xaTgtTcR15P(td0),
             xaFfiExpOnError(d)
         )
-        let g1 = [
-            [5, "ne", lSlow],
-            [25, 11, 10],
-            [31, 10, 255],
-            [16, 10, "rt_lib_init_errbuf"],
-            [25, 11, 0],
-            [16, 0, "rt_lib_err_active"],
-            [33, 11, 1],
-            [16, 11, "rt_lib_init_state"],
-            [51],
-            [0, cSym]
-        ]
+        let g1 = [[5, "ne", lSlow], [10, 11, 1], [16, 11, "rt_lib_leaf_gate"], [51], [0, cSym]]
         let fast = xaBeX64LeafZcFastBody(cSym, m.0, m.1)
         if slow0.0 == [0, cSym] {
             return xaRevPrepend(g1, ([51], xaAppendFast(fast, ([51], ([0, lSlow], slow0.1)))))

@@ -2498,7 +2498,10 @@ func xaBeX64TrampClearErrOnto(_ lSkip: Any?, _ acc: Any?) -> Any? {
     let __th_1 = acc
     let __th_2 = xaBeX64TrampEmitConst("70 11 70048;28 11 11", __th_1)
     let __th_3 = ([5, "e", lSkip], __th_2)
-    let __th_4 = xaBeX64TrampEmitConst("150 70048 0;15 11 rt_lib_err_active;4 10 -1;72 11 0 10", __th_3)
+    let __th_4 = xaBeX64TrampEmitConst(
+        "150 70048 0;15 11 rt_lib_err_active;4 10 -1;72 11 0 10;15 11 rt_lib_leaf_gate;4 10 -4;72 11 0 10",
+        __th_3
+    )
     return ([0, lSkip], __th_4)
 }
 

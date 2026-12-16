@@ -1543,13 +1543,8 @@ fun xaBeX64LeafEmitTrampTags(cSym: Any?, alienFn: Any?, params: Any?, retTy: Any
     val slow0 = if (win64P != null) xaBeX64EmitExportCTrampWin64Err(cSym, alienFn, params, retTy, onErr) else xaBeX64EmitExportCTrampSysvV2Err(cSym, alienFn, params, retTy, tcR15P, onErr)
     val g0 = run {
         val __th_1 = listOf(listOf(0L, cSym))
-        val __th_2 = Pair(listOf(16L, 11L, "rt_lib_init_state"), __th_1)
-        val __th_3 = Pair(listOf(33L, 11L, 1L), __th_2)
-        val __th_4 = Pair(listOf(16L, 10L, "rt_lib_err_active"), __th_3)
-        val __th_5 = Pair(listOf(25L, 11L, 10L), __th_4)
-        val __th_6 = Pair(listOf(16L, 10L, "rt_lib_init_errbuf"), __th_5)
-        val __th_7 = Pair(listOf(31L, 10L, 255L), __th_6)
-        Pair(listOf(25L, 11L, 10L), __th_7)
+        val __th_2 = Pair(listOf(16L, 11L, "rt_lib_leaf_gate"), __th_1)
+        Pair(listOf(33L, 11L, 1L), __th_2)
     }
     val g1 = Pair(listOf(5L, "ne", lSlow), xaBeX64LeafChkArgsTd(eps, win64P, g0))
     val g2 = xaBeX64LeafTagArgsTd(eps, 0L, 0L, 0L, win64P, g1)

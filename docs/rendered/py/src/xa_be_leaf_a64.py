@@ -2289,7 +2289,7 @@ def xa_be_a64_leaf_u_sig_p(ps, rt):
             if al_truthy(xa_be_leaf_c_params_ok_p(ps))
             else None
         )
-        if al_truthy(xa_be_x64_leaf_in_p(rt, ["i64", "int", "u64", "i32", "u32", "bool", "void", "f64"]))
+        if al_truthy(xa_be_x64_leaf_in_p(rt, ["i64", "int", "u64", "c-ptr", "i32", "u32", "bool", "void", "f64"]))
         else None
     )
 
@@ -2533,20 +2533,15 @@ def xa_be_a64_leaf_u_assemble(c_sym, ps, r, tags, stk_cls):
     else:
         return None
 
-# Reversed AArch64 lifecycle entry guards for `c-sym` branching to `slow` before touching any C argument register.
+# Reversed AArch64 lifecycle entry guard for `c-sym` branching to `slow` before touching any C argument register:
+# single acquire load of `rt_lib_leaf_gate` (1 iff `init_state==1 && err_active==0 && init_errbuf[0]==0`).
 # local
 def xa_be_a64_leaf_entry_guards(c_sym, slow):
     return [
-        [sym("cbnz"), 9, slow],
-        [sym("ldar-b"), 9, 9],
-        [sym("adr-lbl"), 9, "rt_lib_init_errbuf"],
-        [sym("cbnz"), 9, slow],
-        [sym("ldar-x"), 9, 9],
-        [sym("adr-lbl"), 9, "rt_lib_err_active"],
         [sym("bcond"), "ne", slow],
         [sym("cmp-i"), 9, 1],
         [sym("ldar-x"), 9, 9],
-        [sym("adr-lbl"), 9, "rt_lib_init_state"],
+        [sym("adr-lbl"), 9, "rt_lib_leaf_gate"],
         [sym("lbl"), c_sym]
     ]
 
