@@ -430,7 +430,7 @@ def xa_be_wasm_chk_stub(nb):
 # Turn the i64 address on the stack into a bounds-checked i32 address for an access of nb bytes. Calls the low-index
 # outlined `__wasm_chkN` helper when present, falling back to inline checking for custom widths or unit fixtures.
 def xa_be_wasm_chk_addr(nb, fx, mc, acc):
-    snm = xa_be_wasm_chk_stub(nb)
+    snm = (None if al_truthy(xa_be_wasm_try_noeh_p(mc)) else xa_be_wasm_chk_stub(nb))
     info = (None if (snm is None) else xa_be_wasm_fn_info(snm, mc))
     if (not (info is None)):
         return xa_obj_wasm_call(nth(0, info), acc)
@@ -524,7 +524,7 @@ def xa_be_wasm_addr(base, off, nb, fx, mc, acc):
 # Fold 1..4096 into a SIMD memarg: a passing biased check proves base did not wrap and fits wasm32.
 def xa_be_wasm_vmem_addr(base, off, fx, mc, acc):
     k = (xa_air_v_op_arg1(off) if al_eq(xa_air_v_op_tag(off), sym("imm-i")) else 0)
-    info = xa_be_wasm_fn_info("__wasm_chk16_off", mc)
+    info = (None if al_truthy(xa_be_wasm_try_noeh_p(mc)) else xa_be_wasm_fn_info("__wasm_chk16_off", mc))
     if ((not (info is None)) and (1 <= k) and (k <= 4096)):
         r = xa_be_wasm_op(base, 126, None, fx, mc, acc)
         return [xa_obj_wasm_call(nth(0, info), xa_obj_wasm_i64_const((4096 - k), head(r))), tail(r), k]
@@ -2605,7 +2605,7 @@ def xa_be_wasm_host_leave_tg(fx, mc, acc):
 # resyncs memlim on host memory.grow and calls `rt_wasm_host_return` only if a re-entered export trapped (`$act != 2`).
 # local
 def xa_be_wasm_host_leave(mc, acc):
-    return xa_be_wasm_asm(
+    a0 = xa_be_wasm_asm(
         acc,
         msize(),
         gget(xa_be_wasm_g_pages(mc)),
@@ -2622,6 +2622,24 @@ def xa_be_wasm_host_leave(mc, acc):
         i32(1),
         gset(xa_be_wasm_g_act())
     )
+    if al_truthy(xa_be_wasm_uses_try_p(mc)):
+        scr = xa_be_wasm_scratch(mc)
+        le = xa_be_wasm_lasterr(mc)
+        return xa_be_wasm_asm(
+            a0,
+            i32((scr + 56)),
+            mem(40, 2, 0),
+            if_(64),
+            i32((scr + 24)),
+            i32(0),
+            mem(54, 2, 0),
+            i32(le),
+            i32(0),
+            mem(58, 0, 0),
+            end()
+        )
+    else:
+        return a0
 
 # Lazy host-import entry: set `$act = 2` (2 opcodes, 0 memory traffic); re-entering exports snapshot state lazily via
 # `rt_wasm_reenter_push`. Call arguments remain on the operand stack.

@@ -1298,8 +1298,9 @@ def xa_be_wasm_vpair_plan(blks, nb, lvt, valtbl, uses, srm, slots):
 # local
 def xa_be_wasm_vmem_addr32(base, off, fx, mc, acc):
     k = (xa_air_v_op_arg1(off) if al_eq(xa_air_v_op_tag(off), sym("imm-i")) else 0)
-    ioff = xa_be_wasm_fn_info("__wasm_chk32_off", mc)
-    ichk = xa_be_wasm_fn_info("__wasm_chk32", mc)
+    noeh = xa_be_wasm_try_noeh_p(mc)
+    ioff = (None if al_truthy(noeh) else xa_be_wasm_fn_info("__wasm_chk32_off", mc))
+    ichk = (None if al_truthy(noeh) else xa_be_wasm_fn_info("__wasm_chk32", mc))
     if ((not (ioff is None)) and (1 <= k) and (k <= 4080)):
         r = xa_be_wasm_op(base, 126, None, fx, mc, acc)
         return [xa_obj_wasm_call(nth(0, ioff), xa_obj_wasm_i64_const((4096 - k), head(r))), tail(r), k]

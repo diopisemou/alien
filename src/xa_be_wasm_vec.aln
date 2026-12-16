@@ -564,9 +564,8 @@
          (tail-rev (xa-be-wasm-build-tail-rev mod ref-final))
          (rtdata (xa-be-wasm-flatten-live-blks rt-blks ref-final nil))
          (raw-kept (xa-be-wasm-flatten-live-blks raw-blks ref-final nil))
-         (own-kept (if (or (get mc3b "mcu-nogc") (xa-be-wasm-o mc3b "compact"))
-                     (xa-be-wasm-shake-own-data owndata ref-final (pairp (get mc3b "thunk-ord")) nil)
-                     owndata))
+         (own-kept (xa-be-wasm-shake-own-data owndata ref-final (pairp (get mc3b "thunk-ord"))
+                     (or (get mc3b "mcu-nogc") (xa-be-wasm-o mc3b "compact")) nil))
          (udata (->> d7
                   (xa-emit-data-strs (nth 2 jf) mod)
                   (xa-rev-prepend raw-kept)
@@ -2426,21 +2425,26 @@
         (list csym pvts (if (null rvt) nil (list rvt)) locs-out a2)))))
 
 ;; Drop unreferenced large static buffers (`rt_wasm_crc32c_tab` 4 KiB, `rt_wasm_tail_argv` 8 KiB, `rt_wasm_msg_i64ovf`) from `owndata`.
-(def- xa-be-wasm-shake-own-data (xs ref-final has-thunks acc)
+(def- xa-be-wasm-shake-own-data (xs ref-final has-thunks diet-p acc)
   (if (null xs)
     (reverse acc)
     (let ((x (car xs)))
       (cond
-        ((and (pairp x) (fx= (car x) 0) (equal (nth 1 x) "rt_wasm_crc32c_tab")
+        ((and diet-p (pairp x) (fx= (car x) 0) (equal (nth 1 x) "rt_wasm_crc32c_tab")
               (not (has ref-final "rt_wasm_crc32c_tab")) (pairp (cdr xs)))
-         (xa-be-wasm-shake-own-data (cdr (cdr xs)) ref-final has-thunks acc))
-        ((and (pairp x) (fx= (car x) 0) (equal (nth 1 x) "rt_wasm_tail_argv")
+         (xa-be-wasm-shake-own-data (cdr (cdr xs)) ref-final has-thunks diet-p acc))
+        ((and diet-p (pairp x) (fx= (car x) 0) (equal (nth 1 x) "rt_wasm_tail_argv")
               (not has-thunks) (not (has ref-final "rt_wasm_tail_argv")) (pairp (cdr xs)))
-         (xa-be-wasm-shake-own-data (cdr (cdr xs)) ref-final has-thunks acc))
-        ((and (pairp x) (fx= (car x) 0) (equal (nth 1 x) "rt_wasm_msg_i64ovf")
+         (xa-be-wasm-shake-own-data (cdr (cdr xs)) ref-final has-thunks diet-p acc))
+        ((and diet-p (pairp x) (fx= (car x) 0) (equal (nth 1 x) "rt_wasm_msg_i64ovf")
               (not (has ref-final "rt_wasm_msg_i64ovf")) (pairp (cdr xs)) (pairp (cdr (cdr xs))))
-         (xa-be-wasm-shake-own-data (cdr (cdr (cdr xs))) ref-final has-thunks acc))
-        (t (xa-be-wasm-shake-own-data (cdr xs) ref-final has-thunks (cons x acc)))))))
+         (xa-be-wasm-shake-own-data (cdr (cdr (cdr xs))) ref-final has-thunks diet-p acc))
+        ((and (pairp x) (fx= (car x) 0)
+              (or (equal (nth 1 x) "rt_wasm_ok") (equal (nth 1 x) "rt_wasm_err")
+                  (equal (nth 1 x) "rt_wasm_msg_bad_try"))
+              (not (has ref-final (nth 1 x))) (pairp (cdr xs)))
+         (xa-be-wasm-shake-own-data (cdr (cdr xs)) ref-final has-thunks diet-p acc))
+        (t (xa-be-wasm-shake-own-data (cdr xs) ref-final has-thunks diet-p (cons x acc)))))))
 
 ;; Initialize the host FFI free-list extent header (omitted when `ffi-size == 0` under MCU or lazy `--wasm-embedded`).
 (def xa-be-wasm-init-ffi-arena (mc acc)
@@ -2607,7 +2611,7 @@
 (def- xa-be-wasm-rt-nogrow-p (nm)
   (or (equal nm "rt_wasm_host_write") (equal nm "rt_wasm_host_read") (equal nm "rt_wasm_host_exit")
       (equal nm "rt_wasm_clock_ns") (equal nm "rt_wasm_wall_ns") (equal nm "rt_wasm_oob_trap")
-      (equal nm "rt_wasm_stack_trap") (equal nm "rt_w1d_vec_writable")
+      (equal nm "rt_wasm_stack_trap") (equal nm "rt_wasm_bad_try_trap") (equal nm "rt_w1d_vec_writable")
       (equal nm "rt_w1d_in_nursery") (equal nm "rt_w1d_hash_seed")))
 
 ;; Classify one direct call/tailcall for `xa-be-wasm-nogrow-set`, scanning known runtime bodies instead of trusting `nogc`.

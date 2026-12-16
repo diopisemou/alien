@@ -869,7 +869,13 @@ func xaBeWasmLayoutDataShaken(_ preRecs: Any?, _ nimp: Any?, _ exportFidxs: Any?
     let tailRev = xaBeWasmBuildTailRev(mod, refFinal)
     let rtdata = xaBeWasmFlattenLiveBlks(rtBlks, refFinal, nil)
     let rawKept = xaBeWasmFlattenLiveBlks(rawBlks, refFinal, nil)
-    let ownKept = ((mc3b["mcu-nogc"] != nil || (xaBeWasmO(mc3b, "compact")) != nil) ? xaBeWasmShakeOwnData(owndata, refFinal, pairp(mc3b["thunk-ord"]), nil) : owndata)
+    let ownKept = xaBeWasmShakeOwnData(
+        owndata,
+        refFinal,
+        pairp(mc3b["thunk-ord"]),
+        (mc3b["mcu-nogc"] != nil || (xaBeWasmO(mc3b, "compact")) != nil),
+        nil
+    )
     let udata = ({
         let __th_1 = d7
         let __th_2 = xaEmitDataStrs(nth(2, jf), mod, __th_1)
@@ -4156,33 +4162,42 @@ private func xaBeWasmGenExportLeaf(_ csym: Any?, _ pvts: Any?, _ rvt: Any?, _ ps
 }
 
 /// Drop unreferenced large static buffers (`rt_wasm_crc32c_tab` 4 KiB, `rt_wasm_tail_argv` 8 KiB, `rt_wasm_msg_i64ovf`) from `owndata`.
-private func xaBeWasmShakeOwnData(_ xs: Any?, _ refFinal: Any?, _ hasThunks: Any?, _ acc: Any?) -> Any? {
+private func xaBeWasmShakeOwnData(_ xs: Any?, _ refFinal: Any?, _ hasThunks: Any?, _ dietP: Any?, _ acc: Any?) -> Any? {
     if xs == nil {
         return reverse(acc)
     } else {
         let x = xs.0
-        if (pairp(x) &&
+        if (dietP != nil &&
+            pairp(x) &&
             x.0 == 0 &&
             nth(1, x) == "rt_wasm_crc32c_tab" &&
             !(refFinal.index(forKey: "rt_wasm_crc32c_tab") != nil) &&
             pairp(xs.1)) {
-            return xaBeWasmShakeOwnData(xs.1.1, refFinal, hasThunks, acc)
-        } else if (pairp(x) &&
+            return xaBeWasmShakeOwnData(xs.1.1, refFinal, hasThunks, dietP, acc)
+        } else if (dietP != nil &&
+            pairp(x) &&
             x.0 == 0 &&
             nth(1, x) == "rt_wasm_tail_argv" &&
             !(hasThunks != nil) &&
             !(refFinal.index(forKey: "rt_wasm_tail_argv") != nil) &&
             pairp(xs.1)) {
-            return xaBeWasmShakeOwnData(xs.1.1, refFinal, hasThunks, acc)
-        } else if (pairp(x) &&
+            return xaBeWasmShakeOwnData(xs.1.1, refFinal, hasThunks, dietP, acc)
+        } else if (dietP != nil &&
+            pairp(x) &&
             x.0 == 0 &&
             nth(1, x) == "rt_wasm_msg_i64ovf" &&
             !(refFinal.index(forKey: "rt_wasm_msg_i64ovf") != nil) &&
             pairp(xs.1) &&
             pairp(xs.1.1)) {
-            return xaBeWasmShakeOwnData(xs.1.1.1, refFinal, hasThunks, acc)
+            return xaBeWasmShakeOwnData(xs.1.1.1, refFinal, hasThunks, dietP, acc)
+        } else if (pairp(x) &&
+            x.0 == 0 &&
+            (nth(1, x) == "rt_wasm_ok" || nth(1, x) == "rt_wasm_err" || nth(1, x) == "rt_wasm_msg_bad_try") &&
+            !(refFinal.index(forKey: nth(1, x)) != nil) &&
+            pairp(xs.1)) {
+            return xaBeWasmShakeOwnData(xs.1.1, refFinal, hasThunks, dietP, acc)
         } else {
-            return xaBeWasmShakeOwnData(xs.1, refFinal, hasThunks, (x, acc))
+            return xaBeWasmShakeOwnData(xs.1, refFinal, hasThunks, dietP, (x, acc))
         }
     }
 }
@@ -4511,6 +4526,7 @@ private func xaBeWasmRtNogrowP(_ nm: Any?) -> Any? {
         nm == "rt_wasm_wall_ns" ||
         nm == "rt_wasm_oob_trap" ||
         nm == "rt_wasm_stack_trap" ||
+        nm == "rt_wasm_bad_try_trap" ||
         nm == "rt_w1d_vec_writable" ||
         nm == "rt_w1d_in_nursery" ||
         nm == "rt_w1d_hash_seed")

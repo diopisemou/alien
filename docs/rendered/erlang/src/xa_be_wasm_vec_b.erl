@@ -1509,8 +1509,15 @@ xa_be_wasm_vmem_addr32(Base, Off, Fx, Mc, Acc) ->
         true -> xa_air_v_op_arg1(Off);
         false -> 0
     end,
-    Ioff = xa_be_wasm_fn_info("__wasm_chk32_off", Mc),
-    Ichk = xa_be_wasm_fn_info("__wasm_chk32", Mc),
+    Noeh = xa_be_wasm_try_noeh_p(Mc),
+    Ioff = case al_truthy(Noeh) of
+        true -> nil;
+        false -> xa_be_wasm_fn_info("__wasm_chk32_off", Mc)
+    end,
+    Ichk = case al_truthy(Noeh) of
+        true -> nil;
+        false -> xa_be_wasm_fn_info("__wasm_chk32", Mc)
+    end,
     case ((not (Ioff =:= nil orelse Ioff =:= [])) andalso (1 =< K) andalso (K =< 4080)) of
         true ->
             R = xa_be_wasm_op(Base, 126, nil, Fx, Mc, Acc),

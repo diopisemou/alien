@@ -1032,7 +1032,7 @@ function xaBeWasmDietErrorRoutines(): unknown {
       [sym("call-void"), "rt_restore_heap_regs"],
       [sym("call-void"), "rt_write_cstr", 2n, [sym("data"), "rt_d_err_pfx"]],
       [sym("call-void"), "rt_write_cstr", 2n, sym("msg")],
-      [sym("call-void"), "rt_write_cstr", 2n, [sym("data"), "rt_d_nl"]],
+      [sym("call-void"), "rt_fatal_nl", sym("msg")],
       [sym("sys-void"), sym("exit_group"), 1n],
       [sym("ret")]
     ],
@@ -1061,7 +1061,7 @@ function xaBeWasmDietErrorRoutines(): unknown {
         ],
         [sym("call-void"), "rt_write_cstr", 2n, sym("s")]
       ],
-      [sym("call-void"), "rt_write_cstr", 2n, [sym("data"), "rt_d_nl"]],
+      [sym("call-void"), "rt_write_cstr", -3n, [sym("data"), "rt_d_nl"]],
       [sym("sys-void"), sym("exit_group"), 1n],
       [sym("ret")]
     ],
@@ -1435,7 +1435,7 @@ function xaBeWasmDietErrorRoutines(): unknown {
           ],
           [sym("set!"), sym("i"), [sym("+"), sym("i"), 1n]]
         ],
-        [sym("call-void"), "rt_write_cstr", 2n, [sym("data"), "rt_d_nl"]],
+        [sym("call-void"), "rt_write_cstr", -3n, [sym("data"), "rt_d_nl"]],
         [sym("sys-void"), sym("exit_group"), 1n],
         [sym("ret")]
       ]
@@ -8801,7 +8801,7 @@ function xaBeWasmSpecInsts(insts: unknown, i: unknown, n: unknown, sm: unknown, 
       ));
     } else if (((al_equal(nm, "rt_b_print") || al_equal(nm, "rt_b_print_err")) &&
       al_truthy(xaBeWasmAllStrOpsP(cargs, sm, gm)))) {
-      const fd = (al_equal(nm, "rt_b_print") ? 1n : 2n);
+      const fd = (al_equal(nm, "rt_b_print") ? 1n : -2n);
       if ((cargs === null)) {
         return xaBeWasmSpecInsts(insts, al_wrap((i + 1n)), n, sm, gm, fm, fgm, cons(
           xaAirMkInst(
@@ -8865,7 +8865,7 @@ function xaBeWasmSpecBlks(blks: unknown, bi: unknown, nb: unknown, reach: unknow
       xaAirMkTerm("tailcall.rt", cons([sym("imm-sym"), "rt_b_number_to_string"], tcargs), tsrc, tat)
     ) : (((al_equal(tnm, "rt_b_print") || al_equal(tnm, "rt_b_print_err")) &&
       al_truthy(xaBeWasmAllStrOpsP(tcargs, sm, gm))) ? (() => {
-      const fd = (al_equal(tnm, "rt_b_print") ? 1n : 2n);
+      const fd = (al_equal(tnm, "rt_b_print") ? 1n : -2n);
       if ((tcargs === null)) {
         return cons(
           irev,

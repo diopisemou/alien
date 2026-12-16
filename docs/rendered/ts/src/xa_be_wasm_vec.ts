@@ -871,11 +871,7 @@ export function xaBeWasmLayoutDataShaken(preRecs: unknown, nimp: unknown, export
   const tailRev = xaBeWasmBuildTailRev(mod, refFinal);
   const rtdata = xaBeWasmFlattenLiveBlks(rtBlks, refFinal, null);
   const rawKept = xaBeWasmFlattenLiveBlks(rawBlks, refFinal, null);
-  const ownKept = (
-    (al_truthy((mc3b.get("mcu-nogc") ?? null)) || al_truthy(xaBeWasmO(mc3b, "compact")))
-      ? xaBeWasmShakeOwnData(owndata, refFinal, pairp((mc3b.get("thunk-ord") ?? null)), null)
-      : owndata
-  );
+  const ownKept = xaBeWasmShakeOwnData(owndata, refFinal, pairp((mc3b.get("thunk-ord") ?? null)), al_or((mc3b.get("mcu-nogc") ?? null), () => xaBeWasmO(mc3b, "compact")), null);
   const udata = (() => {
     const __th_1 = d7;
     const __th_2 = xaEmitDataStrs(nth(2n, jf), mod, __th_1);
@@ -4321,33 +4317,44 @@ function xaBeWasmGenExportLeaf(csym: unknown, pvts: unknown, rvt: unknown, ps: u
 
 /** Drop unreferenced large static buffers (`rt_wasm_crc32c_tab` 4 KiB, `rt_wasm_tail_argv` 8 KiB, `rt_wasm_msg_i64ovf`) from `owndata`. */
 // local
-function xaBeWasmShakeOwnData(xs: unknown, refFinal: unknown, hasThunks: unknown, acc: unknown): unknown {
+function xaBeWasmShakeOwnData(xs: unknown, refFinal: unknown, hasThunks: unknown, dietP: unknown, acc: unknown): unknown {
   if ((xs === null)) {
     return reverse(acc);
   } else {
     const x = head(xs);
-    if ((pairp(x) &&
+    if ((al_truthy(dietP) &&
+      pairp(x) &&
       (head(x) === 0n) &&
       al_equal(nth(1n, x), "rt_wasm_crc32c_tab") &&
       (!refFinal.has("rt_wasm_crc32c_tab")) &&
       pairp(tail(xs)))) {
-      return xaBeWasmShakeOwnData(tail(tail(xs)), refFinal, hasThunks, acc);
-    } else if ((pairp(x) &&
+      return xaBeWasmShakeOwnData(tail(tail(xs)), refFinal, hasThunks, dietP, acc);
+    } else if ((al_truthy(dietP) &&
+      pairp(x) &&
       (head(x) === 0n) &&
       al_equal(nth(1n, x), "rt_wasm_tail_argv") &&
       (!al_truthy(hasThunks)) &&
       (!refFinal.has("rt_wasm_tail_argv")) &&
       pairp(tail(xs)))) {
-      return xaBeWasmShakeOwnData(tail(tail(xs)), refFinal, hasThunks, acc);
-    } else if ((pairp(x) &&
+      return xaBeWasmShakeOwnData(tail(tail(xs)), refFinal, hasThunks, dietP, acc);
+    } else if ((al_truthy(dietP) &&
+      pairp(x) &&
       (head(x) === 0n) &&
       al_equal(nth(1n, x), "rt_wasm_msg_i64ovf") &&
       (!refFinal.has("rt_wasm_msg_i64ovf")) &&
       pairp(tail(xs)) &&
       pairp(tail(tail(xs))))) {
-      return xaBeWasmShakeOwnData(tail(tail(tail(xs))), refFinal, hasThunks, acc);
+      return xaBeWasmShakeOwnData(tail(tail(tail(xs))), refFinal, hasThunks, dietP, acc);
+    } else if ((pairp(x) &&
+      (head(x) === 0n) &&
+      (al_equal(nth(1n, x), "rt_wasm_ok") ||
+        al_equal(nth(1n, x), "rt_wasm_err") ||
+        al_equal(nth(1n, x), "rt_wasm_msg_bad_try")) &&
+      (!(refFinal.has(nth(1n, x)))) &&
+      pairp(tail(xs)))) {
+      return xaBeWasmShakeOwnData(tail(tail(xs)), refFinal, hasThunks, dietP, acc);
     } else {
-      return xaBeWasmShakeOwnData(tail(xs), refFinal, hasThunks, cons(x, acc));
+      return xaBeWasmShakeOwnData(tail(xs), refFinal, hasThunks, dietP, cons(x, acc));
     }
   }
 }
@@ -4754,8 +4761,11 @@ function xaBeWasmRtNogrowP(nm: unknown): unknown {
               (
                 al_equal(nm, "rt_wasm_stack_trap") ||
                 (
-                  al_equal(nm, "rt_w1d_vec_writable") ||
-                  (al_equal(nm, "rt_w1d_in_nursery") || al_equal(nm, "rt_w1d_hash_seed"))
+                  al_equal(nm, "rt_wasm_bad_try_trap") ||
+                  (
+                    al_equal(nm, "rt_w1d_vec_writable") ||
+                    (al_equal(nm, "rt_w1d_in_nursery") || al_equal(nm, "rt_w1d_hash_seed"))
+                  )
                 )
               )
             )

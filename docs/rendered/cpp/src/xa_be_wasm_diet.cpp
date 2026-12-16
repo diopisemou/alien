@@ -3155,7 +3155,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         sexp(al_sym("data"), "rt_d_err_pfx")
       ),
       sexp(al_sym("call-void"), "rt_write_cstr", int64_t{2}, al_sym("msg")),
-      sexp(al_sym("call-void"), "rt_write_cstr", int64_t{2}, sexp(al_sym("data"), "rt_d_nl")),
+      sexp(al_sym("call-void"), "rt_fatal_nl", al_sym("msg")),
       sexp(al_sym("sys-void"), al_sym("exit_group"), int64_t{1}),
       sexp(al_sym("ret"))
     ),
@@ -3193,7 +3193,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         ),
         sexp(al_sym("call-void"), "rt_write_cstr", int64_t{2}, al_sym("s"))
       ),
-      sexp(al_sym("call-void"), "rt_write_cstr", int64_t{2}, sexp(al_sym("data"), "rt_d_nl")),
+      sexp(al_sym("call-void"), "rt_write_cstr", int64_t{-3}, sexp(al_sym("data"), "rt_d_nl")),
       sexp(al_sym("sys-void"), al_sym("exit_group"), int64_t{1}),
       sexp(al_sym("ret"))
     ),
@@ -3749,7 +3749,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
           ),
           sexp(al_sym("set!"), al_sym("i"), sexp(al_sym("+"), al_sym("i"), int64_t{1}))
         ),
-        sexp(al_sym("call-void"), "rt_write_cstr", int64_t{2}, sexp(al_sym("data"), "rt_d_nl")),
+        sexp(al_sym("call-void"), "rt_write_cstr", int64_t{-3}, sexp(al_sym("data"), "rt_d_nl")),
         sexp(al_sym("sys-void"), al_sym("exit_group"), int64_t{1}),
         sexp(al_sym("ret"))
       )
@@ -15027,7 +15027,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       );
     } else if ((al_equal(nm, "rt_b_print") || al_equal(nm, "rt_b_print_err")) &&
       al_truthy(xa_be_wasm_all_str_ops_p(cargs, sm, gm))) {
-      const auto fd = (al_equal(nm, "rt_b_print") ? int64_t{1} : int64_t{2});
+      const auto fd = (al_equal(nm, "rt_b_print") ? int64_t{1} : int64_t{-2});
       if (al_is_null(cargs)) {
         return xa_be_wasm_spec_insts(
           insts,
@@ -15137,7 +15137,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         ));
       } else if ((al_equal(tnm, "rt_b_print") || al_equal(tnm, "rt_b_print_err")) &&
         al_truthy(xa_be_wasm_all_str_ops_p(tcargs, sm, gm))) {
-        const auto fd = (al_equal(tnm, "rt_b_print") ? int64_t{1} : int64_t{2});
+        const auto fd = (al_equal(tnm, "rt_b_print") ? int64_t{1} : int64_t{-2});
         if (al_is_null(tcargs)) {
           return al_cons(irev, xa_air_mk_term(
             "tailcall.rt",

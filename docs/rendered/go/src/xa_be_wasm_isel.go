@@ -581,7 +581,7 @@ func xaBeWasmChkStub(nb any) any {
 // Turn the i64 address on the stack into a bounds-checked i32 address for an access of nb bytes. Calls the low-index
 // outlined `__wasm_chkN` helper when present, falling back to inline checking for custom widths or unit fixtures.
 func xaBeWasmChkAddr(nb any, fx any, mc any, acc any) any {
-	snm := xaBeWasmChkStub(nb)
+	snm := func() any { if alTruthy(xaBeWasmTryNoehP(mc)) { return nil }; return xaBeWasmChkStub(nb) }()
 	info := func() any { if (snm == nil) { return nil }; return xaBeWasmFnInfo(snm, mc) }()
 	if (!(info == nil)) {
 		return xaObjWasmCall(nth(0, info), acc)
@@ -685,7 +685,7 @@ func xaBeWasmAddr(base any, off any, nb any, fx any, mc any, acc any) any {
 // Fold 1..4096 into a SIMD memarg: a passing biased check proves base did not wrap and fits wasm32.
 func xaBeWasmVmemAddr(base any, off any, fx any, mc any, acc any) any {
 	k := func() any { if alEq(xaAirVOpTag(off), alSym("imm-i")) { return xaAirVOpArg1(off) }; return 0 }()
-	info := xaBeWasmFnInfo("__wasm_chk16_off", mc)
+	info := func() any { if alTruthy(xaBeWasmTryNoehP(mc)) { return nil }; return xaBeWasmFnInfo("__wasm_chk16_off", mc) }()
 	if ((!(info == nil)) && (1 <= k) && (k <= 4096)) {
 		r := xaBeWasmOp(base, 126, nil, fx, mc, acc)
 		return []any{xaObjWasmCall(nth(0, info), xaObjWasmI64Const((4096 - k), alHead(r))), alTail(r), k}
@@ -2886,7 +2886,7 @@ func xaBeWasmHostLeaveTg(fx any, mc any, acc any) any {
 // resyncs memlim on host memory.grow and calls `rt_wasm_host_return` only if a re-entered export trapped (`$act != 2`).
 // local
 func xaBeWasmHostLeave(mc any, acc any) any {
-	return xaBeWasmAsm(
+	a0 := xaBeWasmAsm(
 		acc,
 		msize(),
 		gget(xaBeWasmGPages(mc)),
@@ -2903,6 +2903,25 @@ func xaBeWasmHostLeave(mc any, acc any) any {
 		i32(1),
 		gset(xaBeWasmGAct()),
 	)
+	if alTruthy(xaBeWasmUsesTryP(mc)) {
+		scr := xaBeWasmScratch(mc)
+		le := xaBeWasmLasterr(mc)
+		return xaBeWasmAsm(
+			a0,
+			i32((scr + 56)),
+			mem(40, 2, 0),
+			if_(64),
+			i32((scr + 24)),
+			i32(0),
+			mem(54, 2, 0),
+			i32(le),
+			i32(0),
+			mem(58, 0, 0),
+			end(),
+		)
+	} else {
+		return a0
+	}
 }
 
 // Lazy host-import entry: set `$act = 2` (2 opcodes, 0 memory traffic); re-entering exports snapshot state lazily via

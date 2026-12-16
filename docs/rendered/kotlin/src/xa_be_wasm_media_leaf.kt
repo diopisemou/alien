@@ -5657,9 +5657,7 @@ fun xaBeWasmTryChk(fx_2: Any?, mc: Any?, acc: Any?): Any? {
         return acc
     } else {
         val fnm = fx_2["name"]
-        if (fnm == "rt_b_xa_try" ||
-            fnm == "rt_wasm_try_msg" ||
-            (stringp(fnm) && fnm.size >= 8L && (stringEqAt(fnm, 0L, "rt_wasm_")) != null)) {
+        if (fnm == "rt_b_xa_try" || fnm == "rt_wasm_try_msg") {
             return acc
         } else {
             return xaBeWasmAsm(
@@ -5674,8 +5672,9 @@ fun xaBeWasmTryChk(fx_2: Any?, mc: Any?, acc: Any?): Any? {
     }
 }
 
-// Materialize the current `lasterr` buffer (stripping leading `"LispError: "` and trailing `"\n"`) as an Alien string
-// and clear `lasterr`. Used by `rt_b_xa_try` on caught errors (falls back to `rt_val_empty_str` on OOM).
+// Materialize the current `lasterr` buffer (stripping leading `"LispError: "` while preserving exact native newline
+// semantics) as an Alien string and clear `lasterr`. Used by `rt_b_xa_try` on caught errors (falls back to
+// `rt_val_empty_str` on OOM under both Wasm EH and `--wasm-no-eh`).
 fun xaBeWasmTryMsgBody(mc: Any?): Any? {
     if (!(xaBeWasmUsesTryP(mc) != null)) {
         return listOf(null, xaObjWasmI64Const(7L, null))
@@ -5683,6 +5682,22 @@ fun xaBeWasmTryMsgBody(mc: Any?): Any? {
         val le = xaBeWasmLasterr(mc)
         val scr24 = xaBeWasmScratch(mc) + 24L
         val scr60 = xaBeWasmScratch(mc) + 60L
+        val allocStr = run {
+            if ((xaBeWasmO(mc, "no-eh")) != null) {
+                xaBeWasmAsm(null, lget(0L), op(173L), callFn("rt_str_alloc", mc))
+            } else {
+                xaBeWasmAsm(
+                    null,
+                    `try`(126L),
+                    lget(0L),
+                    op(173L),
+                    callFn("rt_str_alloc", mc),
+                    catch(xaBeWasmExitTag()),
+                    i64(0L),
+                    end()
+                )
+            }
+        }
         return listOf(
             listOf(127L, 127L, 126L),
             xaBeWasmAsm(
@@ -5692,25 +5707,6 @@ fun xaBeWasmTryMsgBody(mc: Any?): Any? {
                 lset(0L),
                 i32(le),
                 lset(1L),
-                lget(0L),
-                i32(0L),
-                op(74L),
-                `if`(64L),
-                lget(1L),
-                lget(0L),
-                op(106L),
-                i32(1L),
-                op(107L),
-                mem(45L, 0L, 0L),
-                i32(10L),
-                op(70L),
-                `if`(64L),
-                lget(0L),
-                i32(1L),
-                op(107L),
-                lset(0L),
-                end(),
-                end(),
                 lget(0L),
                 i32(11L),
                 op(78L),
@@ -5750,9 +5746,7 @@ fun xaBeWasmTryMsgBody(mc: Any?): Any? {
                 lset(0L),
                 end(),
                 end(),
-                lget(0L),
-                op(173L),
-                callFn("rt_str_alloc", mc),
+                xaBeWasmAccAppend(allocStr),
                 ltee(2L),
                 op(80L),
                 `if`(126L),
@@ -5843,6 +5837,7 @@ fun xaBeWasmXaTryBody(mc: Any?): Any? {
             xaBeWasmRestoreState(sv, mc),
             xaBeWasmAccAppend(tgRest),
             xaBeWasmSlotPut(1L, xaBeWasmAsm(null, callFn("rt_wasm_try_msg", mc)), fx_2),
+            xaBeWasmAccAppend(decD),
             xaBeWasmSlotPut(
                 0L,
                 xaBeWasmAsm(null, xaBeWasmAddr64("rt_wasm_err", 0L), i64(3L), callFn("rt_intern_buf", mc)),
@@ -5865,7 +5860,6 @@ fun xaBeWasmXaTryBody(mc: Any?): Any? {
                         xaBeWasmAsm(null, xaBeWasmSlotGet(0L, fx_2), i64(0L), i64(0L), callFn("rt_call_clo", mc)),
                         fx_2
                     ),
-                    xaBeWasmAccAppend(decD),
                     i32(scr60),
                     mem(40L, 2L, 0L),
                     `if`(126L),
@@ -5874,6 +5868,7 @@ fun xaBeWasmXaTryBody(mc: Any?): Any? {
                     mem(54L, 2L, 0L),
                     xaBeWasmAccAppend(errVec),
                     `else`(),
+                    xaBeWasmAccAppend(decD),
                     xaBeWasmAccAppend(okVec),
                     end()
                 )
@@ -5889,7 +5884,6 @@ fun xaBeWasmXaTryBody(mc: Any?): Any? {
                     xaBeWasmAccAppend(decD),
                     xaBeWasmAccAppend(okVec),
                     catch(xaBeWasmExitTag()),
-                    xaBeWasmAccAppend(decD),
                     xaBeWasmAccAppend(errVec),
                     catchAll(),
                     xaBeWasmAccAppend(decD),
@@ -5909,7 +5903,7 @@ fun xaBeWasmXaTryBody(mc: Any?): Any? {
                 op(131L),
                 i64(4L),
                 op(82L),
-                xaBeWasmAccAppend(if (noeh != null) xaBeWasmAsm(null, `if`(64L), callFn("rt_err_notfn", mc), i64(7L), ret(), end()) else xaBeWasmAsm(null, trapIf("rt_err_notfn", mc))),
+                xaBeWasmAccAppend(if (noeh != null) xaBeWasmAsm(null, `if`(64L), callFn("rt_wasm_bad_try_trap", mc), i64(7L), ret(), end()) else xaBeWasmAsm(null, trapIf("rt_wasm_bad_try_trap", mc))),
                 xaBeWasmPro(fx_2, mc),
                 xaBeWasmSlotPut(0L, xaObjWasmLocalGet(0L, null), fx_2),
                 xaBeWasmSlotPut(1L, xaObjWasmI64Const(7L, null), fx_2),

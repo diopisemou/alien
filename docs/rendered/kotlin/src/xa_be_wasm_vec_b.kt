@@ -1405,8 +1405,9 @@ fun xaBeWasmVpairPlan(blks: Any?, nb: Any?, lvt: Any?, valtbl: Any?, uses: Any?,
 // Check a 32-byte vector access span `[base + off, base + off + 32)` once, folding `1..4080` into memarg offsets.
 private fun xaBeWasmVmemAddr32(base: Any?, off: Any?, fx: Any?, mc: Any?, acc: Any?): Any? {
     val k = if (xaAirVOpTag(off) == "imm-i") xaAirVOpArg1(off) else 0L
-    val ioff = xaBeWasmFnInfo("__wasm_chk32_off", mc)
-    val ichk = xaBeWasmFnInfo("__wasm_chk32", mc)
+    val noeh = xaBeWasmTryNoehP(mc)
+    val ioff = if (noeh != null) null else xaBeWasmFnInfo("__wasm_chk32_off", mc)
+    val ichk = if (noeh != null) null else xaBeWasmFnInfo("__wasm_chk32", mc)
     if (ioff != null && 1L <= k && k <= 4080L) {
         val r = xaBeWasmOp(base, 126L, null, fx, mc, acc)
         return listOf(xaObjWasmCall(nth(0L, ioff), xaObjWasmI64Const(4096L - k, r.first)), r.second, k)

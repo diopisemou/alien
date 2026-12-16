@@ -2137,8 +2137,9 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 // local
 [[nodiscard]] AlVal xa_be_wasm_vmem_addr32(auto base, auto off, auto fx, auto mc, auto acc) {
   const auto k = al_if(al_eq(xa_air_v_op_tag(off), al_sym("imm-i")), [&]() { return xa_air_v_op_arg1(off); }, [&]() { return int64_t{0}; });
-  const auto ioff = xa_be_wasm_fn_info("__wasm_chk32_off", mc);
-  const auto ichk = xa_be_wasm_fn_info("__wasm_chk32", mc);
+  const auto noeh = xa_be_wasm_try_noeh_p(mc);
+  const auto ioff = al_if(al_truthy(noeh), [&]() { return nullptr; }, [&]() { return xa_be_wasm_fn_info("__wasm_chk32_off", mc); });
+  const auto ichk = al_if(al_truthy(noeh), [&]() { return nullptr; }, [&]() { return xa_be_wasm_fn_info("__wasm_chk32", mc); });
   if ((!al_is_null(ioff)) && (int64_t{1} <= k) && (k <= int64_t{4080})) {
     const auto r = xa_be_wasm_op(base, int64_t{126}, nullptr, fx, mc, acc);
     return al_list(

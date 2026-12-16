@@ -172,6 +172,9 @@
 ;; Static message reported by rt_wasm_stack_trap when the shadow stack floor is reached.
 (def xa-be-wasm-msg-stk () "LispError: Stack overflow\n")
 
+;; Static message reported when `xa-try` receives a non-function argument (matches native x86-64/AArch64).
+(def xa-be-wasm-msg-bad-try () "LispError: xa-try expects a 0-arg function\n")
+
 ;; Type index of the uniform closure signature (env i64, argv i32, argc i32) -> i64.
 (def xa-be-wasm-clo-type () 0)
 
@@ -570,8 +573,26 @@
       (attrs noguard)
       (ret 0))
 
-    ;; Wasm denies !jit and has no xa-try or worker threads, so the TC sandbox mode, catch top and JIT memo stay 0:
-    ;; the portable sandbox unwind, lock release and catch dispatch are dead here and only the report remains.
+    ;; Write decorative trailing newline for fatal errors via virtual fd -3 (never recorded in lasterr, hidden inside xa-try).
+    (routine "rt_fatal_nl" ((msg val)) -> ()
+      (attrs noguard)
+      (let* ((obj i64 (- (val->i64 msg) 2)) (n i64 (load i64 (i64->ptr obj) 8)))
+        (if (> n 0) (if (== (zext i64 (load i8 (i64->ptr obj) (+ 15 n))) 10) (ret)))
+        (call-void "rt_write_cstr" -3 (data "rt_d_nl"))
+        (ret)))
+
+    ;; Non-fatal stderr (`print-err`) routes via virtual fd -2 so it never pollutes `lasterr` or gets swallowed by `xa-try`.
+    (routine "rt_b_print_err" ((argc i64) (argv ptr)) -> (val)
+      (tailcall "rt_print_fd" -2 argc argv))
+
+    (routine "rt_b_print_err_str" ((s val)) -> (val)
+      (if (and (== (tc-load sandbox) 2) (== (and (tc-load caps-mask) 1) 0)) (call-void "rt_sb_cap_err"))
+      (if (!= (and (val->i64 s) 7) 2) (call-void "rt_err_type"))
+      (call-void "rt_write_cstr" -2 s)
+      (call-void "rt_write_cstr" -2 (data "rt_d_nl"))
+      (ret s))
+
+    ;; Wasm denies !jit and has no worker threads; fatal reports write to fd 2 (recorded in lasterr, caught by xa-try).
     (routine "rt_fatal_str" ((msg val)) -> ()
       (attrs noguard noreturn)
       (call-void "rt_restore_heap_regs")
@@ -1237,7 +1258,7 @@
 ;; Hand-written wasm stub specs: (name air-param-types air-rets wasm-params wasm-results).
 (def xa-be-wasm-stub-specs ()
   (xa-append-fast (xa-be-wasm-compact-specs)
-    (xa-be-wasm-parse-stubs-str "rt_gc_entry:-:- rt_call_clo:v6p:v rt_call_clo_vec:vv:v rt_b_xa_try:v:v rt_wasm_try_msg:-:v rt_sha256_blocks_shani:666:- rt_crc32c_hw:666:6 rt_wasm_memory_size:-:6 rt_wasm_memory_grow:6:6 rt_wasm_host_write:666:6 rt_wasm_host_read:666:6 rt_wasm_host_exit:6:- rt_wasm_clock_ns:6:6 rt_wasm_wall_ns:-:6 rt_sb_longjmp:6:- rt_jit_invoke_tramp:6666666:v rt_clone_thread:6666:6 rt_lib_run_init_on_tc:6:6 rt_lib_run_trim_gc_on_tc:6:6 rt_wasm_oob_trap:-:- rt_wasm_stack_trap:-:- rt_wasm_reset_state:-:- rt_wasm_restore_state:666666:- rt_wasm_host_return:-:- rt_wasm_reenter_push:-:- rt_wasm_reenter_pop:-:- rt_wasm_sync_memlim:-:- rt_wasm_leaf_cold:3:- rt_wasm_shadow_avail:-:6 ")))
+    (xa-be-wasm-parse-stubs-str "rt_gc_entry:-:- rt_call_clo:v6p:v rt_call_clo_vec:vv:v rt_b_xa_try:v:v rt_wasm_try_msg:-:v rt_wasm_bad_try_trap:-:- rt_sha256_blocks_shani:666:- rt_crc32c_hw:666:6 rt_wasm_memory_size:-:6 rt_wasm_memory_grow:6:6 rt_wasm_host_write:666:6 rt_wasm_host_read:666:6 rt_wasm_host_exit:6:- rt_wasm_clock_ns:6:6 rt_wasm_wall_ns:-:6 rt_sb_longjmp:6:- rt_jit_invoke_tramp:6666666:v rt_clone_thread:6666:6 rt_lib_run_init_on_tc:6:6 rt_lib_run_trim_gc_on_tc:6:6 rt_wasm_oob_trap:-:- rt_wasm_stack_trap:-:- rt_wasm_reset_state:-:- rt_wasm_restore_state:666666:- rt_wasm_host_return:-:- rt_wasm_reenter_push:-:- rt_wasm_reenter_pop:-:- rt_wasm_sync_memlim:-:- rt_wasm_leaf_cold:3:- rt_wasm_shadow_avail:-:6 ")))
 
 ;; Append bytes [lsrc, lsrc+ln) into a capped linear-memory buffer whose i32 length lives at len-addr, optionally NUL-terminating.
 (def xa-be-wasm-buf-append (buf cap len-addr lsrc ln lt nul-term-p acc)
@@ -1352,15 +1373,21 @@
                     (lget 0) (i64 2) (op 81) (if 64) (xa-be-wasm-lasterr-append 1 2 3 mc) (end)))
              (try-ret (if (xa-be-wasm-uses-try-p mc)
                         (xa-be-wasm-asm nil
-                          (lget 0) (i64 2) (op 81) (i32 (+ scr 56)) (mem 40 2 0) (op 113)
+                          (lget 0) (i64 2) (op 81) (lget 0) (i64 -3) (op 81) (op 114)
+                          (i32 (+ scr 56)) (mem 40 2 0) (i32 0) (op 71) (op 113)
                           (if 64) (lget 2) (ret) (end))
-                        nil)))
+                        nil))
+             (norm-fd (xa-be-wasm-asm nil
+                        (lget 0) (i64 3) (op 124) (i64 1) (op 88)
+                        (if 64) (i64 2) (lset 0) (end))))
          (if wasi
-           (xa-be-wasm-wasi-fd-io scr "wasi_fd_write" mc (xa-be-wasm-asm pre (xa-be-wasm-acc-append try-ret)))
+           (xa-be-wasm-wasi-fd-io scr "wasi_fd_write" mc
+             (xa-be-wasm-asm pre (xa-be-wasm-acc-append try-ret) (xa-be-wasm-acc-append norm-fd)))
            (list (list 127)
              (xa-be-wasm-asm pre
                (xa-be-wasm-acc-append try-ret)
-               (lget 0) (i64 1) (op 81) (lget 0) (i64 2) (op 81) (op 114) (op 69)
+               (xa-be-wasm-acc-append norm-fd)
+               (lget 0) (i64 1) (op 125) (i64 1) (op 86)
                (if 64) (i64 -9) (ret) (end)
                (xa-be-wasm-buf-append (xa-be-wasm-outbuf mc) (xa-be-wasm-outbuf-cap mc) scr 1 2 3 nil)
                (lget 2))))))
@@ -1403,6 +1430,7 @@
            (xa-obj-wasm-i64-const -5 nil))))
       ("rt_wasm_oob_trap" (list nil (xa-be-wasm-fatal-stub-body "rt_wasm_msg_oob" (len (xa-be-wasm-msg-oob)) mc)))
       ("rt_wasm_stack_trap" (list nil (xa-be-wasm-fatal-stub-body "rt_wasm_msg_stk" (len (xa-be-wasm-msg-stk)) mc)))
+      ("rt_wasm_bad_try_trap" (list nil (xa-be-wasm-fatal-stub-body "rt_wasm_msg_bad_try" (len (xa-be-wasm-msg-bad-try)) mc)))
       ("rt_wasm_reset_state" (list (list 127 127) (xa-be-wasm-reset-state-body mc)))
       ("rt_wasm_restore_state" (list (list 127) (xa-be-wasm-restore-state-body mc)))
       ("rt_wasm_host_return" (list (list 127 127) (xa-be-wasm-host-return-body mc)))
@@ -1432,7 +1460,7 @@
   (list nil
     (xa-be-wasm-asm nil
       (lget 0) (i64 4096) (op 125)
-      (gget (xa-be-wasm-g-lim nb)) (op 86) (trap-if "rt_wasm_oob_trap" mc)
+      (gget (xa-be-wasm-g-lim nb)) (op 86) (trap-if-r "rt_wasm_oob_trap" (list 127) mc)
       (lget 0) (op 167))))
 
 ;; Body of an outlined bounds-checked 64-bit load at constant offset `off` `(base: i64) -> i64`.
@@ -1759,7 +1787,7 @@
 
 ;; Root a variadic tail handoff before calling code that can allocate or enter another closure.
 (def xa-be-wasm-thunk-var (info rvt mc acc)
-  (let ((fx (put (xa-be-wasm-gen-fx 3 1024) "res" (if (null rvt) nil (list rvt)))))
+  (let ((fx (put (xa-be-wasm-gen-fx 3 1024) "res" (list 126))))
     (xa-be-wasm-asm acc
       (lget 1) (xa-be-wasm-addr32 "rt_wasm_tail_argv" 0) (op 70)
       (if (if (null rvt) 64 rvt))
@@ -1780,7 +1808,8 @@
         (xa-be-wasm-thunk-ret rvt a))
       (let* ((a0 (xa-be-wasm-asm nil
                    (lget 2) (i32 n) (op 71) (if 64)
-                   (lget 0) (lget 2) (op 173) (call-fn "rt_err_arity_clo" mc) (unreach) (end)
+                   (lget 0) (lget 2) (op 173) (call-fn "rt_err_arity_clo" mc)
+                   (xa-be-wasm-trap-tail (list 126) mc) (end)
                    (lget 0) (gset (xa-be-wasm-g-clo))))
              (a1 (xa-be-wasm-thunk-args ptys 0 a0)))
         (if (and (not (nth 4 info)) (not (null rvt)) (fx= rvt 126))
@@ -2144,7 +2173,8 @@
                  (ltee 0) (i64 7) (op 131) (op 80) (if 127)
                  (lget 0) (i64 3) (op 135) (op 167) (else) (i32 0) (end)))
          (dflt (xa-be-wasm-asm nil (i32 (+ scr 8)) (mem 40 2 0)))
-         (a0 (xa-be-wasm-helper-guard sv 127 body dflt mc)))
+         (edflt (if wasi (xa-be-wasm-asm nil (i32 1) (call-fn "wasi_proc_exit" mc)) (xa-obj-wasm-i32-const 1 nil)))
+         (a0 (xa-be-wasm-helper-guard-ex sv 127 body dflt edflt mc)))
     (if wasi
       (list "_start" nil nil (xa-append-fast (list 126 127) (xa-be-wasm-state-locals))
         (xa-be-wasm-asm a0 (ltee 1) (if 64) (lget 1) (call-fn "wasi_proc_exit" mc) (end)))
@@ -2255,16 +2285,18 @@
 ;; runs without try: an Alien error traps and the next host entry recovers through the in-wasm flag, but a host
 ;; exception thrown out of an extern-c import leaves its import record, so the host must call alien_wasm_reset() at
 ;; top level before reusing the instance (without catch_all that state looks like a legitimate reentrant call).
-(def xa-be-wasm-helper-guard (sv bt body dflt mc)
+(def xa-be-wasm-helper-guard-ex (sv bt body dflt edflt mc)
   (if (xa-be-wasm-o mc "no-eh")
-    (xa-be-wasm-asm nil (xa-be-wasm-enter-dflt dflt mc) (xa-be-wasm-save-state sv mc) (xa-be-wasm-acc-append body)
+    (xa-be-wasm-asm nil (xa-be-wasm-enter-dflt edflt mc) (xa-be-wasm-save-state sv mc) (xa-be-wasm-acc-append body)
       (xa-be-wasm-restore-state sv mc) (xa-be-wasm-leave-mc mc))
     (xa-be-wasm-asm nil
-      (xa-be-wasm-enter-dflt dflt mc) (xa-be-wasm-save-state sv mc)
+      (xa-be-wasm-enter-dflt edflt mc) (xa-be-wasm-save-state sv mc)
       (try bt) (xa-be-wasm-acc-append body)
       (catch (xa-be-wasm-exit-tag)) (xa-be-wasm-poison-busy-handles mc) (xa-be-wasm-acc-append dflt)
       (catch-all) (xa-be-wasm-poison-busy-handles mc) (xa-be-wasm-restore-state sv mc) (xa-be-wasm-leave-mc mc) (rethrow 0) (end)
       (xa-be-wasm-restore-state sv mc) (xa-be-wasm-leave-mc mc))))
+
+(def xa-be-wasm-helper-guard (sv bt body dflt mc) (xa-be-wasm-helper-guard-ex sv bt body dflt dflt mc))
 
 ;; Leave through the exit tag, or trap with `unreachable` under --wasm-no-eh (which emits no exception handling).
 (def xa-be-wasm-exit-throw (mc acc)
@@ -2406,6 +2438,7 @@
         (list 0 "rt_wasm_msg_oob") (list 48 (xa-be-wasm-msg-oob))
         (list 0 "rt_wasm_msg_stk") (list 48 (xa-be-wasm-msg-stk))
         (list 0 "rt_wasm_msg_i64ovf") (list 48 (xa-be-wasm-msg-i64ovf)) (list 49 1)
+        (list 0 "rt_wasm_msg_bad_try") (list 48 (xa-be-wasm-msg-bad-try))
         (list 0 "rt_wasm_ok") (list 48 "ok")
         (list 0 "rt_wasm_err") (list 48 "err")
         (list 50)

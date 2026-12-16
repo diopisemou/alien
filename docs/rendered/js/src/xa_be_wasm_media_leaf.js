@@ -5913,9 +5913,7 @@ function xaBeWasmTryChk(fx_2, mc, acc) {
     return acc;
   } else {
     const fnm = (fx_2.get("name") ?? null);
-    if ((al_equal(fnm, "rt_b_xa_try") ||
-      al_equal(fnm, "rt_wasm_try_msg") ||
-      (stringp(fnm) && (al_len(fnm) >= 8n) && al_truthy(stringEqAt(fnm, 0n, "rt_wasm_"))))) {
+    if ((al_equal(fnm, "rt_b_xa_try") || al_equal(fnm, "rt_wasm_try_msg"))) {
       return acc;
     } else {
       return xaBeWasmAsm(
@@ -5931,8 +5929,9 @@ function xaBeWasmTryChk(fx_2, mc, acc) {
 }
 
 /**
- * Materialize the current `lasterr` buffer (stripping leading `"LispError: "` and trailing `"\n"`) as an Alien string
- * and clear `lasterr`. Used by `rt_b_xa_try` on caught errors (falls back to `rt_val_empty_str` on OOM).
+ * Materialize the current `lasterr` buffer (stripping leading `"LispError: "` while preserving exact native newline
+ * semantics) as an Alien string and clear `lasterr`. Used by `rt_b_xa_try` on caught errors (falls back to
+ * `rt_val_empty_str` on OOM under both Wasm EH and `--wasm-no-eh`).
  */
 function xaBeWasmTryMsgBody(mc) {
   if ((!al_truthy(xaBeWasmUsesTryP(mc)))) {
@@ -5941,6 +5940,20 @@ function xaBeWasmTryMsgBody(mc) {
     const le = xaBeWasmLasterr(mc);
     const scr24 = (xaBeWasmScratch(mc) + 24n);
     const scr60 = (xaBeWasmScratch(mc) + 60n);
+    const allocStr = (
+      al_truthy(xaBeWasmO(mc, "no-eh"))
+        ? xaBeWasmAsm(null, lget(0n), op(173n), callFn("rt_str_alloc", mc))
+        : xaBeWasmAsm(
+          null,
+          try_(126n),
+          lget(0n),
+          op(173n),
+          callFn("rt_str_alloc", mc),
+          catch_(xaBeWasmExitTag()),
+          i64(0n),
+          end()
+        )
+    );
     return [
       [127n, 127n, 126n],
       xaBeWasmAsm(
@@ -5950,25 +5963,6 @@ function xaBeWasmTryMsgBody(mc) {
         lset(0n),
         i32(le),
         lset(1n),
-        lget(0n),
-        i32(0n),
-        op(74n),
-        if_(64n),
-        lget(1n),
-        lget(0n),
-        op(106n),
-        i32(1n),
-        op(107n),
-        mem(45n, 0n, 0n),
-        i32(10n),
-        op(70n),
-        if_(64n),
-        lget(0n),
-        i32(1n),
-        op(107n),
-        lset(0n),
-        end(),
-        end(),
         lget(0n),
         i32(11n),
         op(78n),
@@ -6008,9 +6002,7 @@ function xaBeWasmTryMsgBody(mc) {
         lset(0n),
         end(),
         end(),
-        lget(0n),
-        op(173n),
-        callFn("rt_str_alloc", mc),
+        xaBeWasmAccAppend(allocStr),
         ltee(2n),
         op(80n),
         if_(126n),
@@ -6105,6 +6097,7 @@ function xaBeWasmXaTryBody(mc) {
       xaBeWasmRestoreState(sv, mc),
       xaBeWasmAccAppend(tgRest),
       xaBeWasmSlotPut(1n, xaBeWasmAsm(null, callFn("rt_wasm_try_msg", mc)), fx_2),
+      xaBeWasmAccAppend(decD),
       xaBeWasmSlotPut(
         0n,
         xaBeWasmAsm(null, xaBeWasmAddr64("rt_wasm_err", 0n), i64(3n), callFn("rt_intern_buf", mc)),
@@ -6127,7 +6120,6 @@ function xaBeWasmXaTryBody(mc) {
             xaBeWasmAsm(null, xaBeWasmSlotGet(0n, fx_2), i64(0n), i64(0n), callFn("rt_call_clo", mc)),
             fx_2
           ),
-          xaBeWasmAccAppend(decD),
           i32(scr60),
           mem(40n, 2n, 0n),
           if_(126n),
@@ -6136,6 +6128,7 @@ function xaBeWasmXaTryBody(mc) {
           mem(54n, 2n, 0n),
           xaBeWasmAccAppend(errVec),
           else_(),
+          xaBeWasmAccAppend(decD),
           xaBeWasmAccAppend(okVec),
           end()
         )
@@ -6150,7 +6143,6 @@ function xaBeWasmXaTryBody(mc) {
           xaBeWasmAccAppend(decD),
           xaBeWasmAccAppend(okVec),
           catch_(xaBeWasmExitTag()),
-          xaBeWasmAccAppend(decD),
           xaBeWasmAccAppend(errVec),
           catchAll(),
           xaBeWasmAccAppend(decD),
@@ -6172,8 +6164,8 @@ function xaBeWasmXaTryBody(mc) {
         xaBeWasmAccAppend(
           (
             al_truthy(noeh)
-              ? xaBeWasmAsm(null, if_(64n), callFn("rt_err_notfn", mc), i64(7n), ret(), end())
-              : xaBeWasmAsm(null, trapIf("rt_err_notfn", mc))
+              ? xaBeWasmAsm(null, if_(64n), callFn("rt_wasm_bad_try_trap", mc), i64(7n), ret(), end())
+              : xaBeWasmAsm(null, trapIf("rt_wasm_bad_try_trap", mc))
           )
         ),
         xaBeWasmPro(fx_2, mc),

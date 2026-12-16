@@ -1035,7 +1035,7 @@ fn xa_be_wasm_diet_error_routines() -> Val {
             vec![sym("call-void"), "rt_restore_heap_regs"],
             vec![sym("call-void"), "rt_write_cstr", 2, vec![sym("data"), "rt_d_err_pfx"]],
             vec![sym("call-void"), "rt_write_cstr", 2, sym("msg")],
-            vec![sym("call-void"), "rt_write_cstr", 2, vec![sym("data"), "rt_d_nl"]],
+            vec![sym("call-void"), "rt_fatal_nl", sym("msg")],
             vec![sym("sys-void"), sym("exit_group"), 1],
             vec![sym("ret")]
         ],
@@ -1064,7 +1064,7 @@ fn xa_be_wasm_diet_error_routines() -> Val {
                 ],
                 vec![sym("call-void"), "rt_write_cstr", 2, sym("s")]
             ],
-            vec![sym("call-void"), "rt_write_cstr", 2, vec![sym("data"), "rt_d_nl"]],
+            vec![sym("call-void"), "rt_write_cstr", -3, vec![sym("data"), "rt_d_nl"]],
             vec![sym("sys-void"), sym("exit_group"), 1],
             vec![sym("ret")]
         ],
@@ -1490,7 +1490,7 @@ fn xa_be_wasm_diet_error_routines() -> Val {
                     ],
                     vec![sym("set!"), sym("i"), vec![sym("+"), sym("i"), 1]]
                 ],
-                vec![sym("call-void"), "rt_write_cstr", 2, vec![sym("data"), "rt_d_nl"]],
+                vec![sym("call-void"), "rt_write_cstr", -3, vec![sym("data"), "rt_d_nl"]],
                 vec![sym("sys-void"), sym("exit_group"), 1],
                 vec![sym("ret")]
             ]
@@ -9367,7 +9367,7 @@ fn xa_be_wasm_spec_insts(insts: Val, i: Val, n: Val, sm: Val, gm: Val, fm: Val, 
             ))
         } else if (((nm == "rt_b_print") || (nm == "rt_b_print_err")) &&
             al_truthy(&(xa_be_wasm_all_str_ops_p(cargs, sm, gm)))) {
-            let fd = (if (nm == "rt_b_print") { 1 } else { 2 });
+            let fd = (if (nm == "rt_b_print") { 1 } else { -2 });
             if cargs.is_none() {
                 xa_be_wasm_spec_insts(insts, al_wrap((i + 1)), n, sm, gm, fm, fgm, cons(
                     xa_air_mk_inst(
@@ -9436,7 +9436,7 @@ fn xa_be_wasm_spec_blks(blks: Val, bi: Val, nb: Val, reach: Val, eff: Val, feff:
             )
         ) } else { (if (((tnm == "rt_b_print") || (tnm == "rt_b_print_err")) &&
             al_truthy(&(xa_be_wasm_all_str_ops_p(tcargs, sm, gm)))) { {
-            let fd = (if (tnm == "rt_b_print") { 1 } else { 2 });
+            let fd = (if (tnm == "rt_b_print") { 1 } else { -2 });
             if tcargs.is_none() {
                 cons(
                     irev,

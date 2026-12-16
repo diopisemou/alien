@@ -1037,10 +1037,17 @@ xa_be_wasm_layout_data_shaken(PreRecs, Nimp, ExportFidxs, BcloRefs, Mc3) ->
     TailRev = xa_be_wasm_build_tail_rev(Mod, RefFinal),
     Rtdata = xa_be_wasm_flatten_live_blks(RtBlks, RefFinal, nil),
     RawKept = xa_be_wasm_flatten_live_blks(RawBlks, RefFinal, nil),
-    OwnKept = case (al_truthy(maps:get("mcu-nogc", Mc3b, nil)) orelse al_truthy(xa_be_wasm_o(Mc3b, "compact"))) of
-        true -> xa_be_wasm_shake_own_data(Owndata, RefFinal, al_pairp(maps:get("thunk-ord", Mc3b, nil)), nil);
-        false -> Owndata
-    end,
+    OwnKept = xa_be_wasm_shake_own_data(
+        Owndata,
+        RefFinal,
+        al_pairp(maps:get("thunk-ord", Mc3b, nil)),
+        case maps:get("mcu-nogc", Mc3b, nil) of
+            AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
+            _ ->
+                xa_be_wasm_o(Mc3b, "compact")
+        end,
+        nil
+    ),
     Udata = begin
         _Th1_1 = D7,
         _Th2_1 = xa_emit_data_strs(al_nth(2, Jf), Mod, _Th1_1),
@@ -4890,32 +4897,44 @@ xa_be_wasm_gen_export_leaf(Csym, Pvts, Rvt, Ps, Wle, Ret, Mc) ->
 
 %% Drop unreferenced large static buffers (`rt_wasm_crc32c_tab` 4 KiB, `rt_wasm_tail_argv` 8 KiB, `rt_wasm_msg_i64ovf`) from `owndata`.
 % local
-xa_be_wasm_shake_own_data(Xs, RefFinal, HasThunks, Acc) ->
+xa_be_wasm_shake_own_data(Xs, RefFinal, HasThunks, DietP, Acc) ->
     case (Xs =:= nil orelse Xs =:= []) of
         true -> lists:reverse(Acc);
         false ->
             X = al_car(Xs),
-            case ((is_list(X) andalso X =/= []) andalso
+            case (al_truthy(DietP) andalso
+                (is_list(X) andalso X =/= []) andalso
                 (al_car(X) =:= 0) andalso
                 (al_nth(1, X) =:= "rt_wasm_crc32c_tab") andalso
                 (not maps:is_key("rt_wasm_crc32c_tab", RefFinal)) andalso
                 al_pairp(al_cdr(Xs))) of
-                true -> xa_be_wasm_shake_own_data(al_cdr(al_cdr(Xs)), RefFinal, HasThunks, Acc);
-                false -> case ((is_list(X) andalso X =/= []) andalso
+                true -> xa_be_wasm_shake_own_data(al_cdr(al_cdr(Xs)), RefFinal, HasThunks, DietP, Acc);
+                false -> case (al_truthy(DietP) andalso
+                    (is_list(X) andalso X =/= []) andalso
                     (al_car(X) =:= 0) andalso
                     (al_nth(1, X) =:= "rt_wasm_tail_argv") andalso
                     (not al_truthy(HasThunks)) andalso
                     (not maps:is_key("rt_wasm_tail_argv", RefFinal)) andalso
                     al_pairp(al_cdr(Xs))) of
-                    true -> xa_be_wasm_shake_own_data(al_cdr(al_cdr(Xs)), RefFinal, HasThunks, Acc);
-                    false -> case ((is_list(X) andalso X =/= []) andalso
+                    true -> xa_be_wasm_shake_own_data(al_cdr(al_cdr(Xs)), RefFinal, HasThunks, DietP, Acc);
+                    false -> case (al_truthy(DietP) andalso
+                        (is_list(X) andalso X =/= []) andalso
                         (al_car(X) =:= 0) andalso
                         (al_nth(1, X) =:= "rt_wasm_msg_i64ovf") andalso
                         (not maps:is_key("rt_wasm_msg_i64ovf", RefFinal)) andalso
                         al_pairp(al_cdr(Xs)) andalso
                         al_pairp(al_cdr(al_cdr(Xs)))) of
-                        true -> xa_be_wasm_shake_own_data(al_cdr(al_cdr(al_cdr(Xs))), RefFinal, HasThunks, Acc);
-                        false -> xa_be_wasm_shake_own_data(al_cdr(Xs), RefFinal, HasThunks, al_cons(X, Acc))
+                        true -> xa_be_wasm_shake_own_data(al_cdr(al_cdr(al_cdr(Xs))), RefFinal, HasThunks, DietP, Acc);
+                        false -> case ((is_list(X) andalso X =/= []) andalso
+                            (al_car(X) =:= 0) andalso
+                            ((al_nth(1, X) =:= "rt_wasm_ok") orelse
+                                (al_nth(1, X) =:= "rt_wasm_err") orelse
+                                (al_nth(1, X) =:= "rt_wasm_msg_bad_try")) andalso
+                            (not maps:is_key(al_nth(1, X), RefFinal)) andalso
+                            al_pairp(al_cdr(Xs))) of
+                            true -> xa_be_wasm_shake_own_data(al_cdr(al_cdr(Xs)), RefFinal, HasThunks, DietP, Acc);
+                            false -> xa_be_wasm_shake_own_data(al_cdr(Xs), RefFinal, HasThunks, DietP, al_cons(X, Acc))
+                        end
                     end
                 end
             end
@@ -5362,6 +5381,7 @@ xa_be_wasm_rt_nogrow_p(Nm) ->
         (Nm =:= "rt_wasm_wall_ns") orelse
         (Nm =:= "rt_wasm_oob_trap") orelse
         (Nm =:= "rt_wasm_stack_trap") orelse
+        (Nm =:= "rt_wasm_bad_try_trap") orelse
         (Nm =:= "rt_w1d_vec_writable") orelse
         (Nm =:= "rt_w1d_in_nursery") orelse
         (Nm =:= "rt_w1d_hash_seed")).

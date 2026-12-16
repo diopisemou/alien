@@ -697,8 +697,9 @@
 ;; Check a 32-byte vector access span `[base + off, base + off + 32)` once, folding `1..4080` into memarg offsets.
 (def- xa-be-wasm-vmem-addr32 (base off fx mc acc)
   (let* ((k (if (eq (xa-air-v-op-tag off) 'imm-i) (xa-air-v-op-arg1 off) 0))
-         (ioff (xa-be-wasm-fn-info "__wasm_chk32_off" mc))
-         (ichk (xa-be-wasm-fn-info "__wasm_chk32" mc)))
+         (noeh (xa-be-wasm-try-noeh-p mc))
+         (ioff (if noeh nil (xa-be-wasm-fn-info "__wasm_chk32_off" mc)))
+         (ichk (if noeh nil (xa-be-wasm-fn-info "__wasm_chk32" mc))))
     (if (and (not (null ioff)) (<= 1 k) (<= k 4080))
       (let ((r (xa-be-wasm-op base 126 nil fx mc acc)))
         (list (xa-obj-wasm-call (nth 0 ioff) (xa-obj-wasm-i64-const (- 4096 k) (car r))) (cdr r) k))

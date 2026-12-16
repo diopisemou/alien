@@ -515,7 +515,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
 [[nodiscard]] AlVal xa_be_wasm_peel_rebuild(auto ord, auto idx, auto blks, auto body_bid, auto fps, auto al_i, auto acc);
 [[nodiscard]] AlVal xa_be_wasm_g_leaf_err();
 [[nodiscard]] AlVal xa_be_wasm_gen_export_leaf(auto csym, auto pvts, auto rvt, auto ps, auto wle, auto ret, auto mc);
-[[nodiscard]] AlVal xa_be_wasm_shake_own_data(auto xs, auto ref_final, auto has_thunks, auto acc);
+[[nodiscard]] AlVal xa_be_wasm_shake_own_data(auto xs, auto ref_final, auto has_thunks, auto diet_p, auto acc);
 
 /// Select the exact fused helper at the AIR precision; subtraction is a distinct operation, not a negation.
 // local
@@ -1740,18 +1740,13 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
   const auto tail_rev = xa_be_wasm_build_tail_rev(mod, ref_final);
   const auto rtdata = xa_be_wasm_flatten_live_blks(rt_blks, ref_final, nullptr);
   const auto raw_kept = xa_be_wasm_flatten_live_blks(raw_blks, ref_final, nullptr);
-  const auto own_kept = [&]() -> AlVal {
-    if (al_truthy(al_get(mc3b, "mcu-nogc")) || al_truthy(xa_be_wasm_o(mc3b, "compact"))) {
-      return xa_be_wasm_shake_own_data(
-        owndata,
-        ref_final,
-        al_is_pair(al_get(mc3b, "thunk-ord")),
-        nullptr
-      );
-    } else {
-      return owndata;
-    }
-  }();
+  const auto own_kept = xa_be_wasm_shake_own_data(
+    owndata,
+    ref_final,
+    al_is_pair(al_get(mc3b, "thunk-ord")),
+    al_or(al_get(mc3b, "mcu-nogc"), [&]() -> AlVal { return xa_be_wasm_o(mc3b, "compact"); }),
+    nullptr
+  );
   const auto udata = [&]() -> AlVal {
     [[maybe_unused]] const auto _x_th_1 = d7;
     [[maybe_unused]] const auto _x_th_2 = xa_emit_data_strs(al_nth(int64_t{2}, jf), mod, _x_th_1);
@@ -5785,33 +5780,50 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
 
 /// Drop unreferenced large static buffers (`rt_wasm_crc32c_tab` 4 KiB, `rt_wasm_tail_argv` 8 KiB, `rt_wasm_msg_i64ovf`) from `owndata`.
 // local
-[[nodiscard]] AlVal xa_be_wasm_shake_own_data(auto xs, auto ref_final, auto has_thunks, auto acc) {
+[[nodiscard]] AlVal xa_be_wasm_shake_own_data(auto xs, auto ref_final, auto has_thunks, auto diet_p, auto acc) {
   if (al_is_null(xs)) {
     return al_reverse(acc);
   } else {
     const auto x = al_head(xs);
-    if (al_is_pair(x) &&
+    if (al_truthy(diet_p) &&
+      al_is_pair(x) &&
       (al_head(x) == int64_t{0}) &&
       al_equal(al_nth(int64_t{1}, x), "rt_wasm_crc32c_tab") &&
       (!(al_has(ref_final, "rt_wasm_crc32c_tab"))) &&
       al_is_pair(al_tail(xs))) {
-      return xa_be_wasm_shake_own_data(al_tail(al_tail(xs)), ref_final, has_thunks, acc);
-    } else if (al_is_pair(x) &&
+      return xa_be_wasm_shake_own_data(al_tail(al_tail(xs)), ref_final, has_thunks, diet_p, acc);
+    } else if (al_truthy(diet_p) &&
+      al_is_pair(x) &&
       (al_head(x) == int64_t{0}) &&
       al_equal(al_nth(int64_t{1}, x), "rt_wasm_tail_argv") &&
       (!al_truthy(has_thunks)) &&
       (!(al_has(ref_final, "rt_wasm_tail_argv"))) &&
       al_is_pair(al_tail(xs))) {
-      return xa_be_wasm_shake_own_data(al_tail(al_tail(xs)), ref_final, has_thunks, acc);
-    } else if (al_is_pair(x) &&
+      return xa_be_wasm_shake_own_data(al_tail(al_tail(xs)), ref_final, has_thunks, diet_p, acc);
+    } else if (al_truthy(diet_p) &&
+      al_is_pair(x) &&
       (al_head(x) == int64_t{0}) &&
       al_equal(al_nth(int64_t{1}, x), "rt_wasm_msg_i64ovf") &&
       (!(al_has(ref_final, "rt_wasm_msg_i64ovf"))) &&
       al_is_pair(al_tail(xs)) &&
       al_is_pair(al_tail(al_tail(xs)))) {
-      return xa_be_wasm_shake_own_data(al_tail(al_tail(al_tail(xs))), ref_final, has_thunks, acc);
+      return xa_be_wasm_shake_own_data(
+        al_tail(al_tail(al_tail(xs))),
+        ref_final,
+        has_thunks,
+        diet_p,
+        acc
+      );
+    } else if (al_is_pair(x) &&
+      (al_head(x) == int64_t{0}) &&
+      (al_equal(al_nth(int64_t{1}, x), "rt_wasm_ok") ||
+        al_equal(al_nth(int64_t{1}, x), "rt_wasm_err") ||
+        al_equal(al_nth(int64_t{1}, x), "rt_wasm_msg_bad_try")) &&
+      (!(al_has(ref_final, al_nth(int64_t{1}, x)))) &&
+      al_is_pair(al_tail(xs))) {
+      return xa_be_wasm_shake_own_data(al_tail(al_tail(xs)), ref_final, has_thunks, diet_p, acc);
     } else {
-      return xa_be_wasm_shake_own_data(al_tail(xs), ref_final, has_thunks, al_cons(x, acc));
+      return xa_be_wasm_shake_own_data(al_tail(xs), ref_final, has_thunks, diet_p, al_cons(x, acc));
     }
   }
 }
@@ -6279,6 +6291,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
     al_equal(nm, "rt_wasm_wall_ns") ||
     al_equal(nm, "rt_wasm_oob_trap") ||
     al_equal(nm, "rt_wasm_stack_trap") ||
+    al_equal(nm, "rt_wasm_bad_try_trap") ||
     al_equal(nm, "rt_w1d_vec_writable") ||
     al_equal(nm, "rt_w1d_in_nursery") ||
     al_equal(nm, "rt_w1d_hash_seed"));

@@ -6003,9 +6003,7 @@ pub fn xa_be_wasm_try_chk(fx: Val, mc: Val, acc: Val) -> Val {
         acc
     } else {
         let fnm = fx.get("name");
-        if ((fnm == "rt_b_xa_try") ||
-            (fnm == "rt_wasm_try_msg") ||
-            (stringp(fnm) && (fnm.len() >= 8) && al_truthy(&(string_eq_at(fnm, 0, "rt_wasm_"))))) {
+        if ((fnm == "rt_b_xa_try") || (fnm == "rt_wasm_try_msg")) {
             acc
         } else {
             xa_be_wasm_asm(
@@ -6020,8 +6018,9 @@ pub fn xa_be_wasm_try_chk(fx: Val, mc: Val, acc: Val) -> Val {
     }
 }
 
-/// Materialize the current `lasterr` buffer (stripping leading `"LispError: "` and trailing `"\n"`) as an Alien string
-/// and clear `lasterr`. Used by `rt_b_xa_try` on caught errors (falls back to `rt_val_empty_str` on OOM).
+/// Materialize the current `lasterr` buffer (stripping leading `"LispError: "` while preserving exact native newline
+/// semantics) as an Alien string and clear `lasterr`. Used by `rt_b_xa_try` on caught errors (falls back to
+/// `rt_val_empty_str` on OOM under both Wasm EH and `--wasm-no-eh`).
 pub fn xa_be_wasm_try_msg_body(mc: Val) -> Val {
     if (!al_truthy(&(xa_be_wasm_uses_try_p(mc)))) {
         vec![None, xa_obj_wasm_i64_const(7, None)]
@@ -6029,6 +6028,20 @@ pub fn xa_be_wasm_try_msg_body(mc: Val) -> Val {
         let le = xa_be_wasm_lasterr(mc);
         let scr24 = (xa_be_wasm_scratch(mc) + 24);
         let scr60 = (xa_be_wasm_scratch(mc) + 60);
+        let alloc_str = if al_truthy(&(xa_be_wasm_o(mc, "no-eh"))) {
+            xa_be_wasm_asm(None, lget(0), op(173), call_fn("rt_str_alloc", mc))
+        } else {
+            xa_be_wasm_asm(
+                None,
+                try_(126),
+                lget(0),
+                op(173),
+                call_fn("rt_str_alloc", mc),
+                catch(xa_be_wasm_exit_tag()),
+                i64(0),
+                end()
+            )
+        };
         vec![
             vec![127, 127, 126],
             xa_be_wasm_asm(
@@ -6038,25 +6051,6 @@ pub fn xa_be_wasm_try_msg_body(mc: Val) -> Val {
                 lset(0),
                 i32(le),
                 lset(1),
-                lget(0),
-                i32(0),
-                op(74),
-                if_(64),
-                lget(1),
-                lget(0),
-                op(106),
-                i32(1),
-                op(107),
-                mem(45, 0, 0),
-                i32(10),
-                op(70),
-                if_(64),
-                lget(0),
-                i32(1),
-                op(107),
-                lset(0),
-                end(),
-                end(),
                 lget(0),
                 i32(11),
                 op(78),
@@ -6096,9 +6090,7 @@ pub fn xa_be_wasm_try_msg_body(mc: Val) -> Val {
                 lset(0),
                 end(),
                 end(),
-                lget(0),
-                op(173),
-                call_fn("rt_str_alloc", mc),
+                xa_be_wasm_acc_append(alloc_str),
                 ltee(2),
                 op(80),
                 if_(126),
@@ -6197,6 +6189,7 @@ pub fn xa_be_wasm_xa_try_body(mc: Val) -> Val {
             xa_be_wasm_restore_state(sv, mc),
             xa_be_wasm_acc_append(tg_rest),
             xa_be_wasm_slot_put(1, xa_be_wasm_asm(None, call_fn("rt_wasm_try_msg", mc)), fx),
+            xa_be_wasm_acc_append(dec_d),
             xa_be_wasm_slot_put(
                 0,
                 xa_be_wasm_asm(None, xa_be_wasm_addr64("rt_wasm_err", 0), i64(3), call_fn("rt_intern_buf", mc)),
@@ -6218,7 +6211,6 @@ pub fn xa_be_wasm_xa_try_body(mc: Val) -> Val {
                     xa_be_wasm_asm(None, xa_be_wasm_slot_get(0, fx), i64(0), i64(0), call_fn("rt_call_clo", mc)),
                     fx
                 ),
-                xa_be_wasm_acc_append(dec_d),
                 i32(scr60),
                 mem(40, 2, 0),
                 if_(126),
@@ -6227,6 +6219,7 @@ pub fn xa_be_wasm_xa_try_body(mc: Val) -> Val {
                 mem(54, 2, 0),
                 xa_be_wasm_acc_append(err_vec),
                 else_(),
+                xa_be_wasm_acc_append(dec_d),
                 xa_be_wasm_acc_append(ok_vec),
                 end()
             )
@@ -6242,7 +6235,6 @@ pub fn xa_be_wasm_xa_try_body(mc: Val) -> Val {
                 xa_be_wasm_acc_append(dec_d),
                 xa_be_wasm_acc_append(ok_vec),
                 catch(xa_be_wasm_exit_tag()),
-                xa_be_wasm_acc_append(dec_d),
                 xa_be_wasm_acc_append(err_vec),
                 catch_all(),
                 xa_be_wasm_acc_append(dec_d),
@@ -6263,9 +6255,9 @@ pub fn xa_be_wasm_xa_try_body(mc: Val) -> Val {
                 op(82),
                 xa_be_wasm_acc_append(
                     if al_truthy(&(noeh)) {
-                        xa_be_wasm_asm(None, if_(64), call_fn("rt_err_notfn", mc), i64(7), ret(), end())
+                        xa_be_wasm_asm(None, if_(64), call_fn("rt_wasm_bad_try_trap", mc), i64(7), ret(), end())
                     } else {
-                        xa_be_wasm_asm(None, trap_if("rt_err_notfn", mc))
+                        xa_be_wasm_asm(None, trap_if("rt_wasm_bad_try_trap", mc))
                     }
                 ),
                 xa_be_wasm_pro(fx, mc),

@@ -1755,7 +1755,7 @@ private fun xaBeWasmDietErrorRoutines(): Any? {
             listOf("call-void", "rt_restore_heap_regs"),
             listOf("call-void", "rt_write_cstr", 2L, listOf("data", "rt_d_err_pfx")),
             listOf("call-void", "rt_write_cstr", 2L, "msg"),
-            listOf("call-void", "rt_write_cstr", 2L, listOf("data", "rt_d_nl")),
+            listOf("call-void", "rt_fatal_nl", "msg"),
             listOf("sys-void", "exit_group", 1L),
             listOf("ret")
         ),
@@ -1784,7 +1784,7 @@ private fun xaBeWasmDietErrorRoutines(): Any? {
                 ),
                 listOf("call-void", "rt_write_cstr", 2L, "s")
             ),
-            listOf("call-void", "rt_write_cstr", 2L, listOf("data", "rt_d_nl")),
+            listOf("call-void", "rt_write_cstr", -3L, listOf("data", "rt_d_nl")),
             listOf("sys-void", "exit_group", 1L),
             listOf("ret")
         ),
@@ -2155,7 +2155,7 @@ private fun xaBeWasmDietErrorRoutines(): Any? {
                     ),
                     listOf("set!", "i", listOf("+", "i", 1L))
                 ),
-                listOf("call-void", "rt_write_cstr", 2L, listOf("data", "rt_d_nl")),
+                listOf("call-void", "rt_write_cstr", -3L, listOf("data", "rt_d_nl")),
                 listOf("sys-void", "exit_group", 1L),
                 listOf("ret")
             )
@@ -9487,7 +9487,7 @@ private fun xaBeWasmSpecInsts(insts: Any?, i: Any?, n: Any?, sm: Any?, gm: Any?,
                 )
             }
             ((nm == "rt_b_print" || nm == "rt_b_print_err") && (xaBeWasmAllStrOpsP(cargs, sm, gm)) != null) -> {
-                val fd = if (nm == "rt_b_print") 1L else 2L
+                val fd = if (nm == "rt_b_print") 1L else -2L
                 if (cargs == null) {
                     return xaBeWasmSpecInsts(
                         insts,
@@ -9569,7 +9569,7 @@ private fun xaBeWasmSpecBlks(blks: Any?, bi: Any?, nb: Any?, reach: Any?, eff: A
                 }
                 ((tnm == "rt_b_print" || tnm == "rt_b_print_err") &&
                     (xaBeWasmAllStrOpsP(tcargs, sm, gm)) != null) -> {
-                    val fd = if (tnm == "rt_b_print") 1L else 2L
+                    val fd = if (tnm == "rt_b_print") 1L else -2L
                     if (tcargs == null) {
                         Pair(irev, xaAirMkTerm(
                             "tailcall.rt",

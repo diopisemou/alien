@@ -1591,8 +1591,9 @@ func xaBeWasmVpairPlan(blks any, nb any, lvt any, valtbl any, uses any, srm any,
 // local
 func xaBeWasmVmemAddr32(base any, off any, fx any, mc any, acc any) any {
 	k := func() any { if alEq(xaAirVOpTag(off), alSym("imm-i")) { return xaAirVOpArg1(off) }; return 0 }()
-	ioff := xaBeWasmFnInfo("__wasm_chk32_off", mc)
-	ichk := xaBeWasmFnInfo("__wasm_chk32", mc)
+	noeh := xaBeWasmTryNoehP(mc)
+	ioff := func() any { if alTruthy(noeh) { return nil }; return xaBeWasmFnInfo("__wasm_chk32_off", mc) }()
+	ichk := func() any { if alTruthy(noeh) { return nil }; return xaBeWasmFnInfo("__wasm_chk32", mc) }()
 	if ((!(ioff == nil)) && (1 <= k) && (k <= 4080)) {
 		r := xaBeWasmOp(base, 126, nil, fx, mc, acc)
 		return []any{xaObjWasmCall(nth(0, ioff), xaObjWasmI64Const((4096 - k), alHead(r))), alTail(r), k}

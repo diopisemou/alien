@@ -504,7 +504,10 @@ xa_be_wasm_chk_stub(Nb) ->
 %% Turn the i64 address on the stack into a bounds-checked i32 address for an access of nb bytes. Calls the low-index
 %% outlined `__wasm_chkN` helper when present, falling back to inline checking for custom widths or unit fixtures.
 xa_be_wasm_chk_addr(Nb, Fx, Mc, Acc) ->
-    Snm = xa_be_wasm_chk_stub(Nb),
+    Snm = case al_truthy(xa_be_wasm_try_noeh_p(Mc)) of
+        true -> nil;
+        false -> xa_be_wasm_chk_stub(Nb)
+    end,
     Info = case (Snm =:= nil orelse Snm =:= []) of
         true -> nil;
         false -> xa_be_wasm_fn_info(Snm, Mc)
@@ -601,7 +604,10 @@ xa_be_wasm_vmem_addr(Base, Off, Fx, Mc, Acc) ->
         true -> xa_air_v_op_arg1(Off);
         false -> 0
     end,
-    Info = xa_be_wasm_fn_info("__wasm_chk16_off", Mc),
+    Info = case al_truthy(xa_be_wasm_try_noeh_p(Mc)) of
+        true -> nil;
+        false -> xa_be_wasm_fn_info("__wasm_chk16_off", Mc)
+    end,
     case ((not (Info =:= nil orelse Info =:= [])) andalso (1 =< K) andalso (K =< 4096)) of
         true ->
             R = xa_be_wasm_op(Base, 126, nil, Fx, Mc, Acc),
@@ -2886,7 +2892,7 @@ xa_be_wasm_host_leave_tg(Fx, Mc, Acc) ->
 %% resyncs memlim on host memory.grow and calls `rt_wasm_host_return` only if a re-entered export trapped (`$act != 2`).
 % local
 xa_be_wasm_host_leave(Mc, Acc) ->
-    xa_be_wasm_asm(
+    A0 = xa_be_wasm_asm(
         Acc,
         msize(),
         gget(xa_be_wasm_g_pages(Mc)),
@@ -2902,7 +2908,26 @@ xa_be_wasm_host_leave(Mc, Acc) ->
         end_(),
         i32(1),
         gset(xa_be_wasm_g_act())
-    ).
+    ),
+    case al_truthy(xa_be_wasm_uses_try_p(Mc)) of
+        true ->
+            Scr = xa_be_wasm_scratch(Mc),
+            Le = xa_be_wasm_lasterr(Mc),
+            xa_be_wasm_asm(
+                A0,
+                i32((Scr + 56)),
+                mem(40, 2, 0),
+                nil,
+                i32((Scr + 24)),
+                i32(0),
+                mem(54, 2, 0),
+                i32(Le),
+                i32(0),
+                mem(58, 0, 0),
+                end_()
+            );
+        false -> A0
+    end.
 
 %% Lazy host-import entry: set `$act = 2` (2 opcodes, 0 memory traffic); re-entering exports snapshot state lazily via
 %% `rt_wasm_reenter_push`. Call arguments remain on the operand stack.

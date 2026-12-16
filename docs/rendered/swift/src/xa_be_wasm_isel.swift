@@ -443,7 +443,7 @@ func xaBeWasmChkStub(_ nb: Any?) -> Any? {
 /// Turn the i64 address on the stack into a bounds-checked i32 address for an access of nb bytes. Calls the low-index
 /// outlined `__wasm_chkN` helper when present, falling back to inline checking for custom widths or unit fixtures.
 func xaBeWasmChkAddr(_ nb: Any?, _ fx: Any?, _ mc: Any?, _ acc: Any?) -> Any? {
-    let snm = xaBeWasmChkStub(nb)
+    let snm = (xaBeWasmTryNoehP(mc) != nil ? nil : xaBeWasmChkStub(nb))
     let info = (snm == nil ? nil : xaBeWasmFnInfo(snm, mc))
     if info != nil {
         return xaObjWasmCall(nth(0, info), acc)
@@ -547,7 +547,7 @@ func xaBeWasmAddr(_ base: Any?, _ off: Any?, _ nb: Any?, _ fx: Any?, _ mc: Any?,
 /// Fold 1..4096 into a SIMD memarg: a passing biased check proves base did not wrap and fits wasm32.
 func xaBeWasmVmemAddr(_ base: Any?, _ off: Any?, _ fx: Any?, _ mc: Any?, _ acc: Any?) -> Any? {
     let k = (xaAirVOpTag(off) == "imm-i" ? xaAirVOpArg1(off) : 0)
-    let info = xaBeWasmFnInfo("__wasm_chk16_off", mc)
+    let info = (xaBeWasmTryNoehP(mc) != nil ? nil : xaBeWasmFnInfo("__wasm_chk16_off", mc))
     if (info != nil && 1 <= k && k <= 4096) {
         let r = xaBeWasmOp(base, 126, nil, fx, mc, acc)
         return [xaObjWasmCall(nth(0, info), xaObjWasmI64Const(4096 - k, r.0)), r.1, k]
@@ -2569,7 +2569,7 @@ private func xaBeWasmHostLeaveTg(_ fx: Any?, _ mc: Any?, _ acc: Any?) -> Any? {
 /// Lazy `$act == 2` host-import exit: 0 calls and 0 memory accesses on non-reentrant calls when memory.size is unchanged;
 /// resyncs memlim on host memory.grow and calls `rt_wasm_host_return` only if a re-entered export trapped (`$act != 2`).
 private func xaBeWasmHostLeave(_ mc: Any?, _ acc: Any?) -> Any? {
-    return xaBeWasmAsm(
+    let a0 = xaBeWasmAsm(
         acc,
         msize(),
         gget(xaBeWasmGPages(mc)),
@@ -2586,6 +2586,25 @@ private func xaBeWasmHostLeave(_ mc: Any?, _ acc: Any?) -> Any? {
         i32(1),
         gset(xaBeWasmGAct())
     )
+    if xaBeWasmUsesTryP(mc) != nil {
+        let scr = xaBeWasmScratch(mc)
+        let le = xaBeWasmLasterr(mc)
+        return xaBeWasmAsm(
+            a0,
+            i32(scr + 56),
+            mem(40, 2, 0),
+            `if`(64),
+            i32(scr + 24),
+            i32(0),
+            mem(54, 2, 0),
+            i32(le),
+            i32(0),
+            mem(58, 0, 0),
+            end()
+        )
+    } else {
+        return a0
+    }
 }
 
 /// Lazy host-import entry: set `$act = 2` (2 opcodes, 0 memory traffic); re-entering exports snapshot state lazily via

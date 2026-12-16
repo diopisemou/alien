@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 249 fns, 0 structs | 1 effectful]
+// [Alien pure view (rust) | 251 fns, 0 structs | 1 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -254,6 +254,11 @@ pub fn xa_be_wasm_msg_oob() -> Val {
 /// Static message reported by rt_wasm_stack_trap when the shadow stack floor is reached.
 pub fn xa_be_wasm_msg_stk() -> Val {
     "LispError: Stack overflow\n"
+}
+
+/// Static message reported when `xa-try` receives a non-function argument (matches native x86-64/AArch64).
+pub fn xa_be_wasm_msg_bad_try() -> Val {
+    "LispError: xa-try expects a 0-arg function\n"
 }
 
 /// Type index of the uniform closure signature (env i64, argv i32, argc i32) -> i64.
@@ -1167,6 +1172,72 @@ pub fn xa_be_wasm_rt_override_routines() -> Val {
             vec![sym("i64")],
             vec![sym("attrs"), sym("noguard")],
             vec![sym("ret"), 0]
+        ],
+        vec![
+            sym("routine"),
+            "rt_fatal_nl",
+            vec![vec![sym("msg"), sym("val")]],
+            sym("->"),
+            None,
+            vec![sym("attrs"), sym("noguard")],
+            vec![
+                sym("let*"),
+                vec![
+                    vec![sym("obj"), sym("i64"), vec![sym("-"), vec![sym("val->i64"), sym("msg")], 2]],
+                    vec![sym("n"), sym("i64"), vec![sym("load"), sym("i64"), vec![sym("i64->ptr"), sym("obj")], 8]]
+                ],
+                vec![
+                    sym("if"),
+                    vec![sym(">"), sym("n"), 0],
+                    vec![
+                        sym("if"),
+                        vec![
+                            sym("=="),
+                            vec![
+                                sym("zext"),
+                                sym("i64"),
+                                vec![sym("load"), sym("i8"), vec![sym("i64->ptr"), sym("obj")], vec![sym("+"), 15, sym("n")]]
+                            ],
+                            10
+                        ],
+                        vec![sym("ret")]
+                    ]
+                ],
+                vec![sym("call-void"), "rt_write_cstr", -3, vec![sym("data"), "rt_d_nl"]],
+                vec![sym("ret")]
+            ]
+        ],
+        vec![
+            sym("routine"),
+            "rt_b_print_err",
+            vec![vec![sym("argc"), sym("i64")], vec![sym("argv"), sym("ptr")]],
+            sym("->"),
+            vec![sym("val")],
+            vec![sym("tailcall"), "rt_print_fd", -2, sym("argc"), sym("argv")]
+        ],
+        vec![
+            sym("routine"),
+            "rt_b_print_err_str",
+            vec![vec![sym("s"), sym("val")]],
+            sym("->"),
+            vec![sym("val")],
+            vec![
+                sym("if"),
+                vec![
+                    sym("and"),
+                    vec![sym("=="), vec![sym("tc-load"), sym("sandbox")], 2],
+                    vec![sym("=="), vec![sym("and"), vec![sym("tc-load"), sym("caps-mask")], 1], 0]
+                ],
+                vec![sym("call-void"), "rt_sb_cap_err"]
+            ],
+            vec![
+                sym("if"),
+                vec![sym("!="), vec![sym("and"), vec![sym("val->i64"), sym("s")], 7], 2],
+                vec![sym("call-void"), "rt_err_type"]
+            ],
+            vec![sym("call-void"), "rt_write_cstr", -2, sym("s")],
+            vec![sym("call-void"), "rt_write_cstr", -2, vec![sym("data"), "rt_d_nl"]],
+            vec![sym("ret"), sym("s")]
         ],
         vec![
             sym("routine"),
@@ -2364,7 +2435,7 @@ pub fn xa_be_wasm_compact_specs() -> Val {
 pub fn xa_be_wasm_stub_specs() -> Val {
     xa_append_fast(
         xa_be_wasm_compact_specs(),
-        xa_be_wasm_parse_stubs_str("rt_gc_entry:-:- rt_call_clo:v6p:v rt_call_clo_vec:vv:v rt_b_xa_try:v:v rt_wasm_try_msg:-:v rt_sha256_blocks_shani:666:- rt_crc32c_hw:666:6 rt_wasm_memory_size:-:6 rt_wasm_memory_grow:6:6 rt_wasm_host_write:666:6 rt_wasm_host_read:666:6 rt_wasm_host_exit:6:- rt_wasm_clock_ns:6:6 rt_wasm_wall_ns:-:6 rt_sb_longjmp:6:- rt_jit_invoke_tramp:6666666:v rt_clone_thread:6666:6 rt_lib_run_init_on_tc:6:6 rt_lib_run_trim_gc_on_tc:6:6 rt_wasm_oob_trap:-:- rt_wasm_stack_trap:-:- rt_wasm_reset_state:-:- rt_wasm_restore_state:666666:- rt_wasm_host_return:-:- rt_wasm_reenter_push:-:- rt_wasm_reenter_pop:-:- rt_wasm_sync_memlim:-:- rt_wasm_leaf_cold:3:- rt_wasm_shadow_avail:-:6 ")
+        xa_be_wasm_parse_stubs_str("rt_gc_entry:-:- rt_call_clo:v6p:v rt_call_clo_vec:vv:v rt_b_xa_try:v:v rt_wasm_try_msg:-:v rt_wasm_bad_try_trap:-:- rt_sha256_blocks_shani:666:- rt_crc32c_hw:666:6 rt_wasm_memory_size:-:6 rt_wasm_memory_grow:6:6 rt_wasm_host_write:666:6 rt_wasm_host_read:666:6 rt_wasm_host_exit:6:- rt_wasm_clock_ns:6:6 rt_wasm_wall_ns:-:6 rt_sb_longjmp:6:- rt_jit_invoke_tramp:6666666:v rt_clone_thread:6666:6 rt_lib_run_init_on_tc:6:6 rt_lib_run_trim_gc_on_tc:6:6 rt_wasm_oob_trap:-:- rt_wasm_stack_trap:-:- rt_wasm_reset_state:-:- rt_wasm_restore_state:666666:- rt_wasm_host_return:-:- rt_wasm_reenter_push:-:- rt_wasm_reenter_pop:-:- rt_wasm_sync_memlim:-:- rt_wasm_leaf_cold:3:- rt_wasm_shadow_avail:-:6 ")
     )
 }
 
@@ -2455,16 +2526,17 @@ pub fn xa_be_wasm_stub_body(nm: Val, mc: Val) -> Val {
         {
             let pre = xa_be_wasm_asm(None, lget(0), i64(2), op(81), if_(64), xa_be_wasm_lasterr_append(1, 2, 3, mc), end());
             let try_ret = if al_truthy(&(xa_be_wasm_uses_try_p(mc))) {
-                xa_be_wasm_asm(None, lget(0), i64(2), op(81), i32((scr + 56)), mem(40, 2, 0), op(113), if_(64), lget(2), ret(), end())
+                xa_be_wasm_asm(None, lget(0), i64(2), op(81), lget(0), i64(-3), op(81), op(114), i32((scr + 56)), mem(40, 2, 0), i32(0), op(71), op(113), if_(64), lget(2), ret(), end())
             } else {
                 None
             };
+            let norm_fd = xa_be_wasm_asm(None, lget(0), i64(3), op(124), i64(1), op(88), if_(64), i64(2), lset(0), end());
             if al_truthy(&(wasi)) {
-                xa_be_wasm_wasi_fd_io(scr, "wasi_fd_write", mc, xa_be_wasm_asm(pre, xa_be_wasm_acc_append(try_ret)))
+                xa_be_wasm_wasi_fd_io(scr, "wasi_fd_write", mc, xa_be_wasm_asm(pre, xa_be_wasm_acc_append(try_ret), xa_be_wasm_acc_append(norm_fd)))
             } else {
                 vec![
                     vec![127],
-                    xa_be_wasm_asm(pre, xa_be_wasm_acc_append(try_ret), lget(0), i64(1), op(81), lget(0), i64(2), op(81), op(114), op(69), if_(64), i64(-9), ret(), end(), xa_be_wasm_buf_append(xa_be_wasm_outbuf(mc), xa_be_wasm_outbuf_cap(mc), scr, 1, 2, 3, None), lget(2))
+                    xa_be_wasm_asm(pre, xa_be_wasm_acc_append(try_ret), xa_be_wasm_acc_append(norm_fd), lget(0), i64(1), op(125), i64(1), op(86), if_(64), i64(-9), ret(), end(), xa_be_wasm_buf_append(xa_be_wasm_outbuf(mc), xa_be_wasm_outbuf_cap(mc), scr, 1, 2, 3, None), lget(2))
                 ]
             }
         }
@@ -2515,7 +2587,7 @@ pub fn xa_be_wasm_stub_body(nm: Val, mc: Val) -> Val {
                 xa_obj_wasm_i64_const(-5, None)
             }
         ]
-    ), "rt_wasm_oob_trap"(vec![None, xa_be_wasm_fatal_stub_body("rt_wasm_msg_oob", xa_be_wasm_msg_oob().len(), mc)]), "rt_wasm_stack_trap"(vec![None, xa_be_wasm_fatal_stub_body("rt_wasm_msg_stk", xa_be_wasm_msg_stk().len(), mc)]), "rt_wasm_reset_state"(vec![vec![127, 127], xa_be_wasm_reset_state_body(mc)]), "rt_wasm_restore_state"(vec![vec![127], xa_be_wasm_restore_state_body(mc)]), "rt_wasm_host_return"(vec![vec![127, 127], xa_be_wasm_host_return_body(mc)]), "rt_wasm_reenter_push"(vec![vec![126], xa_be_wasm_reenter_push_body(mc)]), "rt_wasm_reenter_pop"(vec![vec![127, 127], xa_be_wasm_reenter_pop_body(mc)]), "rt_wasm_sync_memlim"(
+    ), "rt_wasm_oob_trap"(vec![None, xa_be_wasm_fatal_stub_body("rt_wasm_msg_oob", xa_be_wasm_msg_oob().len(), mc)]), "rt_wasm_stack_trap"(vec![None, xa_be_wasm_fatal_stub_body("rt_wasm_msg_stk", xa_be_wasm_msg_stk().len(), mc)]), "rt_wasm_bad_try_trap"(vec![None, xa_be_wasm_fatal_stub_body("rt_wasm_msg_bad_try", xa_be_wasm_msg_bad_try().len(), mc)]), "rt_wasm_reset_state"(vec![vec![127, 127], xa_be_wasm_reset_state_body(mc)]), "rt_wasm_restore_state"(vec![vec![127], xa_be_wasm_restore_state_body(mc)]), "rt_wasm_host_return"(vec![vec![127, 127], xa_be_wasm_host_return_body(mc)]), "rt_wasm_reenter_push"(vec![vec![126], xa_be_wasm_reenter_push_body(mc)]), "rt_wasm_reenter_pop"(vec![vec![127, 127], xa_be_wasm_reenter_pop_body(mc)]), "rt_wasm_sync_memlim"(
         vec![
             vec![126],
             xa_be_wasm_asm(None, msize(), op(173), i64(16), op(134), i64(4096), op(125), ltee(0), gget(xa_be_wasm_g_memlim()), op(82), if_(64), lget(0), gset(xa_be_wasm_g_memlim()), xa_be_wasm_sync_lims(vec![1, 2, 4, 8, 16]), xa_be_wasm_sync_pages_g(mc), end())
@@ -2535,7 +2607,7 @@ pub fn xa_be_wasm_stub_body(nm: Val, mc: Val) -> Val {
 pub fn xa_be_wasm_chk_body(nb: Val, mc: Val) -> Val {
     vec![
         None,
-        xa_be_wasm_asm(None, lget(0), i64(4096), op(125), gget(xa_be_wasm_g_lim(nb)), op(86), trap_if("rt_wasm_oob_trap", mc), lget(0), op(167))
+        xa_be_wasm_asm(None, lget(0), i64(4096), op(125), gget(xa_be_wasm_g_lim(nb)), op(86), trap_if_r("rt_wasm_oob_trap", vec![127], mc), lget(0), op(167))
     ]
 }
 
@@ -2822,7 +2894,7 @@ pub fn xa_be_wasm_reset_state_body(mc: Val) -> Val {
 
 /// Root a variadic tail handoff before calling code that can allocate or enter another closure.
 pub fn xa_be_wasm_thunk_var(info: Val, rvt: Val, mc: Val, acc: Val) -> Val {
-    let fx = map_put(xa_be_wasm_gen_fx(3, 1024), "res", (if rvt.is_none() { None } else { vec![rvt] }));
+    let fx = map_put(xa_be_wasm_gen_fx(3, 1024), "res", vec![126]);
     xa_be_wasm_asm(acc, lget(1), xa_be_wasm_addr32("rt_wasm_tail_argv", 0), op(70), if_((if rvt.is_none() { 64 } else { rvt })), xa_be_wasm_pro(fx, mc), lget(fx.get("tsb")), lget(1), lget(2), i32(3), op(116), mcopy(), lget(2), op(173), lget(fx.get("tsb")), op(173), call(nth(0, info)), xa_be_wasm_epi(fx, mc), else_(), lget(2), op(173), lget(1), op(173), call(nth(0, info)), end())
 }
 
@@ -2836,7 +2908,7 @@ pub fn xa_be_wasm_thunk_body(nm: Val, mc: Val) -> Val {
         let a = xa_be_wasm_asm(None, lget(0), gset(xa_be_wasm_g_clo()), xa_be_wasm_thunk_var(info, rvt, mc));
         xa_be_wasm_thunk_ret(rvt, a)
     } else {
-        let a0 = xa_be_wasm_asm(None, lget(2), i32(n), op(71), if_(64), lget(0), lget(2), op(173), call_fn("rt_err_arity_clo", mc), unreach(), end(), lget(0), gset(xa_be_wasm_g_clo()));
+        let a0 = xa_be_wasm_asm(None, lget(2), i32(n), op(71), if_(64), lget(0), lget(2), op(173), call_fn("rt_err_arity_clo", mc), xa_be_wasm_trap_tail(vec![126], mc), end(), lget(0), gset(xa_be_wasm_g_clo()));
         let a1 = xa_be_wasm_thunk_args(ptys, 0, a0);
         if ((!(al_truthy(&(nth(4, info))))) && (!rvt.is_none()) && (rvt == 126)) {
             xa_be_wasm_rcall(nth(0, info), mc, a1)
@@ -3483,7 +3555,12 @@ pub fn xa_be_wasm_gen_main(entry: Val, mc: Val) -> Val {
     ) }) });
     let body = xa_be_wasm_asm(None, call_fn("__wasm_rt_init", mc), xa_be_wasm_acc_append(call_entry), ltee(0), i64(7), op(131), op(80), if_(127), lget(0), i64(3), op(135), op(167), else_(), i32(0), end());
     let dflt = xa_be_wasm_asm(None, i32((scr + 8)), mem(40, 2, 0));
-    let a0 = xa_be_wasm_helper_guard(sv, 127, body, dflt, mc);
+    let edflt = if al_truthy(&(wasi)) {
+        xa_be_wasm_asm(None, i32(1), call_fn("wasi_proc_exit", mc))
+    } else {
+        xa_obj_wasm_i32_const(1, None)
+    };
+    let a0 = xa_be_wasm_helper_guard_ex(sv, 127, body, dflt, edflt, mc);
     if al_truthy(&(wasi)) {
         vec![
             "_start",
@@ -3630,12 +3707,16 @@ pub fn xa_be_wasm_o(mc: Val, k: Val) -> Val {
 /// runs without try: an Alien error traps and the next host entry recovers through the in-wasm flag, but a host
 /// exception thrown out of an extern-c import leaves its import record, so the host must call alien_wasm_reset() at
 /// top level before reusing the instance (without catch_all that state looks like a legitimate reentrant call).
-pub fn xa_be_wasm_helper_guard(sv: Val, bt: Val, body: Val, dflt: Val, mc: Val) -> Val {
+pub fn xa_be_wasm_helper_guard_ex(sv: Val, bt: Val, body: Val, dflt: Val, edflt: Val, mc: Val) -> Val {
     if al_truthy(&(xa_be_wasm_o(mc, "no-eh"))) {
-        xa_be_wasm_asm(None, xa_be_wasm_enter_dflt(dflt, mc), xa_be_wasm_save_state(sv, mc), xa_be_wasm_acc_append(body), xa_be_wasm_restore_state(sv, mc), xa_be_wasm_leave_mc(mc))
+        xa_be_wasm_asm(None, xa_be_wasm_enter_dflt(edflt, mc), xa_be_wasm_save_state(sv, mc), xa_be_wasm_acc_append(body), xa_be_wasm_restore_state(sv, mc), xa_be_wasm_leave_mc(mc))
     } else {
-        xa_be_wasm_asm(None, xa_be_wasm_enter_dflt(dflt, mc), xa_be_wasm_save_state(sv, mc), try_(bt), xa_be_wasm_acc_append(body), catch(xa_be_wasm_exit_tag()), xa_be_wasm_poison_busy_handles(mc), xa_be_wasm_acc_append(dflt), catch_all(), xa_be_wasm_poison_busy_handles(mc), xa_be_wasm_restore_state(sv, mc), xa_be_wasm_leave_mc(mc), rethrow(0), end(), xa_be_wasm_restore_state(sv, mc), xa_be_wasm_leave_mc(mc))
+        xa_be_wasm_asm(None, xa_be_wasm_enter_dflt(edflt, mc), xa_be_wasm_save_state(sv, mc), try_(bt), xa_be_wasm_acc_append(body), catch(xa_be_wasm_exit_tag()), xa_be_wasm_poison_busy_handles(mc), xa_be_wasm_acc_append(dflt), catch_all(), xa_be_wasm_poison_busy_handles(mc), xa_be_wasm_restore_state(sv, mc), xa_be_wasm_leave_mc(mc), rethrow(0), end(), xa_be_wasm_restore_state(sv, mc), xa_be_wasm_leave_mc(mc))
     }
+}
+
+pub fn xa_be_wasm_helper_guard(sv: Val, bt: Val, body: Val, dflt: Val, mc: Val) -> Val {
+    xa_be_wasm_helper_guard_ex(sv, bt, body, dflt, dflt, mc)
 }
 
 /// Leave through the exit tag, or trap with `unreachable` under --wasm-no-eh (which emits no exception handling).
@@ -3898,6 +3979,8 @@ pub fn xa_be_wasm_own_data() -> Val {
         vec![0, "rt_wasm_msg_i64ovf"],
         vec![48, xa_be_wasm_msg_i64ovf()],
         vec![49, 1],
+        vec![0, "rt_wasm_msg_bad_try"],
+        vec![48, xa_be_wasm_msg_bad_try()],
         vec![0, "rt_wasm_ok"],
         vec![48, "ok"],
         vec![0, "rt_wasm_err"],

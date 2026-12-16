@@ -560,7 +560,7 @@ xa_be_wasm_diet_error_routines() ->
             ['call-void', "rt_restore_heap_regs"],
             ['call-void', "rt_write_cstr", 2, [data, "rt_d_err_pfx"]],
             ['call-void', "rt_write_cstr", 2, msg],
-            ['call-void', "rt_write_cstr", 2, [data, "rt_d_nl"]],
+            ['call-void', "rt_fatal_nl", msg],
             ['sys-void', exit_group, 1],
             [ret]
         ],
@@ -578,7 +578,7 @@ xa_be_wasm_diet_error_routines() ->
                 [[s, val, ['if', ['==', ['and', ['val->i64', a], 7], 2], a, [call, "rt_b_format_sexp", a]]]],
                 ['call-void', "rt_write_cstr", 2, s]
             ],
-            ['call-void', "rt_write_cstr", 2, [data, "rt_d_nl"]],
+            ['call-void', "rt_write_cstr", -3, [data, "rt_d_nl"]],
             ['sys-void', exit_group, 1],
             [ret]
         ],
@@ -836,7 +836,7 @@ xa_be_wasm_diet_error_routines() ->
                     ],
                     ['set!', i, ['+', i, 1]]
                 ],
-                ['call-void', "rt_write_cstr", 2, [data, "rt_d_nl"]],
+                ['call-void', "rt_write_cstr", -3, [data, "rt_d_nl"]],
                 ['sys-void', exit_group, 1],
                 [ret]
             ]
@@ -6803,7 +6803,7 @@ xa_be_wasm_spec_insts(Insts, I, N, Sm, Gm, Fm, Fgm, Acc) ->
                         al_truthy(xa_be_wasm_all_str_ops_p(Cargs, Sm, Gm))) of
                         true -> Fd = case (Nm =:= "rt_b_print") of
                             true -> 1;
-                            false -> 2
+                            false -> -2
                         end,
                         case (Cargs =:= nil orelse Cargs =:= []) of
                             true ->
@@ -6909,7 +6909,7 @@ xa_be_wasm_spec_blks(Blks, Bi, Nb, Reach, Eff, Feff, Sm, Fm, Acc) ->
                         al_truthy(xa_be_wasm_all_str_ops_p(Tcargs, Sm, Gm))) of
                         true -> Fd = case (Tnm =:= "rt_b_print") of
                             true -> 1;
-                            false -> 2
+                            false -> -2
                         end,
                         case (Tcargs =:= nil orelse Tcargs =:= []) of
                             true -> al_cons(Irev, xa_air_mk_term("tailcall.rt", [['imm-sym', "rt_wasm_print_nl_fd"], ['imm-i', Fd]], Tsrc, Tat));

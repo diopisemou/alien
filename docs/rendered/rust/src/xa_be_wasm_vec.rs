@@ -856,11 +856,7 @@ pub fn xa_be_wasm_layout_data_shaken(pre_recs: Val, nimp: Val, export_fidxs: Val
     let tail_rev = xa_be_wasm_build_tail_rev(mod_, ref_final);
     let rtdata = xa_be_wasm_flatten_live_blks(rt_blks, ref_final, None);
     let raw_kept = xa_be_wasm_flatten_live_blks(raw_blks, ref_final, None);
-    let own_kept = if (al_truthy(&(mc3b.get("mcu-nogc"))) || al_truthy(&(xa_be_wasm_o(mc3b, "compact")))) {
-        xa_be_wasm_shake_own_data(owndata, ref_final, pairp(mc3b.get("thunk-ord")), None)
-    } else {
-        owndata
-    };
+    let own_kept = xa_be_wasm_shake_own_data(owndata, ref_final, pairp(mc3b.get("thunk-ord")), al_or(mc3b.get("mcu-nogc"), || xa_be_wasm_o(mc3b, "compact")), None);
     let udata = {
         let __th_1 = d7;
         let __th_2 = xa_emit_data_strs(nth(2, jf), mod_, __th_1);
@@ -4355,33 +4351,44 @@ fn xa_be_wasm_gen_export_leaf(csym: Val, pvts: Val, rvt: Val, ps: Val, wle: Val,
 
 /// Drop unreferenced large static buffers (`rt_wasm_crc32c_tab` 4 KiB, `rt_wasm_tail_argv` 8 KiB, `rt_wasm_msg_i64ovf`) from `owndata`.
 // local
-fn xa_be_wasm_shake_own_data(xs: Val, ref_final: Val, has_thunks: Val, acc: Val) -> Val {
+fn xa_be_wasm_shake_own_data(xs: Val, ref_final: Val, has_thunks: Val, diet_p: Val, acc: Val) -> Val {
     if xs.is_none() {
         reverse(acc)
     } else {
         let x = head(xs);
-        if (pairp(x) &&
+        if (al_truthy(&(diet_p)) &&
+            pairp(x) &&
             (head(x) == 0) &&
             (nth(1, x) == "rt_wasm_crc32c_tab") &&
             (!ref_final.contains_key("rt_wasm_crc32c_tab")) &&
             pairp(tail(xs))) {
-            xa_be_wasm_shake_own_data(tail(tail(xs)), ref_final, has_thunks, acc)
-        } else if (pairp(x) &&
+            xa_be_wasm_shake_own_data(tail(tail(xs)), ref_final, has_thunks, diet_p, acc)
+        } else if (al_truthy(&(diet_p)) &&
+            pairp(x) &&
             (head(x) == 0) &&
             (nth(1, x) == "rt_wasm_tail_argv") &&
             (!al_truthy(&(has_thunks))) &&
             (!ref_final.contains_key("rt_wasm_tail_argv")) &&
             pairp(tail(xs))) {
-            xa_be_wasm_shake_own_data(tail(tail(xs)), ref_final, has_thunks, acc)
-        } else if (pairp(x) &&
+            xa_be_wasm_shake_own_data(tail(tail(xs)), ref_final, has_thunks, diet_p, acc)
+        } else if (al_truthy(&(diet_p)) &&
+            pairp(x) &&
             (head(x) == 0) &&
             (nth(1, x) == "rt_wasm_msg_i64ovf") &&
             (!ref_final.contains_key("rt_wasm_msg_i64ovf")) &&
             pairp(tail(xs)) &&
             pairp(tail(tail(xs)))) {
-            xa_be_wasm_shake_own_data(tail(tail(tail(xs))), ref_final, has_thunks, acc)
+            xa_be_wasm_shake_own_data(tail(tail(tail(xs))), ref_final, has_thunks, diet_p, acc)
+        } else if (pairp(x) &&
+            (head(x) == 0) &&
+            ((nth(1, x) == "rt_wasm_ok") ||
+                (nth(1, x) == "rt_wasm_err") ||
+                (nth(1, x) == "rt_wasm_msg_bad_try")) &&
+            (!(ref_final.contains_key(nth(1, x)))) &&
+            pairp(tail(xs))) {
+            xa_be_wasm_shake_own_data(tail(tail(xs)), ref_final, has_thunks, diet_p, acc)
         } else {
-            xa_be_wasm_shake_own_data(tail(xs), ref_final, has_thunks, cons(x, acc))
+            xa_be_wasm_shake_own_data(tail(xs), ref_final, has_thunks, diet_p, cons(x, acc))
         }
     }
 }
@@ -4795,7 +4802,10 @@ fn xa_be_wasm_rt_nogrow_p(nm: Val) -> Val {
                             (nm == "rt_wasm_oob_trap") ||
                             (
                                 (nm == "rt_wasm_stack_trap") ||
-                                ((nm == "rt_w1d_vec_writable") || ((nm == "rt_w1d_in_nursery") || (nm == "rt_w1d_hash_seed")))
+                                (
+                                    (nm == "rt_wasm_bad_try_trap") ||
+                                    ((nm == "rt_w1d_vec_writable") || ((nm == "rt_w1d_in_nursery") || (nm == "rt_w1d_hash_seed")))
+                                )
                             )
                         )
                     )

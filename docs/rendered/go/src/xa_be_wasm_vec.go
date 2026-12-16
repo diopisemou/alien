@@ -1133,7 +1133,13 @@ func xaBeWasmLayoutDataShaken(preRecs any, nimp any, exportFidxs any, bcloRefs a
 	tailRev := xaBeWasmBuildTailRev(mod, refFinal)
 	rtdata := xaBeWasmFlattenLiveBlks(rtBlks, refFinal, nil)
 	rawKept := xaBeWasmFlattenLiveBlks(rawBlks, refFinal, nil)
-	ownKept := func() any { if (alTruthy(alGet(mc3b, "mcu-nogc")) || alTruthy(xaBeWasmO(mc3b, "compact"))) { return xaBeWasmShakeOwnData(owndata, refFinal, pairp(alGet(mc3b, "thunk-ord")), nil) }; return owndata }()
+	ownKept := xaBeWasmShakeOwnData(
+		owndata,
+		refFinal,
+		pairp(alGet(mc3b, "thunk-ord")),
+		alOr(alGet(mc3b, "mcu-nogc"), func() any { return xaBeWasmO(mc3b, "compact") }),
+		nil,
+	)
 	udata := func() any {
 		__th_1 := d7
 		__th_2 := xaEmitDataStrs(nth(2, jf), mod, __th_1)
@@ -4813,33 +4819,44 @@ func xaBeWasmGenExportLeaf(csym any, pvts any, rvt any, ps any, wle any, ret any
 
 // Drop unreferenced large static buffers (`rt_wasm_crc32c_tab` 4 KiB, `rt_wasm_tail_argv` 8 KiB, `rt_wasm_msg_i64ovf`) from `owndata`.
 // local
-func xaBeWasmShakeOwnData(xs any, refFinal any, hasThunks any, acc any) any {
+func xaBeWasmShakeOwnData(xs any, refFinal any, hasThunks any, dietP any, acc any) any {
 	if (xs == nil) {
 		return reverse(acc)
 	} else {
 		x := alHead(xs)
-		if (pairp(x) &&
+		if (alTruthy(dietP) &&
+			pairp(x) &&
 			(alHead(x) == 0) &&
 			alEqual(nth(1, x), "rt_wasm_crc32c_tab") &&
 			(!(alHas(refFinal, "rt_wasm_crc32c_tab"))) &&
 			pairp(alTail(xs))) {
-			return xaBeWasmShakeOwnData(alTail(alTail(xs)), refFinal, hasThunks, acc)
-		} else if (pairp(x) &&
+			return xaBeWasmShakeOwnData(alTail(alTail(xs)), refFinal, hasThunks, dietP, acc)
+		} else if (alTruthy(dietP) &&
+			pairp(x) &&
 			(alHead(x) == 0) &&
 			alEqual(nth(1, x), "rt_wasm_tail_argv") &&
 			(!alTruthy(hasThunks)) &&
 			(!(alHas(refFinal, "rt_wasm_tail_argv"))) &&
 			pairp(alTail(xs))) {
-			return xaBeWasmShakeOwnData(alTail(alTail(xs)), refFinal, hasThunks, acc)
-		} else if (pairp(x) &&
+			return xaBeWasmShakeOwnData(alTail(alTail(xs)), refFinal, hasThunks, dietP, acc)
+		} else if (alTruthy(dietP) &&
+			pairp(x) &&
 			(alHead(x) == 0) &&
 			alEqual(nth(1, x), "rt_wasm_msg_i64ovf") &&
 			(!(alHas(refFinal, "rt_wasm_msg_i64ovf"))) &&
 			pairp(alTail(xs)) &&
 			pairp(alTail(alTail(xs)))) {
-			return xaBeWasmShakeOwnData(alTail(alTail(alTail(xs))), refFinal, hasThunks, acc)
+			return xaBeWasmShakeOwnData(alTail(alTail(alTail(xs))), refFinal, hasThunks, dietP, acc)
+		} else if (pairp(x) &&
+			(alHead(x) == 0) &&
+			(alEqual(nth(1, x), "rt_wasm_ok") ||
+				alEqual(nth(1, x), "rt_wasm_err") ||
+				alEqual(nth(1, x), "rt_wasm_msg_bad_try")) &&
+			(!(alHas(refFinal, nth(1, x)))) &&
+			pairp(alTail(xs))) {
+			return xaBeWasmShakeOwnData(alTail(alTail(xs)), refFinal, hasThunks, dietP, acc)
 		} else {
-			return xaBeWasmShakeOwnData(alTail(xs), refFinal, hasThunks, alCons(x, acc))
+			return xaBeWasmShakeOwnData(alTail(xs), refFinal, hasThunks, dietP, alCons(x, acc))
 		}
 	}
 }
@@ -5267,6 +5284,7 @@ func xaBeWasmRtNogrowP(nm any) any {
 		alEqual(nm, "rt_wasm_wall_ns") ||
 		alEqual(nm, "rt_wasm_oob_trap") ||
 		alEqual(nm, "rt_wasm_stack_trap") ||
+		alEqual(nm, "rt_wasm_bad_try_trap") ||
 		alEqual(nm, "rt_w1d_vec_writable") ||
 		alEqual(nm, "rt_w1d_in_nursery") ||
 		alEqual(nm, "rt_w1d_hash_seed"))

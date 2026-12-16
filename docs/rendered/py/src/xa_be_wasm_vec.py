@@ -780,11 +780,7 @@ def xa_be_wasm_layout_data_shaken(pre_recs, nimp, export_fidxs, bclo_refs, mc3):
     tail_rev = xa_be_wasm_build_tail_rev(mod, ref_final)
     rtdata = xa_be_wasm_flatten_live_blks(rt_blks, ref_final, None)
     raw_kept = xa_be_wasm_flatten_live_blks(raw_blks, ref_final, None)
-    own_kept = (
-        xa_be_wasm_shake_own_data(owndata, ref_final, pairp(mc3b.get("thunk-ord")), None)
-        if (al_truthy(mc3b.get("mcu-nogc")) or al_truthy(xa_be_wasm_o(mc3b, "compact")))
-        else owndata
-    )
+    own_kept = xa_be_wasm_shake_own_data(owndata, ref_final, pairp(mc3b.get("thunk-ord")), al_or(mc3b.get("mcu-nogc"), lambda: xa_be_wasm_o(mc3b, "compact")), None)
     udata = (
         lambda __th_1:
             (
@@ -3996,33 +3992,44 @@ def xa_be_wasm_gen_export_leaf(csym, pvts, rvt, ps, wle, ret, mc):
 
 # Drop unreferenced large static buffers (`rt_wasm_crc32c_tab` 4 KiB, `rt_wasm_tail_argv` 8 KiB, `rt_wasm_msg_i64ovf`) from `owndata`.
 # local
-def xa_be_wasm_shake_own_data(xs, ref_final, has_thunks, acc):
+def xa_be_wasm_shake_own_data(xs, ref_final, has_thunks, diet_p, acc):
     if (xs is None):
         return reverse(acc)
     else:
         x = head(xs)
-        if (pairp(x) and
+        if (al_truthy(diet_p) and
+            pairp(x) and
             al_num_eq(head(x), 0) and
             al_equal(nth(1, x), "rt_wasm_crc32c_tab") and
             (not ("rt_wasm_crc32c_tab" in ref_final)) and
             pairp(tail(xs))):
-            return xa_be_wasm_shake_own_data(tail(tail(xs)), ref_final, has_thunks, acc)
-        elif (pairp(x) and
+            return xa_be_wasm_shake_own_data(tail(tail(xs)), ref_final, has_thunks, diet_p, acc)
+        elif (al_truthy(diet_p) and
+            pairp(x) and
             al_num_eq(head(x), 0) and
             al_equal(nth(1, x), "rt_wasm_tail_argv") and
             (not al_truthy(has_thunks)) and
             (not ("rt_wasm_tail_argv" in ref_final)) and
             pairp(tail(xs))):
-            return xa_be_wasm_shake_own_data(tail(tail(xs)), ref_final, has_thunks, acc)
-        elif (pairp(x) and
+            return xa_be_wasm_shake_own_data(tail(tail(xs)), ref_final, has_thunks, diet_p, acc)
+        elif (al_truthy(diet_p) and
+            pairp(x) and
             al_num_eq(head(x), 0) and
             al_equal(nth(1, x), "rt_wasm_msg_i64ovf") and
             (not ("rt_wasm_msg_i64ovf" in ref_final)) and
             pairp(tail(xs)) and
             pairp(tail(tail(xs)))):
-            return xa_be_wasm_shake_own_data(tail(tail(tail(xs))), ref_final, has_thunks, acc)
+            return xa_be_wasm_shake_own_data(tail(tail(tail(xs))), ref_final, has_thunks, diet_p, acc)
+        elif (pairp(x) and
+            al_num_eq(head(x), 0) and
+            (al_equal(nth(1, x), "rt_wasm_ok") or
+                al_equal(nth(1, x), "rt_wasm_err") or
+                al_equal(nth(1, x), "rt_wasm_msg_bad_try")) and
+            (not (nth(1, x) in ref_final)) and
+            pairp(tail(xs))):
+            return xa_be_wasm_shake_own_data(tail(tail(xs)), ref_final, has_thunks, diet_p, acc)
         else:
-            return xa_be_wasm_shake_own_data(tail(xs), ref_final, has_thunks, cons(x, acc))
+            return xa_be_wasm_shake_own_data(tail(xs), ref_final, has_thunks, diet_p, cons(x, acc))
 
 # Initialize the host FFI free-list extent header (omitted when `ffi-size == 0` under MCU or lazy `--wasm-embedded`).
 def xa_be_wasm_init_ffi_arena(mc, acc):
@@ -4406,8 +4413,11 @@ def xa_be_wasm_rt_nogrow_p(nm):
                             (
                                 al_equal(nm, "rt_wasm_stack_trap") or
                                 (
-                                    al_equal(nm, "rt_w1d_vec_writable") or
-                                    (al_equal(nm, "rt_w1d_in_nursery") or al_equal(nm, "rt_w1d_hash_seed"))
+                                    al_equal(nm, "rt_wasm_bad_try_trap") or
+                                    (
+                                        al_equal(nm, "rt_w1d_vec_writable") or
+                                        (al_equal(nm, "rt_w1d_in_nursery") or al_equal(nm, "rt_w1d_hash_seed"))
+                                    )
                                 )
                             )
                         )

@@ -7853,11 +7853,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
     return acc;
   } else {
     const auto fnm = al_get(fx, "name");
-    if (al_equal(fnm, "rt_b_xa_try") ||
-      al_equal(fnm, "rt_wasm_try_msg") ||
-      (al_is_str(fnm) &&
-        (al_len(fnm) >= int64_t{8}) &&
-        al_string_eq_at(fnm, int64_t{0}, "rt_wasm_"))) {
+    if (al_equal(fnm, "rt_b_xa_try") || al_equal(fnm, "rt_wasm_try_msg")) {
       return acc;
     } else {
       return xa_be_wasm_asm(
@@ -7872,8 +7868,9 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
   }
 }
 
-/// Materialize the current `lasterr` buffer (stripping leading `"LispError: "` and trailing `"\n"`) as an Alien string
-/// and clear `lasterr`. Used by `rt_b_xa_try` on caught errors (falls back to `rt_val_empty_str` on OOM).
+/// Materialize the current `lasterr` buffer (stripping leading `"LispError: "` while preserving exact native newline
+/// semantics) as an Alien string and clear `lasterr`. Used by `rt_b_xa_try` on caught errors (falls back to
+/// `rt_val_empty_str` on OOM under both Wasm EH and `--wasm-no-eh`).
 [[nodiscard]] AlVal xa_be_wasm_try_msg_body(auto mc) {
   if (!al_truthy(xa_be_wasm_uses_try_p(mc))) {
     return al_list(nullptr, xa_obj_wasm_i64_const(int64_t{7}, nullptr));
@@ -7881,6 +7878,22 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
     const auto le = xa_be_wasm_lasterr(mc);
     const auto scr24 = (xa_be_wasm_scratch(mc) + int64_t{24});
     const auto scr60 = (xa_be_wasm_scratch(mc) + int64_t{60});
+    const auto alloc_str = [&]() -> AlVal {
+      if (al_truthy(xa_be_wasm_o(mc, "no-eh"))) {
+        return xa_be_wasm_asm(nullptr, lget(int64_t{0}), op(int64_t{173}), call_fn("rt_str_alloc", mc));
+      } else {
+        return xa_be_wasm_asm(
+          nullptr,
+          try_(int64_t{126}),
+          lget(int64_t{0}),
+          op(int64_t{173}),
+          call_fn("rt_str_alloc", mc),
+          catch_(xa_be_wasm_exit_tag()),
+          i64(int64_t{0}),
+          end()
+        );
+      }
+    }();
     return al_list(
       al_list(int64_t{127}, int64_t{127}, int64_t{126}),
       xa_be_wasm_asm(
@@ -7890,25 +7903,6 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
         lset(int64_t{0}),
         i32(le),
         lset(int64_t{1}),
-        lget(int64_t{0}),
-        i32(int64_t{0}),
-        op(int64_t{74}),
-        if_(int64_t{64}),
-        lget(int64_t{1}),
-        lget(int64_t{0}),
-        op(int64_t{106}),
-        i32(int64_t{1}),
-        op(int64_t{107}),
-        mem(int64_t{45}, int64_t{0}, int64_t{0}),
-        i32(int64_t{10}),
-        op(int64_t{70}),
-        if_(int64_t{64}),
-        lget(int64_t{0}),
-        i32(int64_t{1}),
-        op(int64_t{107}),
-        lset(int64_t{0}),
-        end(),
-        end(),
         lget(int64_t{0}),
         i32(int64_t{11}),
         op(int64_t{78}),
@@ -7948,9 +7942,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
         lset(int64_t{0}),
         end(),
         end(),
-        lget(int64_t{0}),
-        op(int64_t{173}),
-        call_fn("rt_str_alloc", mc),
+        xa_be_wasm_acc_append(alloc_str),
         ltee(int64_t{2}),
         op(int64_t{80}),
         if_(int64_t{126}),
@@ -8070,6 +8062,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
         xa_be_wasm_asm(nullptr, call_fn("rt_wasm_try_msg", mc)),
         fx
       ),
+      xa_be_wasm_acc_append(dec_d),
       xa_be_wasm_slot_put(
         int64_t{0},
         xa_be_wasm_asm(
@@ -8103,7 +8096,6 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
             ),
             fx
           ),
-          xa_be_wasm_acc_append(dec_d),
           i32(scr60),
           mem(int64_t{40}, int64_t{2}, int64_t{0}),
           if_(int64_t{126}),
@@ -8112,6 +8104,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
           mem(int64_t{54}, int64_t{2}, int64_t{0}),
           xa_be_wasm_acc_append(err_vec),
           else_(),
+          xa_be_wasm_acc_append(dec_d),
           xa_be_wasm_acc_append(ok_vec),
           end()
         );
@@ -8133,7 +8126,6 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
           xa_be_wasm_acc_append(dec_d),
           xa_be_wasm_acc_append(ok_vec),
           catch_(xa_be_wasm_exit_tag()),
-          xa_be_wasm_acc_append(dec_d),
           xa_be_wasm_acc_append(err_vec),
           catch_all(),
           xa_be_wasm_acc_append(dec_d),
@@ -8162,13 +8154,13 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
               return xa_be_wasm_asm(
                 nullptr,
                 if_(int64_t{64}),
-                call_fn("rt_err_notfn", mc),
+                call_fn("rt_wasm_bad_try_trap", mc),
                 i64(int64_t{7}),
                 ret(),
                 end()
               );
             } else {
-              return xa_be_wasm_asm(nullptr, trap_if("rt_err_notfn", mc));
+              return xa_be_wasm_asm(nullptr, trap_if("rt_wasm_bad_try_trap", mc));
             }
           }()
         ),

@@ -944,7 +944,7 @@ inline std::string al_string_downcase(std::string s) {
 /// Turn the i64 address on the stack into a bounds-checked i32 address for an access of nb bytes. Calls the low-index
 /// outlined `__wasm_chkN` helper when present, falling back to inline checking for custom widths or unit fixtures.
 [[nodiscard]] AlVal xa_be_wasm_chk_addr(auto nb, auto fx, auto mc, auto acc) {
-  const auto snm = xa_be_wasm_chk_stub(nb);
+  const auto snm = al_if(al_truthy(xa_be_wasm_try_noeh_p(mc)), [&]() { return nullptr; }, [&]() { return xa_be_wasm_chk_stub(nb); });
   const auto info = al_if(al_is_null(snm), [&]() { return nullptr; }, [&]() { return xa_be_wasm_fn_info(snm, mc); });
   if (!al_is_null(info)) {
     return xa_obj_wasm_call(al_nth(int64_t{0}, info), acc);
@@ -1048,7 +1048,7 @@ inline std::string al_string_downcase(std::string s) {
 /// Fold 1..4096 into a SIMD memarg: a passing biased check proves base did not wrap and fits wasm32.
 [[nodiscard]] AlVal xa_be_wasm_vmem_addr(auto base, auto off, auto fx, auto mc, auto acc) {
   const auto k = al_if(al_eq(xa_air_v_op_tag(off), al_sym("imm-i")), [&]() { return xa_air_v_op_arg1(off); }, [&]() { return int64_t{0}; });
-  const auto info = xa_be_wasm_fn_info("__wasm_chk16_off", mc);
+  const auto info = al_if(al_truthy(xa_be_wasm_try_noeh_p(mc)), [&]() { return nullptr; }, [&]() { return xa_be_wasm_fn_info("__wasm_chk16_off", mc); });
   if ((!al_is_null(info)) && (int64_t{1} <= k) && (k <= int64_t{4096})) {
     const auto r = xa_be_wasm_op(base, int64_t{126}, nullptr, fx, mc, acc);
     return al_list(
@@ -3583,7 +3583,7 @@ inline std::string al_string_downcase(std::string s) {
 /// resyncs memlim on host memory.grow and calls `rt_wasm_host_return` only if a re-entered export trapped (`$act != 2`).
 // local
 [[nodiscard]] AlVal xa_be_wasm_host_leave(auto mc, auto acc) {
-  return xa_be_wasm_asm(
+  const auto a0 = xa_be_wasm_asm(
     acc,
     msize(),
     gget(xa_be_wasm_g_pages(mc)),
@@ -3600,6 +3600,25 @@ inline std::string al_string_downcase(std::string s) {
     i32(int64_t{1}),
     gset(xa_be_wasm_g_act())
   );
+  if (al_truthy(xa_be_wasm_uses_try_p(mc))) {
+    const auto scr = xa_be_wasm_scratch(mc);
+    const auto le = xa_be_wasm_lasterr(mc);
+    return xa_be_wasm_asm(
+      a0,
+      i32((scr + int64_t{56})),
+      mem(int64_t{40}, int64_t{2}, int64_t{0}),
+      if_(int64_t{64}),
+      i32((scr + int64_t{24})),
+      i32(int64_t{0}),
+      mem(int64_t{54}, int64_t{2}, int64_t{0}),
+      i32(le),
+      i32(int64_t{0}),
+      mem(int64_t{58}, int64_t{0}, int64_t{0}),
+      end()
+    );
+  } else {
+    return a0;
+  }
 }
 
 /// Lazy host-import entry: set `$act = 2` (2 opcodes, 0 memory traffic); re-entering exports snapshot state lazily via

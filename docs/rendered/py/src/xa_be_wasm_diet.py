@@ -1006,7 +1006,7 @@ def xa_be_wasm_diet_error_routines():
             [sym("call-void"), "rt_restore_heap_regs"],
             [sym("call-void"), "rt_write_cstr", 2, [sym("data"), "rt_d_err_pfx"]],
             [sym("call-void"), "rt_write_cstr", 2, sym("msg")],
-            [sym("call-void"), "rt_write_cstr", 2, [sym("data"), "rt_d_nl"]],
+            [sym("call-void"), "rt_fatal_nl", sym("msg")],
             [sym("sys-void"), sym("exit_group"), 1],
             [sym("ret")]
         ],
@@ -1035,7 +1035,7 @@ def xa_be_wasm_diet_error_routines():
                 ],
                 [sym("call-void"), "rt_write_cstr", 2, sym("s")]
             ],
-            [sym("call-void"), "rt_write_cstr", 2, [sym("data"), "rt_d_nl"]],
+            [sym("call-void"), "rt_write_cstr", -3, [sym("data"), "rt_d_nl"]],
             [sym("sys-void"), sym("exit_group"), 1],
             [sym("ret")]
         ],
@@ -1409,7 +1409,7 @@ def xa_be_wasm_diet_error_routines():
                     ],
                     [sym("set!"), sym("i"), [sym("+"), sym("i"), 1]]
                 ],
-                [sym("call-void"), "rt_write_cstr", 2, [sym("data"), "rt_d_nl"]],
+                [sym("call-void"), "rt_write_cstr", -3, [sym("data"), "rt_d_nl"]],
                 [sym("sys-void"), sym("exit_group"), 1],
                 [sym("ret")]
             ]
@@ -8434,7 +8434,7 @@ def xa_be_wasm_spec_insts(insts, i, n, sm, gm, fm, fgm, acc):
             ))
         elif ((al_equal(nm, "rt_b_print") or al_equal(nm, "rt_b_print_err")) and
             al_truthy(xa_be_wasm_all_str_ops_p(cargs, sm, gm))):
-            fd = (1 if al_equal(nm, "rt_b_print") else 2)
+            fd = (1 if al_equal(nm, "rt_b_print") else -2)
             if (cargs is None):
                 return xa_be_wasm_spec_insts(insts, al_wrap((i + 1)), n, sm, gm, fm, fgm, cons(
                     xa_air_mk_inst(
@@ -8518,7 +8518,7 @@ def xa_be_wasm_spec_blks(blks, bi, nb, reach, eff, feff, sm, fm, acc):
                             )
                     )(xa_be_wasm_emit_print_sp_pfx(fd, tcargs, tsrc, None, irev))
                 )
-        )((1 if al_equal(tnm, "rt_b_print") else 2)) if ((al_equal(tnm, "rt_b_print") or al_equal(tnm, "rt_b_print_err")) and
+        )((1 if al_equal(tnm, "rt_b_print") else -2)) if ((al_equal(tnm, "rt_b_print") or al_equal(tnm, "rt_b_print_err")) and
             al_truthy(xa_be_wasm_all_str_ops_p(tcargs, sm, gm))) else cons(irev, tm))))
         return xa_be_wasm_spec_blks(blks, al_wrap((bi + 1)), nb, reach, eff, feff, sm, fm, cons(
             xa_air_mk_blk(

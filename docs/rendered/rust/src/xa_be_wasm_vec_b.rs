@@ -1367,8 +1367,9 @@ pub fn xa_be_wasm_vpair_plan(blks: Val, nb: Val, lvt: Val, valtbl: Val, uses: Va
 // local
 fn xa_be_wasm_vmem_addr32(base: Val, off: Val, fx: Val, mc: Val, acc: Val) -> Val {
     let k = (if al_eq(xa_air_v_op_tag(off), sym("imm-i")) { xa_air_v_op_arg1(off) } else { 0 });
-    let ioff = xa_be_wasm_fn_info("__wasm_chk32_off", mc);
-    let ichk = xa_be_wasm_fn_info("__wasm_chk32", mc);
+    let noeh = xa_be_wasm_try_noeh_p(mc);
+    let ioff = (if al_truthy(&(noeh)) { None } else { xa_be_wasm_fn_info("__wasm_chk32_off", mc) });
+    let ichk = (if al_truthy(&(noeh)) { None } else { xa_be_wasm_fn_info("__wasm_chk32", mc) });
     if ((!ioff.is_none()) && (1 <= k) && (k <= 4080)) {
         let r = xa_be_wasm_op(base, 126, None, fx, mc, acc);
         vec![xa_obj_wasm_call(nth(0, ioff), xa_obj_wasm_i64_const((4096 - k), head(r))), tail(r), k]

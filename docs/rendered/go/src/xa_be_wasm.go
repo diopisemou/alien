@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 249 fns, 0 structs | 1 effectful]
+// [Alien pure view (go) | 251 fns, 0 structs | 1 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -397,6 +397,11 @@ func xaBeWasmMsgOob() any {
 // Static message reported by rt_wasm_stack_trap when the shadow stack floor is reached.
 func xaBeWasmMsgStk() any {
 	return "LispError: Stack overflow\n"
+}
+
+// Static message reported when `xa-try` receives a non-function argument (matches native x86-64/AArch64).
+func xaBeWasmMsgBadTry() any {
+	return "LispError: xa-try expects a 0-arg function\n"
 }
 
 // Type index of the uniform closure signature (env i64, argv i32, argc i32) -> i64.
@@ -1444,6 +1449,81 @@ func xaBeWasmRtOverrideRoutines() any {
 			[]any{alSym("i64")},
 			[]any{alSym("attrs"), alSym("noguard")},
 			[]any{alSym("ret"), 0},
+		},
+		[]any{
+			alSym("routine"),
+			"rt_fatal_nl",
+			[]any{[]any{alSym("msg"), alSym("val")}},
+			alSym("->"),
+			nil,
+			[]any{alSym("attrs"), alSym("noguard")},
+			[]any{
+				alSym("let*"),
+				[]any{
+					[]any{alSym("obj"), alSym("i64"), []any{alSym("-"), []any{alSym("val->i64"), alSym("msg")}, 2}},
+					[]any{
+						alSym("n"),
+						alSym("i64"),
+						[]any{alSym("load"), alSym("i64"), []any{alSym("i64->ptr"), alSym("obj")}, 8},
+					},
+				},
+				[]any{
+					alSym("if"),
+					[]any{alSym(">"), alSym("n"), 0},
+					[]any{
+						alSym("if"),
+						[]any{
+							alSym("=="),
+							[]any{
+								alSym("zext"),
+								alSym("i64"),
+								[]any{
+									alSym("load"),
+									alSym("i8"),
+									[]any{alSym("i64->ptr"), alSym("obj")},
+									[]any{alSym("+"), 15, alSym("n")},
+								},
+							},
+							10,
+						},
+						[]any{alSym("ret")},
+					},
+				},
+				[]any{alSym("call-void"), "rt_write_cstr", -3, []any{alSym("data"), "rt_d_nl"}},
+				[]any{alSym("ret")},
+			},
+		},
+		[]any{
+			alSym("routine"),
+			"rt_b_print_err",
+			[]any{[]any{alSym("argc"), alSym("i64")}, []any{alSym("argv"), alSym("ptr")}},
+			alSym("->"),
+			[]any{alSym("val")},
+			[]any{alSym("tailcall"), "rt_print_fd", -2, alSym("argc"), alSym("argv")},
+		},
+		[]any{
+			alSym("routine"),
+			"rt_b_print_err_str",
+			[]any{[]any{alSym("s"), alSym("val")}},
+			alSym("->"),
+			[]any{alSym("val")},
+			[]any{
+				alSym("if"),
+				[]any{
+					alSym("and"),
+					[]any{alSym("=="), []any{alSym("tc-load"), alSym("sandbox")}, 2},
+					[]any{alSym("=="), []any{alSym("and"), []any{alSym("tc-load"), alSym("caps-mask")}, 1}, 0},
+				},
+				[]any{alSym("call-void"), "rt_sb_cap_err"},
+			},
+			[]any{
+				alSym("if"),
+				[]any{alSym("!="), []any{alSym("and"), []any{alSym("val->i64"), alSym("s")}, 7}, 2},
+				[]any{alSym("call-void"), "rt_err_type"},
+			},
+			[]any{alSym("call-void"), "rt_write_cstr", -2, alSym("s")},
+			[]any{alSym("call-void"), "rt_write_cstr", -2, []any{alSym("data"), "rt_d_nl"}},
+			[]any{alSym("ret"), alSym("s")},
 		},
 		[]any{
 			alSym("routine"),
@@ -2765,7 +2845,7 @@ func xaBeWasmCompactSpecs() any {
 func xaBeWasmStubSpecs() any {
 	return xaAppendFast(
 		xaBeWasmCompactSpecs(),
-		xaBeWasmParseStubsStr("rt_gc_entry:-:- rt_call_clo:v6p:v rt_call_clo_vec:vv:v rt_b_xa_try:v:v rt_wasm_try_msg:-:v rt_sha256_blocks_shani:666:- rt_crc32c_hw:666:6 rt_wasm_memory_size:-:6 rt_wasm_memory_grow:6:6 rt_wasm_host_write:666:6 rt_wasm_host_read:666:6 rt_wasm_host_exit:6:- rt_wasm_clock_ns:6:6 rt_wasm_wall_ns:-:6 rt_sb_longjmp:6:- rt_jit_invoke_tramp:6666666:v rt_clone_thread:6666:6 rt_lib_run_init_on_tc:6:6 rt_lib_run_trim_gc_on_tc:6:6 rt_wasm_oob_trap:-:- rt_wasm_stack_trap:-:- rt_wasm_reset_state:-:- rt_wasm_restore_state:666666:- rt_wasm_host_return:-:- rt_wasm_reenter_push:-:- rt_wasm_reenter_pop:-:- rt_wasm_sync_memlim:-:- rt_wasm_leaf_cold:3:- rt_wasm_shadow_avail:-:6 "),
+		xaBeWasmParseStubsStr("rt_gc_entry:-:- rt_call_clo:v6p:v rt_call_clo_vec:vv:v rt_b_xa_try:v:v rt_wasm_try_msg:-:v rt_wasm_bad_try_trap:-:- rt_sha256_blocks_shani:666:- rt_crc32c_hw:666:6 rt_wasm_memory_size:-:6 rt_wasm_memory_grow:6:6 rt_wasm_host_write:666:6 rt_wasm_host_read:666:6 rt_wasm_host_exit:6:- rt_wasm_clock_ns:6:6 rt_wasm_wall_ns:-:6 rt_sb_longjmp:6:- rt_jit_invoke_tramp:6666666:v rt_clone_thread:6666:6 rt_lib_run_init_on_tc:6:6 rt_lib_run_trim_gc_on_tc:6:6 rt_wasm_oob_trap:-:- rt_wasm_stack_trap:-:- rt_wasm_reset_state:-:- rt_wasm_restore_state:666666:- rt_wasm_host_return:-:- rt_wasm_reenter_push:-:- rt_wasm_reenter_pop:-:- rt_wasm_sync_memlim:-:- rt_wasm_leaf_cold:3:- rt_wasm_shadow_avail:-:6 "),
 	)
 }
 
@@ -3042,8 +3122,14 @@ func xaBeWasmStubBody(nm any, mc any) any {
 							lget(0),
 							i64(2),
 							op(81),
+							lget(0),
+							i64(-3),
+							op(81),
+							op(114),
 							i32((scr + 56)),
 							mem(40, 2, 0),
+							i32(0),
+							op(71),
 							op(113),
 							if_(64),
 							lget(2),
@@ -3054,22 +3140,26 @@ func xaBeWasmStubBody(nm any, mc any) any {
 						return nil
 					}
 				}()
+				normFd := xaBeWasmAsm(nil, lget(0), i64(3), op(124), i64(1), op(88), if_(64), i64(2), lset(0), end())
 				if alTruthy(wasi) {
-					return xaBeWasmWasiFdIo(scr, "wasi_fd_write", mc, xaBeWasmAsm(pre, xaBeWasmAccAppend(tryRet)))
+					return xaBeWasmWasiFdIo(
+						scr,
+						"wasi_fd_write",
+						mc,
+						xaBeWasmAsm(pre, xaBeWasmAccAppend(tryRet), xaBeWasmAccAppend(normFd)),
+					)
 				} else {
 					return []any{
 						[]any{127},
 						xaBeWasmAsm(
 							pre,
 							xaBeWasmAccAppend(tryRet),
+							xaBeWasmAccAppend(normFd),
 							lget(0),
 							i64(1),
-							op(81),
-							lget(0),
-							i64(2),
-							op(81),
-							op(114),
-							op(69),
+							op(125),
+							i64(1),
+							op(86),
 							if_(64),
 							i64(-9),
 							ret(),
@@ -3176,6 +3266,7 @@ func xaBeWasmStubBody(nm any, mc any) any {
 		),
 		"rt_wasm_oob_trap"([]any{nil, xaBeWasmFatalStubBody("rt_wasm_msg_oob", alLen(xaBeWasmMsgOob()), mc)}),
 		"rt_wasm_stack_trap"([]any{nil, xaBeWasmFatalStubBody("rt_wasm_msg_stk", alLen(xaBeWasmMsgStk()), mc)}),
+		"rt_wasm_bad_try_trap"([]any{nil, xaBeWasmFatalStubBody("rt_wasm_msg_bad_try", alLen(xaBeWasmMsgBadTry()), mc)}),
 		"rt_wasm_reset_state"([]any{[]any{127, 127}, xaBeWasmResetStateBody(mc)}),
 		"rt_wasm_restore_state"([]any{[]any{127}, xaBeWasmRestoreStateBody(mc)}),
 		"rt_wasm_host_return"([]any{[]any{127, 127}, xaBeWasmHostReturnBody(mc)}),
@@ -3240,7 +3331,7 @@ func xaBeWasmChkBody(nb any, mc any) any {
 			op(125),
 			gget(xaBeWasmGLim(nb)),
 			op(86),
-			trapIf("rt_wasm_oob_trap", mc),
+			trapIfR("rt_wasm_oob_trap", []any{127}, mc),
 			lget(0),
 			op(167),
 		),
@@ -3893,7 +3984,7 @@ func xaBeWasmResetStateBody(mc any) any {
 
 // Root a variadic tail handoff before calling code that can allocate or enter another closure.
 func xaBeWasmThunkVar(info any, rvt any, mc any, acc any) any {
-	fx_2 := alPut(xaBeWasmGenFx(3, 1024), "res", func() any { if (rvt == nil) { return nil }; return []any{rvt} }())
+	fx_2 := alPut(xaBeWasmGenFx(3, 1024), "res", []any{126})
 	return xaBeWasmAsm(
 		acc,
 		lget(1),
@@ -3943,7 +4034,7 @@ func xaBeWasmThunkBody(nm any, mc any) any {
 			lget(2),
 			op(173),
 			callFn("rt_err_arity_clo", mc),
-			unreach(),
+			xaBeWasmTrapTail([]any{126}, mc),
 			end(),
 			lget(0),
 			gset(xaBeWasmGClo()),
@@ -4821,7 +4912,8 @@ func xaBeWasmGenMain(entry any, mc any) any {
 		end(),
 	)
 	dflt := xaBeWasmAsm(nil, i32((scr + 8)), mem(40, 2, 0))
-	a0 := xaBeWasmHelperGuard(sv, 127, body, dflt, mc)
+	edflt := func() any { if alTruthy(wasi) { return xaBeWasmAsm(nil, i32(1), callFn("wasi_proc_exit", mc)) }; return xaObjWasmI32Const(1, nil) }()
+	a0 := xaBeWasmHelperGuardEx(sv, 127, body, dflt, edflt, mc)
 	if alTruthy(wasi) {
 		return []any{
 			"_start",
@@ -5037,11 +5129,11 @@ func xaBeWasmO(mc any, k any) any {
 // runs without try: an Alien error traps and the next host entry recovers through the in-wasm flag, but a host
 // exception thrown out of an extern-c import leaves its import record, so the host must call alien_wasm_reset() at
 // top level before reusing the instance (without catch_all that state looks like a legitimate reentrant call).
-func xaBeWasmHelperGuard(sv any, bt any, body any, dflt any, mc any) any {
+func xaBeWasmHelperGuardEx(sv any, bt any, body any, dflt any, edflt any, mc any) any {
 	if alTruthy(xaBeWasmO(mc, "no-eh")) {
 		return xaBeWasmAsm(
 			nil,
-			xaBeWasmEnterDflt(dflt, mc),
+			xaBeWasmEnterDflt(edflt, mc),
 			xaBeWasmSaveState(sv, mc),
 			xaBeWasmAccAppend(body),
 			xaBeWasmRestoreState(sv, mc),
@@ -5050,7 +5142,7 @@ func xaBeWasmHelperGuard(sv any, bt any, body any, dflt any, mc any) any {
 	} else {
 		return xaBeWasmAsm(
 			nil,
-			xaBeWasmEnterDflt(dflt, mc),
+			xaBeWasmEnterDflt(edflt, mc),
 			xaBeWasmSaveState(sv, mc),
 			try(bt),
 			xaBeWasmAccAppend(body),
@@ -5067,6 +5159,10 @@ func xaBeWasmHelperGuard(sv any, bt any, body any, dflt any, mc any) any {
 			xaBeWasmLeaveMc(mc),
 		)
 	}
+}
+
+func xaBeWasmHelperGuard(sv any, bt any, body any, dflt any, mc any) any {
+	return xaBeWasmHelperGuardEx(sv, bt, body, dflt, dflt, mc)
 }
 
 // Leave through the exit tag, or trap with `unreachable` under --wasm-no-eh (which emits no exception handling).
@@ -5395,6 +5491,8 @@ func xaBeWasmOwnData() any {
 		[]any{0, "rt_wasm_msg_i64ovf"},
 		[]any{48, xaBeWasmMsgI64ovf()},
 		[]any{49, 1},
+		[]any{0, "rt_wasm_msg_bad_try"},
+		[]any{48, xaBeWasmMsgBadTry()},
 		[]any{0, "rt_wasm_ok"},
 		[]any{48, "ok"},
 		[]any{0, "rt_wasm_err"},

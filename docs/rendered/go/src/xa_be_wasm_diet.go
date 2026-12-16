@@ -1282,7 +1282,7 @@ func xaBeWasmDietErrorRoutines() any {
 			[]any{alSym("call-void"), "rt_restore_heap_regs"},
 			[]any{alSym("call-void"), "rt_write_cstr", 2, []any{alSym("data"), "rt_d_err_pfx"}},
 			[]any{alSym("call-void"), "rt_write_cstr", 2, alSym("msg")},
-			[]any{alSym("call-void"), "rt_write_cstr", 2, []any{alSym("data"), "rt_d_nl"}},
+			[]any{alSym("call-void"), "rt_fatal_nl", alSym("msg")},
 			[]any{alSym("sys-void"), alSym("exit_group"), 1},
 			[]any{alSym("ret")},
 		},
@@ -1311,7 +1311,7 @@ func xaBeWasmDietErrorRoutines() any {
 				},
 				[]any{alSym("call-void"), "rt_write_cstr", 2, alSym("s")},
 			},
-			[]any{alSym("call-void"), "rt_write_cstr", 2, []any{alSym("data"), "rt_d_nl"}},
+			[]any{alSym("call-void"), "rt_write_cstr", -3, []any{alSym("data"), "rt_d_nl"}},
 			[]any{alSym("sys-void"), alSym("exit_group"), 1},
 			[]any{alSym("ret")},
 		},
@@ -1810,7 +1810,7 @@ func xaBeWasmDietErrorRoutines() any {
 					},
 					[]any{alSym("set!"), alSym("i"), []any{alSym("+"), alSym("i"), 1}},
 				},
-				[]any{alSym("call-void"), "rt_write_cstr", 2, []any{alSym("data"), "rt_d_nl"}},
+				[]any{alSym("call-void"), "rt_write_cstr", -3, []any{alSym("data"), "rt_d_nl"}},
 				[]any{alSym("sys-void"), alSym("exit_group"), 1},
 				[]any{alSym("ret")},
 			},
@@ -10994,7 +10994,7 @@ func xaBeWasmSpecInsts(insts any, i any, n any, sm any, gm any, fm any, fgm any,
 			)
 		} else if ((alEqual(nm, "rt_b_print") || alEqual(nm, "rt_b_print_err")) &&
 			alTruthy(xaBeWasmAllStrOpsP(cargs, sm, gm))) {
-			fd := func() any { if alEqual(nm, "rt_b_print") { return 1 }; return 2 }()
+			fd := func() any { if alEqual(nm, "rt_b_print") { return 1 }; return -2 }()
 			if (cargs == nil) {
 				return xaBeWasmSpecInsts(
 					insts,
@@ -11077,7 +11077,7 @@ func xaBeWasmSpecBlks(blks any, bi any, nb any, reach any, eff any, feff any, sm
 				))
 			} else if ((alEqual(tnm, "rt_b_print") || alEqual(tnm, "rt_b_print_err")) &&
 				alTruthy(xaBeWasmAllStrOpsP(tcargs, sm, gm))) {
-				fd := func() any { if alEqual(tnm, "rt_b_print") { return 1 }; return 2 }()
+				fd := func() any { if alEqual(tnm, "rt_b_print") { return 1 }; return -2 }()
 				if (tcargs == nil) {
 					return alCons(irev, xaAirMkTerm(
 						"tailcall.rt",

@@ -6283,9 +6283,7 @@ func xaBeWasmTryChk(fx_2 any, mc any, acc any) any {
 		return acc
 	} else {
 		fnm := alGet(fx_2, "name")
-		if (alEqual(fnm, "rt_b_xa_try") ||
-			alEqual(fnm, "rt_wasm_try_msg") ||
-			(stringp(fnm) && (alLen(fnm) >= 8) && alTruthy(stringEqAt(fnm, 0, "rt_wasm_")))) {
+		if (alEqual(fnm, "rt_b_xa_try") || alEqual(fnm, "rt_wasm_try_msg")) {
 			return acc
 		} else {
 			return xaBeWasmAsm(
@@ -6300,8 +6298,9 @@ func xaBeWasmTryChk(fx_2 any, mc any, acc any) any {
 	}
 }
 
-// Materialize the current `lasterr` buffer (stripping leading `"LispError: "` and trailing `"\n"`) as an Alien string
-// and clear `lasterr`. Used by `rt_b_xa_try` on caught errors (falls back to `rt_val_empty_str` on OOM).
+// Materialize the current `lasterr` buffer (stripping leading `"LispError: "` while preserving exact native newline
+// semantics) as an Alien string and clear `lasterr`. Used by `rt_b_xa_try` on caught errors (falls back to
+// `rt_val_empty_str` on OOM under both Wasm EH and `--wasm-no-eh`).
 func xaBeWasmTryMsgBody(mc any) any {
 	if (!alTruthy(xaBeWasmUsesTryP(mc))) {
 		return []any{nil, xaObjWasmI64Const(7, nil)}
@@ -6309,6 +6308,22 @@ func xaBeWasmTryMsgBody(mc any) any {
 		le := xaBeWasmLasterr(mc)
 		scr24 := (xaBeWasmScratch(mc) + 24)
 		scr60 := (xaBeWasmScratch(mc) + 60)
+		allocStr := func() any {
+			if alTruthy(xaBeWasmO(mc, "no-eh")) {
+				return xaBeWasmAsm(nil, lget(0), op(173), callFn("rt_str_alloc", mc))
+			} else {
+				return xaBeWasmAsm(
+					nil,
+					try(126),
+					lget(0),
+					op(173),
+					callFn("rt_str_alloc", mc),
+					catch(xaBeWasmExitTag()),
+					i64(0),
+					end(),
+				)
+			}
+		}()
 		return []any{
 			[]any{127, 127, 126},
 			xaBeWasmAsm(
@@ -6318,25 +6333,6 @@ func xaBeWasmTryMsgBody(mc any) any {
 				lset(0),
 				i32(le),
 				lset(1),
-				lget(0),
-				i32(0),
-				op(74),
-				if_(64),
-				lget(1),
-				lget(0),
-				op(106),
-				i32(1),
-				op(107),
-				mem(45, 0, 0),
-				i32(10),
-				op(70),
-				if_(64),
-				lget(0),
-				i32(1),
-				op(107),
-				lset(0),
-				end(),
-				end(),
 				lget(0),
 				i32(11),
 				op(78),
@@ -6376,9 +6372,7 @@ func xaBeWasmTryMsgBody(mc any) any {
 				lset(0),
 				end(),
 				end(),
-				lget(0),
-				op(173),
-				callFn("rt_str_alloc", mc),
+				xaBeWasmAccAppend(allocStr),
 				ltee(2),
 				op(80),
 				if_(126),
@@ -6469,6 +6463,7 @@ func xaBeWasmXaTryBody(mc any) any {
 			xaBeWasmRestoreState(sv, mc),
 			xaBeWasmAccAppend(tgRest),
 			xaBeWasmSlotPut(1, xaBeWasmAsm(nil, callFn("rt_wasm_try_msg", mc)), fx_2),
+			xaBeWasmAccAppend(decD),
 			xaBeWasmSlotPut(
 				0,
 				xaBeWasmAsm(nil, xaBeWasmAddr64("rt_wasm_err", 0), i64(3), callFn("rt_intern_buf", mc)),
@@ -6491,7 +6486,6 @@ func xaBeWasmXaTryBody(mc any) any {
 						xaBeWasmAsm(nil, xaBeWasmSlotGet(0, fx_2), i64(0), i64(0), callFn("rt_call_clo", mc)),
 						fx_2,
 					),
-					xaBeWasmAccAppend(decD),
 					i32(scr60),
 					mem(40, 2, 0),
 					if_(126),
@@ -6500,6 +6494,7 @@ func xaBeWasmXaTryBody(mc any) any {
 					mem(54, 2, 0),
 					xaBeWasmAccAppend(errVec),
 					else_(),
+					xaBeWasmAccAppend(decD),
 					xaBeWasmAccAppend(okVec),
 					end(),
 				)
@@ -6515,7 +6510,6 @@ func xaBeWasmXaTryBody(mc any) any {
 					xaBeWasmAccAppend(decD),
 					xaBeWasmAccAppend(okVec),
 					catch(xaBeWasmExitTag()),
-					xaBeWasmAccAppend(decD),
 					xaBeWasmAccAppend(errVec),
 					catchAll(),
 					xaBeWasmAccAppend(decD),
@@ -6535,7 +6529,7 @@ func xaBeWasmXaTryBody(mc any) any {
 				op(131),
 				i64(4),
 				op(82),
-				xaBeWasmAccAppend(func() any { if alTruthy(noeh) { return xaBeWasmAsm(nil, if_(64), callFn("rt_err_notfn", mc), i64(7), ret(), end()) }; return xaBeWasmAsm(nil, trapIf("rt_err_notfn", mc)) }()),
+				xaBeWasmAccAppend(func() any { if alTruthy(noeh) { return xaBeWasmAsm(nil, if_(64), callFn("rt_wasm_bad_try_trap", mc), i64(7), ret(), end()) }; return xaBeWasmAsm(nil, trapIf("rt_wasm_bad_try_trap", mc)) }()),
 				xaBeWasmPro(fx_2, mc),
 				xaBeWasmSlotPut(0, xaObjWasmLocalGet(0, nil), fx_2),
 				xaBeWasmSlotPut(1, xaObjWasmI64Const(7, nil), fx_2),

@@ -1356,8 +1356,9 @@ export function xaBeWasmVpairPlan(blks: unknown, nb: unknown, lvt: unknown, valt
 // local
 function xaBeWasmVmemAddr32(base: unknown, off: unknown, fx: unknown, mc: unknown, acc: unknown): unknown {
   const k = (al_eq(xaAirVOpTag(off), sym("imm-i")) ? xaAirVOpArg1(off) : 0n);
-  const ioff = xaBeWasmFnInfo("__wasm_chk32_off", mc);
-  const ichk = xaBeWasmFnInfo("__wasm_chk32", mc);
+  const noeh = xaBeWasmTryNoehP(mc);
+  const ioff = (al_truthy(noeh) ? null : xaBeWasmFnInfo("__wasm_chk32_off", mc));
+  const ichk = (al_truthy(noeh) ? null : xaBeWasmFnInfo("__wasm_chk32", mc));
   if (((!(ioff === null)) && (1n <= k) && (k <= 4080n))) {
     const r = xaBeWasmOp(base, 126n, null, fx, mc, acc);
     return [xaObjWasmCall(nth(0n, ioff), xaObjWasmI64Const((4096n - k), head(r))), tail(r), k];

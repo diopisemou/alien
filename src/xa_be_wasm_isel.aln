@@ -288,7 +288,7 @@
 ;; Turn the i64 address on the stack into a bounds-checked i32 address for an access of nb bytes. Calls the low-index
 ;; outlined `__wasm_chkN` helper when present, falling back to inline checking for custom widths or unit fixtures.
 (def xa-be-wasm-chk-addr (nb fx mc acc)
-  (let* ((snm (xa-be-wasm-chk-stub nb))
+  (let* ((snm (if (xa-be-wasm-try-noeh-p mc) nil (xa-be-wasm-chk-stub nb)))
          (info (if (null snm) nil (xa-be-wasm-fn-info snm mc))))
     (if (not (null info))
       (xa-obj-wasm-call (nth 0 info) acc)
@@ -362,7 +362,7 @@
 ;; Fold 1..4096 into a SIMD memarg: a passing biased check proves base did not wrap and fits wasm32.
 (def xa-be-wasm-vmem-addr (base off fx mc acc)
   (let* ((k (if (eq (xa-air-v-op-tag off) 'imm-i) (xa-air-v-op-arg1 off) 0))
-         (info (xa-be-wasm-fn-info "__wasm_chk16_off" mc)))
+         (info (if (xa-be-wasm-try-noeh-p mc) nil (xa-be-wasm-fn-info "__wasm_chk16_off" mc))))
     (if (and (not (null info)) (<= 1 k) (<= k 4096))
       (let ((r (xa-be-wasm-op base 126 nil fx mc acc)))
         (list (xa-obj-wasm-call (nth 0 info) (xa-obj-wasm-i64-const (- 4096 k) (car r))) (cdr r) k))
@@ -1679,10 +1679,17 @@
 ;; Lazy `$act == 2` host-import exit: 0 calls and 0 memory accesses on non-reentrant calls when memory.size is unchanged;
 ;; resyncs memlim on host memory.grow and calls `rt_wasm_host_return` only if a re-entered export trapped (`$act != 2`).
 (def- xa-be-wasm-host-leave (mc acc)
-  (xa-be-wasm-asm acc
-    (msize) (gget (xa-be-wasm-g-pages mc)) (op 71) (if 64) (call-fn "rt_wasm_sync_memlim" mc) (end)
-    (gget (xa-be-wasm-g-act)) (i32 2) (op 71) (if 64) (call-fn "rt_wasm_host_return" mc) (end)
-    (i32 1) (gset (xa-be-wasm-g-act))))
+  (let ((a0 (xa-be-wasm-asm acc
+              (msize) (gget (xa-be-wasm-g-pages mc)) (op 71) (if 64) (call-fn "rt_wasm_sync_memlim" mc) (end)
+              (gget (xa-be-wasm-g-act)) (i32 2) (op 71) (if 64) (call-fn "rt_wasm_host_return" mc) (end)
+              (i32 1) (gset (xa-be-wasm-g-act)))))
+    (if (xa-be-wasm-uses-try-p mc)
+      (let ((scr (xa-be-wasm-scratch mc)) (le (xa-be-wasm-lasterr mc)))
+        (xa-be-wasm-asm a0
+          (i32 (+ scr 56)) (mem 40 2 0) (if 64)
+          (i32 (+ scr 24)) (i32 0) (mem 54 2 0)
+          (i32 le) (i32 0) (mem 58 0 0) (end)))
+      a0)))
 
 ;; Lazy host-import entry: set `$act = 2` (2 opcodes, 0 memory traffic); re-entering exports snapshot state lazily via
 ;; `rt_wasm_reenter_push`. Call arguments remain on the operand stack.

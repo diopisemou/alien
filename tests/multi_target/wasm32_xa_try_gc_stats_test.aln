@@ -131,6 +131,7 @@
          (js (cat dir "/run_try_full.mjs"))
          (_w1 (write-file src
                 (cat
+                  "(defstruct pt ((x i64) (y i64)))\n"
                   "(extern-c host-cb \"host_cb\" ((mode i32)) -> i32)\n"
                   "(extern-c host-mark \"host_mark\" ((a i32) (b i32)) -> i32)\n"
                   "(def- id-any ((x any)) -> any x)\n"
@@ -143,16 +144,21 @@
                   "(def- tg-caller ((n i64)) -> i64 !try (bad-callee n))\n"
                   "(def- sum-list ((xs list) (a i64)) -> i64 (if (null xs) a (sum-list (cdr xs) (fx+ a (car xs)))))\n"
                   "(def- sum-var (&rest xs) -> i64 (sum-list xs 0))\n"
-                  "(def test-matrix () -> i64 (!try !ffi)\n"
+                  "(def test-matrix () -> i64 (!try !ffi !io)\n"
                   "  (let* ((r-ok (xa-try (lambda () (apply sum-var (list 10 20 30)))))\n"
                   "         (r-err (xa-try (lambda () (error \"custom-boom\"))))\n"
+                  "         (r-vfn (let ((f error)) (xa-try (lambda () (apply f (list \"var-err\"))))))\n"
+                  "         (r-ar1 (xa-try (id-any (lambda (x) (+ x 1)))))\n"
+                  "         (r-ar2 (xa-try (lambda () (apply (lambda (x) (+ x 1)) (list 1 2)))))\n"
+                  "         (r-stx (xa-try (lambda () (funcall (id-any pt-x) (id-any 42)))))\n"
+                  "         (r-nfn (xa-try (lambda () (xa-try (id-any 42)))))\n"
                   "         (r-div (xa-try (lambda () (div-it 10 0))))\n"
                   "         (r-oob (xa-try (lambda () (vec-ref (vec 1 2) 9))))\n"
                   "         (r-mcp (xa-try (lambda () (ffi-memcpy 999999999 4096 8))))\n"
                   "         (r-frd (xa-try (lambda () (ffi-read-i64 0 0))))\n"
                   "         (r-stk (xa-try (lambda () (deep-rec 100000))))\n"
                   "         (r-arn (xa-try (lambda () (with-arena (let ((x (cons 1 2))) (error \"arena-boom\") x)))))\n"
-                  "         (r-nes (xa-try (lambda () (let ((r (xa-try (lambda () (error \"in\"))))) (if (eq (at r 0) 'err) 77 0)))))\n"
+                  "         (r-nes (xa-try (lambda () (let ((r (xa-try (lambda () (error \"SHOULD-NOT-LEAK\"))))) (if (and (eq (at r 0) 'err) (equal (at r 1) \"SHOULD-NOT-LEAK\")) 77 0)))))\n"
                   "         ;; Zero post-error host side effects under --wasm-no-eh:\n"
                   "         (r-s1 (xa-try (lambda () (host-mark (id-any \"not-a-num\") 1))))\n"
                   "         (r-s2 (xa-try (lambda () (progn (xa-try (id-any 42)) (host-mark 99 1)))))\n"
@@ -165,13 +171,24 @@
                   "         (_put (ffi-handle-put h hv))\n"
                   "         (h-ok (fx= (vec-ref (ffi-handle-get h) 2) 33))\n"
                   "         (_fre (ffi-handle-free h))\n"
-                  "         ;; Generic `at` on xa-try result vector (Sol H4):\n"
+                  "         ;; Generic `at` on xa-try result vector + exact native error-message parity:\n"
                   "         (ok1 (and (eq (at r-ok 0) 'ok) (fx= (at r-ok 1) 60)))\n"
-                  "         (ok2 (and (eq (at r-err 0) 'err) (equal (at r-err 1) \"custom-boom\")))\n"
-                  "         (ok3 (and (eq (at r-div 0) 'err) (eq (at r-oob 0) 'err) (eq (at r-mcp 0) 'err) (eq (at r-frd 0) 'err)))\n"
+                  "         (ok2 (and (eq (at r-err 0) 'err) (equal (at r-err 1) \"custom-boom\")\n"
+                  "                   (eq (at r-vfn 0) 'err) (equal (at r-vfn 1) \"var-err\")))\n"
+                  "         (ok3 (and (eq (at r-div 0) 'err) (equal (at r-div 1) \"Division by zero\\n\")\n"
+                  "                   (eq (at r-stx 0) 'err) (equal (at r-stx 1) \"Runtime type error\\n\")\n"
+                  "                   (eq (at r-nfn 0) 'err) (equal (at r-nfn 1) \"xa-try expects a 0-arg function\\n\")\n"
+                  "                   (eq (at r-ar1 0) 'err) (eq (at r-ar2 0) 'err)\n"
+                  "                   (eq (at r-oob 0) 'err) (eq (at r-mcp 0) 'err) (eq (at r-frd 0) 'err)))\n"
                   "         (ok4 (and (eq (at r-stk 0) 'err) (eq (at r-arn 0) 'err) (eq (at r-nes 0) 'ok) (fx= (at r-nes 1) 77)))\n"
                   "         (ok5 (and (eq (at r-s1 0) 'err) (eq (at r-s2 0) 'err) (eq (at r-tg 0) 'err) (eq (at r-hi 0) 'err) h-ok)))\n"
                   "    (if (and ok1 ok2 ok3 ok4 ok5) 100 0)))\n"
+                  "(def test-print-err-in-try () -> i64 (!try !io)\n"
+                  "  (let ((r (xa-try (lambda () (print-err \"PER_VISIBLE\") (error \"boom2\")))))\n"
+                  "    (if (and (eq (at r 0) 'err) (equal (at r 1) \"boom2\")) 88 0)))\n"
+                  "(def test-reent-bleed () -> i64 (!try !ffi)\n"
+                  "  (let ((r (xa-try (lambda () (host-cb 1) (error \"A-ERR\")))))\n"
+                  "    (if (and (eq (at r 0) 'err) (equal (at r 1) \"A-ERR\")) 91 0)))\n"
                   "(def test-reent-try ((mode i64)) -> i64 (!try !ffi)\n"
                   "  (let ((r (xa-try (lambda () (host-cb mode)))))\n"
                   "    (if (eq (at r 0) 'ok) (at r 1) -777)))\n"
@@ -183,12 +200,19 @@
                   "(def test-oom () -> i64 !try\n"
                   "  (let ((r (xa-try (lambda () (u8-vec-len (u8-vec-make 2097152 0))))))\n"
                   "    (if (eq (at r 0) 'err) 55 0)))\n"
+                  "(def test-oom-msg () -> i64 !try\n"
+                  "  (let* ((_pad (u8-vec-make 160000 65))\n"
+                  "         (r (xa-try (lambda () (let ((_a (u8-vec-make 2097152 0))) 1)))))\n"
+                  "    (if (eq (at r 0) 'err) 66 0)))\n"
                   "(export-c \"test_matrix\" test-matrix () -> i64 :on-error -1)\n"
+                  "(export-c \"test_print_err_in_try\" test-print-err-in-try () -> i64 :on-error -6)\n"
+                  "(export-c \"test_reent_bleed\" test-reent-bleed () -> i64 :on-error -7)\n"
                   "(export-c \"test_reent_try\" test-reent-try ((mode i64)) -> i64 :on-error -2)\n"
                   "(export-c \"test_uncaught\" test-uncaught () -> i64 :on-error -88)\n"
                   "(export-c \"test_alloc_churn\" test-alloc-churn ((n i64)) -> i64 :on-error -3)\n"
                   "(export-c \"test_arena_stats\" test-arena-stats () -> i64 :on-error -4)\n"
-                  "(export-c \"test_oom\" test-oom () -> i64 :on-error -5)\n")))
+                  "(export-c \"test_oom\" test-oom () -> i64 :on-error -5)\n"
+                  "(export-c \"test_oom_msg\" test-oom-msg () -> i64 :on-error -8)\n")))
          (_w2 (write-file js
                 (cat
                   "import fs from 'node:fs';\n"
@@ -226,13 +250,22 @@
                   "  ({ instance: inst } = await WebAssembly.instantiate(fs.readFileSync(path), imports));\n"
                   "  const e = inst.exports;\n"
                   "  const initPages = e.memory.buffer.byteLength / 65536;\n"
-                  "  // Full xa-try matrix + zero post-error host side effects:\n"
+                  "  // Full xa-try matrix + zero post-error host side effects + zero even-depth stderr leak:\n"
                   "  const m = e.test_matrix();\n"
                   "  if (m !== 100n) throw new Error(path + ': test_matrix=' + m);\n"
                   "  if (marks !== 0) throw new Error(path + ': post-error host side effect marks=' + marks);\n"
-                  "  // Re-entry try_depth isolation (A in xa-try -> host -> B uncaught):\n"
+                  "  if (e.alien_out_len() !== 0) throw new Error(path + ': caught xa-try leaked stderr bytes=' + e.alien_out_len());\n"
+                  "  // print-err inside xa-try MUST still write to stderr/outbuf and NOT bleed into caught error msg:\n"
+                  "  const pe = e.test_print_err_in_try();\n"
+                  "  if (pe !== 88n) throw new Error(path + ': test_print_err_in_try=' + pe);\n"
+                  "  const op = e.alien_out_ptr(), ol = e.alien_out_len();\n"
+                  "  const outStr = Buffer.from(new Uint8Array(e.memory.buffer, op, ol)).toString('utf8');\n"
+                  "  if (outStr !== 'PER_VISIBLE\\n') throw new Error(path + ': bad print-err out=' + JSON.stringify(outStr));\n"
+                  "  // Re-entry try_depth isolation (A in xa-try -> host -> B uncaught) + zero lasterr bleed into A:\n"
                   "  const r1 = e.test_reent_try(1n);\n"
                   "  if (r1 !== 42n) throw new Error(path + ': reent_try(1)=' + r1);\n"
+                  "  const rb = e.test_reent_bleed();\n"
+                  "  if (rb !== 91n) throw new Error(path + ': reent_bleed=' + rb);\n"
                   "  // EH host JS exception catch_all must restore try_depth so subsequent uncaught errors still work:\n"
                   "  if (isEh) {\n"
                   "    let caughtJs = false;\n"
@@ -269,10 +302,12 @@
                   "const { instance: oInst } = await WebAssembly.instantiate(fs.readFileSync(wOom), { env: { host_cb: () => 0, host_mark: () => 0 } });\n"
                   "const oomRes = oInst.exports.test_oom();\n"
                   "if (oomRes !== 55n) throw new Error('oomRes=' + oomRes);\n"
+                  "const oomMsg = oInst.exports.test_oom_msg();\n"
+                  "if (oomMsg !== 66n) throw new Error('oomMsg=' + oomMsg);\n"
                   "console.log('PASS_ALL emb_pages=' + rEmb.initPages + ' peak=' + rEmb.s1.peak + ' min=' + rEmb.s1.min);\n")))
-         (_c1 (run-ok "try_full EH compile" (list alien "--target" "wasm32-web" "--lib" "-O2" "--caps" "try,ffi" "--verify-ir" "--file" src "--out-obj" w-eh)))
-         (_c2 (run-ok "try_full emb compile" (list alien "--target" "wasm32-web" "--lib" "-O2" "--wasm-embedded" "--caps" "try,ffi" "--verify-ir" "--file" src "--out-obj" w-em)))
-         (_c3 (run-ok "try_oom emb compile" (list alien "--target" "wasm32-web" "--lib" "-O2" "--wasm-embedded" "--wasm-max-pages" "12" "--caps" "try,ffi" "--verify-ir" "--file" src "--out-obj" w-om)))
+         (_c1 (run-ok "try_full EH compile" (list alien "--target" "wasm32-web" "--lib" "-O2" "--caps" "try,ffi,io" "--verify-ir" "--file" src "--out-obj" w-eh)))
+         (_c2 (run-ok "try_full emb compile" (list alien "--target" "wasm32-web" "--lib" "-O2" "--wasm-embedded" "--caps" "try,ffi,io" "--verify-ir" "--file" src "--out-obj" w-em)))
+         (_c3 (run-ok "try_oom emb compile" (list alien "--target" "wasm32-web" "--lib" "-O2" "--wasm-embedded" "--wasm-max-pages" "12" "--caps" "try,ffi,io" "--verify-ir" "--file" src "--out-obj" w-om)))
          (rn (run-ok "node try_full" (list node js w-eh w-em w-om)))
          (_cn (if (s/contains rn "PASS_ALL") 0 (error (cat "node try_full bad out: " rn))))
          (_pb (print (cat "[PASS] node: " (s/trim rn))))
@@ -289,9 +324,12 @@
          (node (or (sh/which "node") (if (sh/file-p "/usr/local/bin/node") "/usr/local/bin/node" (error "node not found"))))
          (bun (or (sh/which "bun") ""))
          (dir (sh/mktemp-dir "wasm-try-gc"))
-         (_t1 (test-extern-bool-and-int alien node bun dir))
-         (_t2 (test-standalone-ext alien node bun dir))
-         (_t3 (test-xa-try-and-gc-stats alien node bun dir)))
+         (res (xa-try (lambda ()
+                        (test-extern-bool-and-int alien node bun dir)
+                        (test-standalone-ext alien node bun dir)
+                        (test-xa-try-and-gc-stats alien node bun dir)
+                        0))))
     (sys-exec (list "rm" "-rf" dir) "")
-    (print "wasm32_xa_try_gc_stats_test: ALL PASS")
-    0))
+    (if (eq (at res 0) 'err)
+      (error (at res 1))
+      (progn (print "wasm32_xa_try_gc_stats_test: ALL PASS") 0))))

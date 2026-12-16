@@ -1268,8 +1268,9 @@ func xaBeWasmVpairPlan(_ blks: Any?, _ nb: Any?, _ lvt: Any?, _ valtbl: Any?, _ 
 /// Check a 32-byte vector access span `[base + off, base + off + 32)` once, folding `1..4080` into memarg offsets.
 private func xaBeWasmVmemAddr32(_ base: Any?, _ off: Any?, _ fx: Any?, _ mc: Any?, _ acc: Any?) -> Any? {
     let k = (xaAirVOpTag(off) == "imm-i" ? xaAirVOpArg1(off) : 0)
-    let ioff = xaBeWasmFnInfo("__wasm_chk32_off", mc)
-    let ichk = xaBeWasmFnInfo("__wasm_chk32", mc)
+    let noeh = xaBeWasmTryNoehP(mc)
+    let ioff = (noeh != nil ? nil : xaBeWasmFnInfo("__wasm_chk32_off", mc))
+    let ichk = (noeh != nil ? nil : xaBeWasmFnInfo("__wasm_chk32", mc))
     if (ioff != nil && 1 <= k && k <= 4080) {
         let r = xaBeWasmOp(base, 126, nil, fx, mc, acc)
         return [xaObjWasmCall(nth(0, ioff), xaObjWasmI64Const(4096 - k, r.0)), r.1, k]

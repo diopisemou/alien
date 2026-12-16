@@ -1321,7 +1321,7 @@ private func xaBeWasmDietErrorRoutines() -> Any? {
             ["call-void", "rt_restore_heap_regs"],
             ["call-void", "rt_write_cstr", 2, ["data", "rt_d_err_pfx"]],
             ["call-void", "rt_write_cstr", 2, "msg"],
-            ["call-void", "rt_write_cstr", 2, ["data", "rt_d_nl"]],
+            ["call-void", "rt_fatal_nl", "msg"],
             ["sys-void", "exit_group", 1],
             ["ret"]
         ],
@@ -1345,7 +1345,7 @@ private func xaBeWasmDietErrorRoutines() -> Any? {
                 ],
                 ["call-void", "rt_write_cstr", 2, "s"]
             ],
-            ["call-void", "rt_write_cstr", 2, ["data", "rt_d_nl"]],
+            ["call-void", "rt_write_cstr", -3, ["data", "rt_d_nl"]],
             ["sys-void", "exit_group", 1],
             ["ret"]
         ],
@@ -1615,7 +1615,7 @@ private func xaBeWasmDietErrorRoutines() -> Any? {
                     ],
                     ["set!", "i", ["+", "i", 1]]
                 ],
-                ["call-void", "rt_write_cstr", 2, ["data", "rt_d_nl"]],
+                ["call-void", "rt_write_cstr", -3, ["data", "rt_d_nl"]],
                 ["sys-void", "exit_group", 1],
                 ["ret"]
             ]
@@ -8081,7 +8081,7 @@ private func xaBeWasmSpecInsts(_ insts: Any?, _ i: Any?, _ n: Any?, _ sm: Any?, 
                 ), acc)
             )
         } else if ((nm == "rt_b_print" || nm == "rt_b_print_err") && (xaBeWasmAllStrOpsP(cargs, sm, gm)) != nil) {
-            let fd = (nm == "rt_b_print" ? 1 : 2)
+            let fd = (nm == "rt_b_print" ? 1 : -2)
             if cargs == nil {
                 return xaBeWasmSpecInsts(
                     insts,
@@ -8157,7 +8157,7 @@ private func xaBeWasmSpecBlks(_ blks: Any?, _ bi: Any?, _ nb: Any?, _ reach: Any
                 return (irev, xaAirMkTerm("tailcall.rt", (["imm-sym", "rt_b_number_to_string"], tcargs), tsrc, tat))
             } else if ((tnm == "rt_b_print" || tnm == "rt_b_print_err") &&
                 (xaBeWasmAllStrOpsP(tcargs, sm, gm)) != nil) {
-                let fd = (tnm == "rt_b_print" ? 1 : 2)
+                let fd = (tnm == "rt_b_print" ? 1 : -2)
                 if tcargs == nil {
                     return (irev, xaAirMkTerm("tailcall.rt", [["imm-sym", "rt_wasm_print_nl_fd"], ["imm-i", fd]], tsrc, tat))
                 } else {

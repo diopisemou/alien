@@ -964,7 +964,13 @@ fun xaBeWasmLayoutDataShaken(preRecs: Any?, nimp: Any?, exportFidxs: Any?, bcloR
     val tailRev = xaBeWasmBuildTailRev(mod, refFinal)
     val rtdata = xaBeWasmFlattenLiveBlks(rtBlks, refFinal, null)
     val rawKept = xaBeWasmFlattenLiveBlks(rawBlks, refFinal, null)
-    val ownKept = if (mc3b["mcu-nogc"] != null || (xaBeWasmO(mc3b, "compact")) != null) xaBeWasmShakeOwnData(owndata, refFinal, pairp(mc3b["thunk-ord"]), null) else owndata
+    val ownKept = xaBeWasmShakeOwnData(
+        owndata,
+        refFinal,
+        pairp(mc3b["thunk-ord"]),
+        (mc3b["mcu-nogc"] != null || (xaBeWasmO(mc3b, "compact")) != null),
+        null
+    )
     val udata = run {
         val __th_1 = d7
         val __th_2 = xaEmitDataStrs(nth(2L, jf), mod, __th_1)
@@ -4499,37 +4505,49 @@ private fun xaBeWasmGenExportLeaf(csym: Any?, pvts: Any?, rvt: Any?, ps: Any?, w
 }
 
 // Drop unreferenced large static buffers (`rt_wasm_crc32c_tab` 4 KiB, `rt_wasm_tail_argv` 8 KiB, `rt_wasm_msg_i64ovf`) from `owndata`.
-private fun xaBeWasmShakeOwnData(xs: Any?, refFinal: Any?, hasThunks: Any?, acc: Any?): Any? {
+private fun xaBeWasmShakeOwnData(xs: Any?, refFinal: Any?, hasThunks: Any?, dietP: Any?, acc: Any?): Any? {
     if (xs == null) {
         return reverse(acc)
     } else {
         val x = xs.first
         when {
-            (pairp(x) &&
+            (dietP != null &&
+                pairp(x) &&
                 x.first == 0L &&
                 nth(1L, x) == "rt_wasm_crc32c_tab" &&
                 !refFinal.containsKey("rt_wasm_crc32c_tab") &&
                 pairp(xs.second)) -> {
-                return xaBeWasmShakeOwnData(xs.second.second, refFinal, hasThunks, acc)
+                return xaBeWasmShakeOwnData(xs.second.second, refFinal, hasThunks, dietP, acc)
             }
-            (pairp(x) &&
+            (dietP != null &&
+                pairp(x) &&
                 x.first == 0L &&
                 nth(1L, x) == "rt_wasm_tail_argv" &&
                 !(hasThunks != null) &&
                 !refFinal.containsKey("rt_wasm_tail_argv") &&
                 pairp(xs.second)) -> {
-                return xaBeWasmShakeOwnData(xs.second.second, refFinal, hasThunks, acc)
+                return xaBeWasmShakeOwnData(xs.second.second, refFinal, hasThunks, dietP, acc)
             }
-            (pairp(x) &&
+            (dietP != null &&
+                pairp(x) &&
                 x.first == 0L &&
                 nth(1L, x) == "rt_wasm_msg_i64ovf" &&
                 !refFinal.containsKey("rt_wasm_msg_i64ovf") &&
                 pairp(xs.second) &&
                 pairp(xs.second.second)) -> {
-                return xaBeWasmShakeOwnData(xs.second.second.second, refFinal, hasThunks, acc)
+                return xaBeWasmShakeOwnData(xs.second.second.second, refFinal, hasThunks, dietP, acc)
+            }
+            (pairp(x) &&
+                x.first == 0L &&
+                (nth(1L, x) == "rt_wasm_ok" ||
+                    nth(1L, x) == "rt_wasm_err" ||
+                    nth(1L, x) == "rt_wasm_msg_bad_try") &&
+                !(refFinal.containsKey(nth(1L, x))) &&
+                pairp(xs.second)) -> {
+                return xaBeWasmShakeOwnData(xs.second.second, refFinal, hasThunks, dietP, acc)
             }
             else -> {
-                return xaBeWasmShakeOwnData(xs.second, refFinal, hasThunks, Pair(x, acc))
+                return xaBeWasmShakeOwnData(xs.second, refFinal, hasThunks, dietP, Pair(x, acc))
             }
         }
     }
@@ -4859,6 +4877,7 @@ private fun xaBeWasmRtNogrowP(nm: Any?): Any? {
         nm == "rt_wasm_wall_ns" ||
         nm == "rt_wasm_oob_trap" ||
         nm == "rt_wasm_stack_trap" ||
+        nm == "rt_wasm_bad_try_trap" ||
         nm == "rt_w1d_vec_writable" ||
         nm == "rt_w1d_in_nursery" ||
         nm == "rt_w1d_hash_seed")

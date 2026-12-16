@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 249 fns, 0 structs | 1 effectful]
+% [Alien pure view (erlang) | 251 fns, 0 structs | 1 effectful]
 -module(alien_mod).
--export([xa_be_wasm_tc_base/0, xa_be_wasm_shadow_lo/0, xa_be_wasm_compact_mem_p/1, xa_be_wasm_shadow_hi/1, xa_be_wasm_outbuf/1, xa_be_wasm_outbuf_cap/1, xa_be_wasm_lasterr/1, xa_be_wasm_scratch/1, xa_be_wasm_data_base/1, xa_be_wasm_ffi_size/1, xa_be_wasm_max_pages/0, xa_be_wasm_g_hp/0, xa_be_wasm_g_hl/0, xa_be_wasm_g_fp/0, xa_be_wasm_g_ssp/0, xa_be_wasm_g_clo/0, xa_be_wasm_g_mvn/0, xa_be_wasm_g_mv/1, xa_be_wasm_g_memlim/0, xa_be_wasm_g_inited/0, xa_be_wasm_g_gc_stress/0, xa_be_wasm_g_gc_stress_count/0, xa_be_wasm_g_act/0, xa_be_wasm_g_imp_rec/0, xa_be_wasm_g_lim/1, xa_be_wasm_g_tsb/0, xa_be_wasm_g_tg_ssp/0, xa_be_wasm_g_tg_state/0, xa_be_wasm_has_tg_p/1, xa_be_wasm_has_imp_p/1, xa_be_wasm_g_pages/1, xa_be_wasm_shadow_soft/0, xa_be_wasm_tc_arena_depth/0, xa_be_wasm_tc_ffi_top/0, xa_be_wasm_tc_cstr_top/0, xa_be_wasm_tc_arena_save/0, xa_be_wasm_host_rec_size/0, xa_be_wasm_msg_oob/0, xa_be_wasm_msg_stk/0, xa_be_wasm_clo_type/0, xa_be_wasm_void_type/0, xa_be_wasm_exit_tag/0, xa_be_wasm_align/2, xa_be_wasm_mput/3, xa_be_wasm_mg/2, xa_be_wasm_acc_append/2, xa_be_wasm_vt/1, xa_be_wasm_tyname/1, xa_be_wasm_res_vts/1, xa_be_wasm_param_vts/2, xa_be_wasm_repeat/3, xa_be_wasm_addr64/3, xa_be_wasm_addr32/3, xa_be_wasm_resolve_body/4, xa_be_wasm_resolve_body_promo/5, xa_be_wasm_intrinsic_sigs/1, xa_be_wasm_rt_sys_routines/0, xa_be_wasm_rt_override_routines/0, xa_be_wasm_op_vars/2, xa_be_wasm_ops_vars/2, xa_be_wasm_op_brefs/2, xa_be_wasm_ops_brefs/2, xa_be_wasm_term_succs/1, xa_be_wasm_vty/2, xa_be_wasm_val_p/2, xa_be_wasm_rt_nogc_p/1, xa_be_wasm_safepoint_p/2, xa_be_wasm_gc_scan_fn/2, xa_be_wasm_gc_scan_blks/6, xa_be_wasm_gc_call/5, xa_be_wasm_gc_scan_insts/6, xa_be_wasm_gc_scan_term/4, xa_be_wasm_fn_name_set/2, xa_be_wasm_gc_summaries/4, xa_be_wasm_mg_list/2, xa_be_wasm_gc_add_callers/3, xa_be_wasm_gc_close/3, xa_be_wasm_gc_complement/3, xa_be_wasm_nogc_set/1, xa_be_wasm_post_uses/2, xa_be_wasm_filter_vals/3, xa_be_wasm_set_del_list/2, xa_be_wasm_set_union/2, xa_be_wasm_dst_names/2, xa_be_wasm_blk_genkill/2, xa_be_wasm_gen_add/3, xa_be_wasm_genkill_loop/6, xa_be_wasm_cfg_info/2, xa_be_wasm_bidx_loop/4, xa_be_wasm_blk_infos/6, xa_be_wasm_names_to_idx/3, xa_be_wasm_set_of/2, xa_be_wasm_live_out/3, xa_be_wasm_live_sweep/4, xa_be_wasm_live_fix/3, xa_be_wasm_across_blk/7, xa_be_wasm_across_all/8, xa_be_wasm_slot_mult/3, xa_be_wasm_assign_slots/4, xa_be_wasm_kconst_word/1, xa_be_wasm_kconst_uses/4, xa_be_wasm_kconst_uses_insts/4, xa_be_wasm_kconst_count/2, xa_be_wasm_static_const_p/2, xa_be_wasm_kconst_map/4, xa_be_wasm_kconst_blks/7, xa_be_wasm_kconst_insts/7, xa_be_wasm_kconst_valtbl/2, xa_be_wasm_alloc_imm_p/1, xa_be_wasm_cold_spill_call_p/2, xa_be_wasm_ssync_step/5, xa_be_wasm_ssync_insts/9, xa_be_wasm_ssync_inter/3, xa_be_wasm_ssync_meet/4, xa_be_wasm_ssync_in/4, xa_be_wasm_ssync_preds/4, xa_be_wasm_ssync_sweep/10, xa_be_wasm_ssync_fix/8, xa_be_wasm_ssync_record/10, xa_be_wasm_ssync_skip_mode/7, xa_be_wasm_ssync_skip/6, xa_be_wasm_rt_helper_routines/0, xa_be_wasm_fidx/2, xa_be_wasm_ld64_specs/0, xa_be_wasm_compact_specs/0, xa_be_wasm_stub_specs/0, xa_be_wasm_buf_append/8, xa_be_wasm_lasterr_append/5, xa_be_wasm_load_clo_index/4, xa_be_wasm_call_vector_body/1, xa_be_wasm_wasi_fd_io/4, xa_be_wasm_sync_memlim/2, xa_be_wasm_sync_lims/2, xa_be_wasm_stub_body/2, xa_be_wasm_chk_body/2, xa_be_wasm_ld64_k_body/2, xa_be_wasm_st64_k_body/2, xa_be_wasm_pro_body/3, xa_be_wasm_pro0_body/2, xa_be_wasm_compact_stub_body/2, xa_be_wasm_fatal_stub_body/3, xa_be_wasm_unwind_arena_to/3, xa_be_wasm_unwind_ffi_to/3, xa_be_wasm_set_cstr_top/3, xa_be_wasm_tg_init/1, xa_be_wasm_tg_upd/2, xa_be_wasm_tg_after_ssp/2, xa_be_wasm_tg_owner_enter/3, xa_be_wasm_tg_owner_exit/3, xa_be_wasm_restore_state_body/1, xa_be_wasm_restore_imp_rec/2, xa_be_wasm_sync_pages_g/2, xa_be_wasm_host_return_body/1, xa_be_wasm_poison_busy_handles/2, xa_be_wasm_reset_state_body/1, xa_be_wasm_thunk_var/4, xa_be_wasm_thunk_body/2, xa_be_wasm_thunk_args/3, xa_be_wasm_thunk_ret/2, xa_be_wasm_rt_ffi_routines/0, xa_be_wasm_gen_fx/2, xa_be_wasm_gen_locals/0, xa_be_wasm_slot_get/3, xa_be_wasm_slot_put/4, xa_be_wasm_q_intern/2, xa_be_wasm_q_intern_list/2, xa_be_wasm_q_intern_all/2, xa_be_wasm_q_pairs/3, xa_be_wasm_q_vector/3, xa_be_wasm_q_atom/2, xa_be_wasm_q_work/4, xa_be_wasm_qbuild/5, xa_be_wasm_init_quotes/4, xa_be_wasm_gen_rt_init/1, xa_be_wasm_init_call_prog/2, xa_be_wasm_init_try/2, xa_be_wasm_init_catch/2, xa_be_wasm_enter_dflt/3, xa_be_wasm_enter/2, xa_be_wasm_leave_mc/2, xa_be_wasm_leave/1, xa_be_wasm_restore_state/3, xa_be_wasm_state_locals/0, xa_be_wasm_gen_main/2, xa_be_wasm_ffi_in/3, xa_be_wasm_ffi_out/3, xa_be_wasm_ffi_err_val/3, xa_be_wasm_push_slots/4, xa_be_wasm_gen_export/2, xa_be_wasm_o/2, xa_be_wasm_helper_guard/5, xa_be_wasm_exit_throw/2, xa_be_wasm_gen_helpers/2, xa_be_wasm_data_pass1/3, xa_be_wasm_data_pass2/5, xa_be_wasm_segments/2, xa_be_wasm_segments_loop/7, xa_be_wasm_drop_n/2, xa_be_wasm_own_data/0, xa_be_wasm_data_lbls/2, xa_be_wasm_reg_air/4, xa_be_wasm_ptypes/2, xa_be_wasm_reg_named/3, xa_be_wasm_lbl_map/3, xa_be_wasm_rt_lbl_map/3, xa_be_wasm_ext_imports/4, xa_be_wasm_type_idx/3, xa_be_wasm_name_by_new/4, xa_be_wasm_names_in_order/4, xa_be_wasm_keep_names/4, xa_be_wasm_debug_name/1, xa_be_wasm_remap_exports/3, xa_be_wasm_remap_idxs/3, xa_be_wasm_export_fidxs/2, xa_be_wasm_thunk_recs/3, xa_be_wasm_stub_recs/3, xa_be_wasm_exports_for/3, xa_be_wasm_entry_name/1, xa_be_wasm_gen_specs/2, xa_be_wasm_exp_specs/2, xa_be_wasm_gen_exports/3, xa_be_wasm_used_fnclos/4, xa_be_wasm_collect_data_refs/2, xa_be_wasm_used_strs/4, xa_be_wasm_data_ref_fix/4, xa_be_wasm_user_data_for/2, xa_be_wasm_user_data/1, xa_be_wasm_rt_data/1, xa_be_wasm_wasi_imports/1, xa_be_wasm_compile_mod_opts_v/13, xa_be_wasm_import_types/3, xa_be_wasm_import_names/2, xa_be_wasm_iota_from/3, xa_be_wasm_g64/1, xa_be_wasm_g32/1, xa_be_wasm_globals/4]).
+-export([xa_be_wasm_tc_base/0, xa_be_wasm_shadow_lo/0, xa_be_wasm_compact_mem_p/1, xa_be_wasm_shadow_hi/1, xa_be_wasm_outbuf/1, xa_be_wasm_outbuf_cap/1, xa_be_wasm_lasterr/1, xa_be_wasm_scratch/1, xa_be_wasm_data_base/1, xa_be_wasm_ffi_size/1, xa_be_wasm_max_pages/0, xa_be_wasm_g_hp/0, xa_be_wasm_g_hl/0, xa_be_wasm_g_fp/0, xa_be_wasm_g_ssp/0, xa_be_wasm_g_clo/0, xa_be_wasm_g_mvn/0, xa_be_wasm_g_mv/1, xa_be_wasm_g_memlim/0, xa_be_wasm_g_inited/0, xa_be_wasm_g_gc_stress/0, xa_be_wasm_g_gc_stress_count/0, xa_be_wasm_g_act/0, xa_be_wasm_g_imp_rec/0, xa_be_wasm_g_lim/1, xa_be_wasm_g_tsb/0, xa_be_wasm_g_tg_ssp/0, xa_be_wasm_g_tg_state/0, xa_be_wasm_has_tg_p/1, xa_be_wasm_has_imp_p/1, xa_be_wasm_g_pages/1, xa_be_wasm_shadow_soft/0, xa_be_wasm_tc_arena_depth/0, xa_be_wasm_tc_ffi_top/0, xa_be_wasm_tc_cstr_top/0, xa_be_wasm_tc_arena_save/0, xa_be_wasm_host_rec_size/0, xa_be_wasm_msg_oob/0, xa_be_wasm_msg_stk/0, xa_be_wasm_msg_bad_try/0, xa_be_wasm_clo_type/0, xa_be_wasm_void_type/0, xa_be_wasm_exit_tag/0, xa_be_wasm_align/2, xa_be_wasm_mput/3, xa_be_wasm_mg/2, xa_be_wasm_acc_append/2, xa_be_wasm_vt/1, xa_be_wasm_tyname/1, xa_be_wasm_res_vts/1, xa_be_wasm_param_vts/2, xa_be_wasm_repeat/3, xa_be_wasm_addr64/3, xa_be_wasm_addr32/3, xa_be_wasm_resolve_body/4, xa_be_wasm_resolve_body_promo/5, xa_be_wasm_intrinsic_sigs/1, xa_be_wasm_rt_sys_routines/0, xa_be_wasm_rt_override_routines/0, xa_be_wasm_op_vars/2, xa_be_wasm_ops_vars/2, xa_be_wasm_op_brefs/2, xa_be_wasm_ops_brefs/2, xa_be_wasm_term_succs/1, xa_be_wasm_vty/2, xa_be_wasm_val_p/2, xa_be_wasm_rt_nogc_p/1, xa_be_wasm_safepoint_p/2, xa_be_wasm_gc_scan_fn/2, xa_be_wasm_gc_scan_blks/6, xa_be_wasm_gc_call/5, xa_be_wasm_gc_scan_insts/6, xa_be_wasm_gc_scan_term/4, xa_be_wasm_fn_name_set/2, xa_be_wasm_gc_summaries/4, xa_be_wasm_mg_list/2, xa_be_wasm_gc_add_callers/3, xa_be_wasm_gc_close/3, xa_be_wasm_gc_complement/3, xa_be_wasm_nogc_set/1, xa_be_wasm_post_uses/2, xa_be_wasm_filter_vals/3, xa_be_wasm_set_del_list/2, xa_be_wasm_set_union/2, xa_be_wasm_dst_names/2, xa_be_wasm_blk_genkill/2, xa_be_wasm_gen_add/3, xa_be_wasm_genkill_loop/6, xa_be_wasm_cfg_info/2, xa_be_wasm_bidx_loop/4, xa_be_wasm_blk_infos/6, xa_be_wasm_names_to_idx/3, xa_be_wasm_set_of/2, xa_be_wasm_live_out/3, xa_be_wasm_live_sweep/4, xa_be_wasm_live_fix/3, xa_be_wasm_across_blk/7, xa_be_wasm_across_all/8, xa_be_wasm_slot_mult/3, xa_be_wasm_assign_slots/4, xa_be_wasm_kconst_word/1, xa_be_wasm_kconst_uses/4, xa_be_wasm_kconst_uses_insts/4, xa_be_wasm_kconst_count/2, xa_be_wasm_static_const_p/2, xa_be_wasm_kconst_map/4, xa_be_wasm_kconst_blks/7, xa_be_wasm_kconst_insts/7, xa_be_wasm_kconst_valtbl/2, xa_be_wasm_alloc_imm_p/1, xa_be_wasm_cold_spill_call_p/2, xa_be_wasm_ssync_step/5, xa_be_wasm_ssync_insts/9, xa_be_wasm_ssync_inter/3, xa_be_wasm_ssync_meet/4, xa_be_wasm_ssync_in/4, xa_be_wasm_ssync_preds/4, xa_be_wasm_ssync_sweep/10, xa_be_wasm_ssync_fix/8, xa_be_wasm_ssync_record/10, xa_be_wasm_ssync_skip_mode/7, xa_be_wasm_ssync_skip/6, xa_be_wasm_rt_helper_routines/0, xa_be_wasm_fidx/2, xa_be_wasm_ld64_specs/0, xa_be_wasm_compact_specs/0, xa_be_wasm_stub_specs/0, xa_be_wasm_buf_append/8, xa_be_wasm_lasterr_append/5, xa_be_wasm_load_clo_index/4, xa_be_wasm_call_vector_body/1, xa_be_wasm_wasi_fd_io/4, xa_be_wasm_sync_memlim/2, xa_be_wasm_sync_lims/2, xa_be_wasm_stub_body/2, xa_be_wasm_chk_body/2, xa_be_wasm_ld64_k_body/2, xa_be_wasm_st64_k_body/2, xa_be_wasm_pro_body/3, xa_be_wasm_pro0_body/2, xa_be_wasm_compact_stub_body/2, xa_be_wasm_fatal_stub_body/3, xa_be_wasm_unwind_arena_to/3, xa_be_wasm_unwind_ffi_to/3, xa_be_wasm_set_cstr_top/3, xa_be_wasm_tg_init/1, xa_be_wasm_tg_upd/2, xa_be_wasm_tg_after_ssp/2, xa_be_wasm_tg_owner_enter/3, xa_be_wasm_tg_owner_exit/3, xa_be_wasm_restore_state_body/1, xa_be_wasm_restore_imp_rec/2, xa_be_wasm_sync_pages_g/2, xa_be_wasm_host_return_body/1, xa_be_wasm_poison_busy_handles/2, xa_be_wasm_reset_state_body/1, xa_be_wasm_thunk_var/4, xa_be_wasm_thunk_body/2, xa_be_wasm_thunk_args/3, xa_be_wasm_thunk_ret/2, xa_be_wasm_rt_ffi_routines/0, xa_be_wasm_gen_fx/2, xa_be_wasm_gen_locals/0, xa_be_wasm_slot_get/3, xa_be_wasm_slot_put/4, xa_be_wasm_q_intern/2, xa_be_wasm_q_intern_list/2, xa_be_wasm_q_intern_all/2, xa_be_wasm_q_pairs/3, xa_be_wasm_q_vector/3, xa_be_wasm_q_atom/2, xa_be_wasm_q_work/4, xa_be_wasm_qbuild/5, xa_be_wasm_init_quotes/4, xa_be_wasm_gen_rt_init/1, xa_be_wasm_init_call_prog/2, xa_be_wasm_init_try/2, xa_be_wasm_init_catch/2, xa_be_wasm_enter_dflt/3, xa_be_wasm_enter/2, xa_be_wasm_leave_mc/2, xa_be_wasm_leave/1, xa_be_wasm_restore_state/3, xa_be_wasm_state_locals/0, xa_be_wasm_gen_main/2, xa_be_wasm_ffi_in/3, xa_be_wasm_ffi_out/3, xa_be_wasm_ffi_err_val/3, xa_be_wasm_push_slots/4, xa_be_wasm_gen_export/2, xa_be_wasm_o/2, xa_be_wasm_helper_guard_ex/6, xa_be_wasm_helper_guard/5, xa_be_wasm_exit_throw/2, xa_be_wasm_gen_helpers/2, xa_be_wasm_data_pass1/3, xa_be_wasm_data_pass2/5, xa_be_wasm_segments/2, xa_be_wasm_segments_loop/7, xa_be_wasm_drop_n/2, xa_be_wasm_own_data/0, xa_be_wasm_data_lbls/2, xa_be_wasm_reg_air/4, xa_be_wasm_ptypes/2, xa_be_wasm_reg_named/3, xa_be_wasm_lbl_map/3, xa_be_wasm_rt_lbl_map/3, xa_be_wasm_ext_imports/4, xa_be_wasm_type_idx/3, xa_be_wasm_name_by_new/4, xa_be_wasm_names_in_order/4, xa_be_wasm_keep_names/4, xa_be_wasm_debug_name/1, xa_be_wasm_remap_exports/3, xa_be_wasm_remap_idxs/3, xa_be_wasm_export_fidxs/2, xa_be_wasm_thunk_recs/3, xa_be_wasm_stub_recs/3, xa_be_wasm_exports_for/3, xa_be_wasm_entry_name/1, xa_be_wasm_gen_specs/2, xa_be_wasm_exp_specs/2, xa_be_wasm_gen_exports/3, xa_be_wasm_used_fnclos/4, xa_be_wasm_collect_data_refs/2, xa_be_wasm_used_strs/4, xa_be_wasm_data_ref_fix/4, xa_be_wasm_user_data_for/2, xa_be_wasm_user_data/1, xa_be_wasm_rt_data/1, xa_be_wasm_wasi_imports/1, xa_be_wasm_compile_mod_opts_v/13, xa_be_wasm_import_types/3, xa_be_wasm_import_names/2, xa_be_wasm_iota_from/3, xa_be_wasm_g64/1, xa_be_wasm_g32/1, xa_be_wasm_globals/4]).
 
 %% Thread-context base address (TC slots of docs/AIR.md Appendix B, 128 KiB).
 xa_be_wasm_tc_base() ->
@@ -207,6 +207,10 @@ xa_be_wasm_msg_oob() ->
 %% Static message reported by rt_wasm_stack_trap when the shadow stack floor is reached.
 xa_be_wasm_msg_stk() ->
     "LispError: Stack overflow\n".
+
+%% Static message reported when `xa-try` receives a non-function argument (matches native x86-64/AArch64).
+xa_be_wasm_msg_bad_try() ->
+    "LispError: xa-try expects a 0-arg function\n".
 
 %% Type index of the uniform closure signature (env i64, argv i32, argc i32) -> i64.
 xa_be_wasm_clo_type() ->
@@ -825,6 +829,49 @@ xa_be_wasm_rt_override_routines() ->
             ]
         ],
         [routine, "rt_print_backtrace", nil, '->', [i64], [attrs, noguard], [ret, 0]],
+        [
+            routine,
+            "rt_fatal_nl",
+            [[msg, val]],
+            '->',
+            nil,
+            [attrs, noguard],
+            [
+                'let*',
+                [[obj, i64, ['-', ['val->i64', msg], 2]], [n, i64, [load, i64, ['i64->ptr', obj], 8]]],
+                [
+                    'if',
+                    ['>', n, 0],
+                    ['if', ['==', [zext, i64, [load, i8, ['i64->ptr', obj], ['+', 15, n]]], 10], [ret]]
+                ],
+                ['call-void', "rt_write_cstr", -3, [data, "rt_d_nl"]],
+                [ret]
+            ]
+        ],
+        [
+            routine,
+            "rt_b_print_err",
+            [[argc, i64], [argv, ptr]],
+            '->',
+            [val],
+            [tailcall, "rt_print_fd", -2, argc, argv]
+        ],
+        [
+            routine,
+            "rt_b_print_err_str",
+            [[s, val]],
+            '->',
+            [val],
+            [
+                'if',
+                ['and', ['==', ['tc-load', sandbox], 2], ['==', ['and', ['tc-load', 'caps-mask'], 1], 0]],
+                ['call-void', "rt_sb_cap_err"]
+            ],
+            ['if', ['!=', ['and', ['val->i64', s], 7], 2], ['call-void', "rt_err_type"]],
+            ['call-void', "rt_write_cstr", -2, s],
+            ['call-void', "rt_write_cstr", -2, [data, "rt_d_nl"]],
+            [ret, s]
+        ],
         [
             routine,
             "rt_fatal_str",
@@ -1980,7 +2027,7 @@ xa_be_wasm_compact_specs() ->
 xa_be_wasm_stub_specs() ->
     xa_append_fast(
         xa_be_wasm_compact_specs(),
-        xa_be_wasm_parse_stubs_str("rt_gc_entry:-:- rt_call_clo:v6p:v rt_call_clo_vec:vv:v rt_b_xa_try:v:v rt_wasm_try_msg:-:v rt_sha256_blocks_shani:666:- rt_crc32c_hw:666:6 rt_wasm_memory_size:-:6 rt_wasm_memory_grow:6:6 rt_wasm_host_write:666:6 rt_wasm_host_read:666:6 rt_wasm_host_exit:6:- rt_wasm_clock_ns:6:6 rt_wasm_wall_ns:-:6 rt_sb_longjmp:6:- rt_jit_invoke_tramp:6666666:v rt_clone_thread:6666:6 rt_lib_run_init_on_tc:6:6 rt_lib_run_trim_gc_on_tc:6:6 rt_wasm_oob_trap:-:- rt_wasm_stack_trap:-:- rt_wasm_reset_state:-:- rt_wasm_restore_state:666666:- rt_wasm_host_return:-:- rt_wasm_reenter_push:-:- rt_wasm_reenter_pop:-:- rt_wasm_sync_memlim:-:- rt_wasm_leaf_cold:3:- rt_wasm_shadow_avail:-:6 ")
+        xa_be_wasm_parse_stubs_str("rt_gc_entry:-:- rt_call_clo:v6p:v rt_call_clo_vec:vv:v rt_b_xa_try:v:v rt_wasm_try_msg:-:v rt_wasm_bad_try_trap:-:- rt_sha256_blocks_shani:666:- rt_crc32c_hw:666:6 rt_wasm_memory_size:-:6 rt_wasm_memory_grow:6:6 rt_wasm_host_write:666:6 rt_wasm_host_read:666:6 rt_wasm_host_exit:6:- rt_wasm_clock_ns:6:6 rt_wasm_wall_ns:-:6 rt_sb_longjmp:6:- rt_jit_invoke_tramp:6666666:v rt_clone_thread:6666:6 rt_lib_run_init_on_tc:6:6 rt_lib_run_trim_gc_on_tc:6:6 rt_wasm_oob_trap:-:- rt_wasm_stack_trap:-:- rt_wasm_reset_state:-:- rt_wasm_restore_state:666666:- rt_wasm_host_return:-:- rt_wasm_reenter_push:-:- rt_wasm_reenter_pop:-:- rt_wasm_sync_memlim:-:- rt_wasm_leaf_cold:3:- rt_wasm_shadow_avail:-:6 ")
     ).
 
 %% Append bytes [lsrc, lsrc+ln) into a capped linear-memory buffer whose i32 length lives at len-addr, optionally NUL-terminating.
@@ -2078,24 +2125,25 @@ xa_be_wasm_stub_body(Nm, Mc) ->
                 true ->
                     xa_be_wasm_asm(
                         nil,
-                        [lget(0), i64(2), op(81), i32((Scr + 56)), mem(40, 2, 0), op(113), nil, lget(2), ret(), end_()]
+                        [lget(0), i64(2), op(81), lget(0), i64(-3), op(81), op(114), i32((Scr + 56)), mem(40, 2, 0), i32(0), op(71), op(113), nil, lget(2), ret(), end_()]
                     );
                 false -> nil
             end,
+            NormFd = xa_be_wasm_asm(nil, [lget(0), i64(3), op(124), i64(1), op(88), nil, i64(2), lset(0), end_()]),
             case al_truthy(Wasi) of
                 true ->
                     xa_be_wasm_wasi_fd_io(
                         Scr,
                         "wasi_fd_write",
                         Mc,
-                        xa_be_wasm_asm(Pre, [xa_be_wasm_acc_append(TryRet)])
+                        xa_be_wasm_asm(Pre, [xa_be_wasm_acc_append(TryRet), xa_be_wasm_acc_append(NormFd)])
                     );
                 false ->
                     [
                         [127],
                         xa_be_wasm_asm(
                             Pre,
-                            [xa_be_wasm_acc_append(TryRet), lget(0), i64(1), op(81), lget(0), i64(2), op(81), op(114), op(69), nil, i64(-9), ret(), end_(), xa_be_wasm_buf_append(xa_be_wasm_outbuf(Mc), xa_be_wasm_outbuf_cap(Mc), Scr, 1, 2, 3, nil), lget(2)]
+                            [xa_be_wasm_acc_append(TryRet), xa_be_wasm_acc_append(NormFd), lget(0), i64(1), op(125), i64(1), op(86), nil, i64(-9), ret(), end_(), xa_be_wasm_buf_append(xa_be_wasm_outbuf(Mc), xa_be_wasm_outbuf_cap(Mc), Scr, 1, 2, 3, nil), lget(2)]
                         )
                     ]
             end
@@ -2147,7 +2195,7 @@ xa_be_wasm_stub_body(Nm, Mc) ->
                     );
                 false -> xa_obj_wasm_i64_const(-5, nil)
             end
-        ]), ("rt_wasm_oob_trap")([nil, xa_be_wasm_fatal_stub_body("rt_wasm_msg_oob", al_len(xa_be_wasm_msg_oob()), Mc)]), ("rt_wasm_stack_trap")([nil, xa_be_wasm_fatal_stub_body("rt_wasm_msg_stk", al_len(xa_be_wasm_msg_stk()), Mc)]), ("rt_wasm_reset_state")([[127, 127], xa_be_wasm_reset_state_body(Mc)]), ("rt_wasm_restore_state")([[127], xa_be_wasm_restore_state_body(Mc)]), ("rt_wasm_host_return")([[127, 127], xa_be_wasm_host_return_body(Mc)]), ("rt_wasm_reenter_push")([[126], xa_be_wasm_reenter_push_body(Mc)]), ("rt_wasm_reenter_pop")([[127, 127], xa_be_wasm_reenter_pop_body(Mc)]), ("rt_wasm_sync_memlim")([
+        ]), ("rt_wasm_oob_trap")([nil, xa_be_wasm_fatal_stub_body("rt_wasm_msg_oob", al_len(xa_be_wasm_msg_oob()), Mc)]), ("rt_wasm_stack_trap")([nil, xa_be_wasm_fatal_stub_body("rt_wasm_msg_stk", al_len(xa_be_wasm_msg_stk()), Mc)]), ("rt_wasm_bad_try_trap")([nil, xa_be_wasm_fatal_stub_body("rt_wasm_msg_bad_try", al_len(xa_be_wasm_msg_bad_try()), Mc)]), ("rt_wasm_reset_state")([[127, 127], xa_be_wasm_reset_state_body(Mc)]), ("rt_wasm_restore_state")([[127], xa_be_wasm_restore_state_body(Mc)]), ("rt_wasm_host_return")([[127, 127], xa_be_wasm_host_return_body(Mc)]), ("rt_wasm_reenter_push")([[126], xa_be_wasm_reenter_push_body(Mc)]), ("rt_wasm_reenter_pop")([[127, 127], xa_be_wasm_reenter_pop_body(Mc)]), ("rt_wasm_sync_memlim")([
             [126],
             xa_be_wasm_asm(
                 nil,
@@ -2171,7 +2219,7 @@ xa_be_wasm_chk_body(Nb, Mc) ->
         nil,
         xa_be_wasm_asm(
             nil,
-            [lget(0), i64(4096), op(125), gget(xa_be_wasm_g_lim(Nb)), op(86), trap_if("rt_wasm_oob_trap", Mc), lget(0), op(167)]
+            [lget(0), i64(4096), op(125), gget(xa_be_wasm_g_lim(Nb)), op(86), trap_if_r("rt_wasm_oob_trap", [127], Mc), lget(0), op(167)]
         )
     ].
 
@@ -2508,10 +2556,7 @@ xa_be_wasm_reset_state_body(Mc) ->
 
 %% Root a variadic tail handoff before calling code that can allocate or enter another closure.
 xa_be_wasm_thunk_var(Info, Rvt, Mc, Acc) ->
-    Fx = al_put(xa_be_wasm_gen_fx(3, 1024), "res", case (Rvt =:= nil orelse Rvt =:= []) of
-    true -> nil;
-    false -> [Rvt]
-end),
+    Fx = al_put(xa_be_wasm_gen_fx(3, 1024), "res", [126]),
     xa_be_wasm_asm(
         Acc,
         [lget(1), xa_be_wasm_addr32("rt_wasm_tail_argv", 0), op(70), nil, xa_be_wasm_pro(Fx, Mc), lget(maps:get("tsb", Fx, nil)), lget(1), lget(2), i32(3), op(116), mcopy(), lget(2), op(173), lget(maps:get("tsb", Fx, nil)), op(173), call(al_nth(0, Info)), xa_be_wasm_epi(Fx, Mc), else_(), lget(2), op(173), lget(1), op(173), call(al_nth(0, Info)), end_()]
@@ -2530,7 +2575,7 @@ xa_be_wasm_thunk_body(Nm, Mc) ->
         false ->
             A0 = xa_be_wasm_asm(
                 nil,
-                [lget(2), i32(N), op(71), nil, lget(0), lget(2), op(173), call_fn("rt_err_arity_clo", Mc), unreach(), end_(), lget(0), gset(xa_be_wasm_g_clo())]
+                [lget(2), i32(N), op(71), nil, lget(0), lget(2), op(173), call_fn("rt_err_arity_clo", Mc), xa_be_wasm_trap_tail([126], Mc), end_(), lget(0), gset(xa_be_wasm_g_clo())]
             ),
             A1 = xa_be_wasm_thunk_args(Ptys, 0, A0),
             case ((not al_truthy(al_nth(4, Info))) andalso
@@ -3112,7 +3157,11 @@ xa_be_wasm_gen_main(Entry, Mc) ->
         [call_fn("__wasm_rt_init", Mc), xa_be_wasm_acc_append(CallEntry), ltee(0), i64(7), op(131), op(80), nil, lget(0), i64(3), op(135), op(167), else_(), i32(0), end_()]
     ),
     Dflt = xa_be_wasm_asm(nil, [i32((Scr + 8)), mem(40, 2, 0)]),
-    A0 = xa_be_wasm_helper_guard(Sv, 127, Body, Dflt, Mc),
+    Edflt = case al_truthy(Wasi) of
+        true -> xa_be_wasm_asm(nil, [i32(1), call_fn("wasi_proc_exit", Mc)]);
+        false -> xa_obj_wasm_i32_const(1, nil)
+    end,
+    A0 = xa_be_wasm_helper_guard_ex(Sv, 127, Body, Dflt, Edflt, Mc),
     case al_truthy(Wasi) of
         true ->
             [
@@ -3287,19 +3336,22 @@ xa_be_wasm_o(Mc, K) ->
 %% runs without try: an Alien error traps and the next host entry recovers through the in-wasm flag, but a host
 %% exception thrown out of an extern-c import leaves its import record, so the host must call alien_wasm_reset() at
 %% top level before reusing the instance (without catch_all that state looks like a legitimate reentrant call).
-xa_be_wasm_helper_guard(Sv, Bt, Body, Dflt, Mc) ->
+xa_be_wasm_helper_guard_ex(Sv, Bt, Body, Dflt, Edflt, Mc) ->
     case al_truthy(xa_be_wasm_o(Mc, "no-eh")) of
         true ->
             xa_be_wasm_asm(
                 nil,
-                [xa_be_wasm_enter_dflt(Dflt, Mc), xa_be_wasm_save_state(Sv, Mc), xa_be_wasm_acc_append(Body), xa_be_wasm_restore_state(Sv, Mc), xa_be_wasm_leave_mc(Mc)]
+                [xa_be_wasm_enter_dflt(Edflt, Mc), xa_be_wasm_save_state(Sv, Mc), xa_be_wasm_acc_append(Body), xa_be_wasm_restore_state(Sv, Mc), xa_be_wasm_leave_mc(Mc)]
             );
         false ->
             xa_be_wasm_asm(
                 nil,
-                [xa_be_wasm_enter_dflt(Dflt, Mc), xa_be_wasm_save_state(Sv, Mc), try_(Bt), xa_be_wasm_acc_append(Body), catch_(xa_be_wasm_exit_tag()), xa_be_wasm_poison_busy_handles(Mc), xa_be_wasm_acc_append(Dflt), catch_all(), xa_be_wasm_poison_busy_handles(Mc), xa_be_wasm_restore_state(Sv, Mc), xa_be_wasm_leave_mc(Mc), rethrow(0), end_(), xa_be_wasm_restore_state(Sv, Mc), xa_be_wasm_leave_mc(Mc)]
+                [xa_be_wasm_enter_dflt(Edflt, Mc), xa_be_wasm_save_state(Sv, Mc), try_(Bt), xa_be_wasm_acc_append(Body), catch_(xa_be_wasm_exit_tag()), xa_be_wasm_poison_busy_handles(Mc), xa_be_wasm_acc_append(Dflt), catch_all(), xa_be_wasm_poison_busy_handles(Mc), xa_be_wasm_restore_state(Sv, Mc), xa_be_wasm_leave_mc(Mc), rethrow(0), end_(), xa_be_wasm_restore_state(Sv, Mc), xa_be_wasm_leave_mc(Mc)]
             )
     end.
+
+xa_be_wasm_helper_guard(Sv, Bt, Body, Dflt, Mc) ->
+    xa_be_wasm_helper_guard_ex(Sv, Bt, Body, Dflt, Dflt, Mc).
 
 %% Leave through the exit tag, or trap with `unreachable` under --wasm-no-eh (which emits no exception handling).
 xa_be_wasm_exit_throw(Mc, Acc) ->
@@ -3622,6 +3674,8 @@ xa_be_wasm_own_data() ->
         [0, "rt_wasm_msg_i64ovf"],
         [48, xa_be_wasm_msg_i64ovf()],
         [49, 1],
+        [0, "rt_wasm_msg_bad_try"],
+        [48, xa_be_wasm_msg_bad_try()],
         [0, "rt_wasm_ok"],
         [48, "ok"],
         [0, "rt_wasm_err"],

@@ -538,7 +538,7 @@ fun xaBeWasmChkStub(nb: Any?): Any? {
 // Turn the i64 address on the stack into a bounds-checked i32 address for an access of nb bytes. Calls the low-index
 // outlined `__wasm_chkN` helper when present, falling back to inline checking for custom widths or unit fixtures.
 fun xaBeWasmChkAddr(nb: Any?, fx: Any?, mc: Any?, acc: Any?): Any? {
-    val snm = xaBeWasmChkStub(nb)
+    val snm = if (xaBeWasmTryNoehP(mc) != null) null else xaBeWasmChkStub(nb)
     val info = if (snm == null) null else xaBeWasmFnInfo(snm, mc)
     if (info != null) {
         return xaObjWasmCall(nth(0L, info), acc)
@@ -642,7 +642,7 @@ fun xaBeWasmAddr(base: Any?, off: Any?, nb: Any?, fx: Any?, mc: Any?, acc: Any?)
 // Fold 1..4096 into a SIMD memarg: a passing biased check proves base did not wrap and fits wasm32.
 fun xaBeWasmVmemAddr(base: Any?, off: Any?, fx: Any?, mc: Any?, acc: Any?): Any? {
     val k = if (xaAirVOpTag(off) == "imm-i") xaAirVOpArg1(off) else 0L
-    val info = xaBeWasmFnInfo("__wasm_chk16_off", mc)
+    val info = if (xaBeWasmTryNoehP(mc) != null) null else xaBeWasmFnInfo("__wasm_chk16_off", mc)
     if (info != null && 1L <= k && k <= 4096L) {
         val r = xaBeWasmOp(base, 126L, null, fx, mc, acc)
         return listOf(xaObjWasmCall(nth(0L, info), xaObjWasmI64Const(4096L - k, r.first)), r.second, k)
@@ -2873,7 +2873,7 @@ private fun xaBeWasmHostLeaveTg(fx: Any?, mc: Any?, acc: Any?): Any? {
 // Lazy `$act == 2` host-import exit: 0 calls and 0 memory accesses on non-reentrant calls when memory.size is unchanged;
 // resyncs memlim on host memory.grow and calls `rt_wasm_host_return` only if a re-entered export trapped (`$act != 2`).
 private fun xaBeWasmHostLeave(mc: Any?, acc: Any?): Any? {
-    return xaBeWasmAsm(
+    val a0 = xaBeWasmAsm(
         acc,
         msize(),
         gget(xaBeWasmGPages(mc)),
@@ -2890,6 +2890,25 @@ private fun xaBeWasmHostLeave(mc: Any?, acc: Any?): Any? {
         i32(1L),
         gset(xaBeWasmGAct())
     )
+    if (xaBeWasmUsesTryP(mc) != null) {
+        val scr = xaBeWasmScratch(mc)
+        val le = xaBeWasmLasterr(mc)
+        return xaBeWasmAsm(
+            a0,
+            i32(scr + 56L),
+            mem(40L, 2L, 0L),
+            `if`(64L),
+            i32(scr + 24L),
+            i32(0L),
+            mem(54L, 2L, 0L),
+            i32(le),
+            i32(0L),
+            mem(58L, 0L, 0L),
+            end()
+        )
+    } else {
+        return a0
+    }
 }
 
 // Lazy host-import entry: set `$act = 2` (2 opcodes, 0 memory traffic); re-entering exports snapshot state lazily via

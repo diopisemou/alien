@@ -6340,9 +6340,7 @@ xa_be_wasm_try_chk(Fx, Mc, Acc) ->
         true -> Acc;
         false ->
             Fnm = maps:get("name", Fx, nil),
-            case ((Fnm =:= "rt_b_xa_try") orelse
-                (Fnm =:= "rt_wasm_try_msg") orelse
-                (is_list(Fnm) andalso (al_len(Fnm) >= 8) andalso al_truthy(string_eq_at(Fnm, 0, "rt_wasm_")))) of
+            case ((Fnm =:= "rt_b_xa_try") orelse (Fnm =:= "rt_wasm_try_msg")) of
                 true -> Acc;
                 false ->
                     xa_be_wasm_asm(
@@ -6356,8 +6354,9 @@ xa_be_wasm_try_chk(Fx, Mc, Acc) ->
             end
     end.
 
-%% Materialize the current `lasterr` buffer (stripping leading `"LispError: "` and trailing `"\n"`) as an Alien string
-%% and clear `lasterr`. Used by `rt_b_xa_try` on caught errors (falls back to `rt_val_empty_str` on OOM).
+%% Materialize the current `lasterr` buffer (stripping leading `"LispError: "` while preserving exact native newline
+%% semantics) as an Alien string and clear `lasterr`. Used by `rt_b_xa_try` on caught errors (falls back to
+%% `rt_val_empty_str` on OOM under both Wasm EH and `--wasm-no-eh`).
 xa_be_wasm_try_msg_body(Mc) ->
     case (not al_truthy(xa_be_wasm_uses_try_p(Mc))) of
         true -> [nil, xa_obj_wasm_i64_const(7, nil)];
@@ -6365,6 +6364,20 @@ xa_be_wasm_try_msg_body(Mc) ->
             Le = xa_be_wasm_lasterr(Mc),
             Scr24 = (xa_be_wasm_scratch(Mc) + 24),
             Scr60 = (xa_be_wasm_scratch(Mc) + 60),
+            AllocStr = case al_truthy(xa_be_wasm_o(Mc, "no-eh")) of
+                true -> xa_be_wasm_asm(nil, lget(0), op(173), call_fn("rt_str_alloc", Mc));
+                false ->
+                    xa_be_wasm_asm(
+                        nil,
+                        try_(126),
+                        lget(0),
+                        op(173),
+                        call_fn("rt_str_alloc", Mc),
+                        catch_(xa_be_wasm_exit_tag()),
+                        i64(0),
+                        end_()
+                    )
+            end,
             [
                 [127, 127, 126],
                 xa_be_wasm_asm(
@@ -6374,25 +6387,6 @@ xa_be_wasm_try_msg_body(Mc) ->
                     lset(0),
                     i32(Le),
                     lset(1),
-                    lget(0),
-                    i32(0),
-                    op(74),
-                    nil,
-                    lget(1),
-                    lget(0),
-                    op(106),
-                    i32(1),
-                    op(107),
-                    mem(45, 0, 0),
-                    i32(10),
-                    op(70),
-                    nil,
-                    lget(0),
-                    i32(1),
-                    op(107),
-                    lset(0),
-                    end_(),
-                    end_(),
                     lget(0),
                     i32(11),
                     op(78),
@@ -6432,9 +6426,7 @@ xa_be_wasm_try_msg_body(Mc) ->
                     lset(0),
                     end_(),
                     end_(),
-                    lget(0),
-                    op(173),
-                    call_fn("rt_str_alloc", Mc),
+                    xa_be_wasm_acc_append(AllocStr),
                     ltee(2),
                     op(80),
                     nil,
@@ -6532,6 +6524,7 @@ xa_be_wasm_xa_try_body(Mc) ->
                 xa_be_wasm_restore_state(Sv, Mc),
                 xa_be_wasm_acc_append(TgRest),
                 xa_be_wasm_slot_put(1, xa_be_wasm_asm(nil, call_fn("rt_wasm_try_msg", Mc)), Fx),
+                xa_be_wasm_acc_append(DecD),
                 xa_be_wasm_slot_put(
                     0,
                     xa_be_wasm_asm(nil, xa_be_wasm_addr64("rt_wasm_err", 0), i64(3), call_fn("rt_intern_buf", Mc)),
@@ -6554,7 +6547,6 @@ xa_be_wasm_xa_try_body(Mc) ->
                             xa_be_wasm_asm(nil, xa_be_wasm_slot_get(0, Fx), i64(0), i64(0), call_fn("rt_call_clo", Mc)),
                             Fx
                         ),
-                        xa_be_wasm_acc_append(DecD),
                         i32(Scr60),
                         mem(40, 2, 0),
                         nil,
@@ -6563,6 +6555,7 @@ xa_be_wasm_xa_try_body(Mc) ->
                         mem(54, 2, 0),
                         xa_be_wasm_acc_append(ErrVec),
                         else_(),
+                        xa_be_wasm_acc_append(DecD),
                         xa_be_wasm_acc_append(OkVec),
                         end_()
                     );
@@ -6578,7 +6571,6 @@ xa_be_wasm_xa_try_body(Mc) ->
                         xa_be_wasm_acc_append(DecD),
                         xa_be_wasm_acc_append(OkVec),
                         catch_(xa_be_wasm_exit_tag()),
-                        xa_be_wasm_acc_append(DecD),
                         xa_be_wasm_acc_append(ErrVec),
                         catch_all(),
                         xa_be_wasm_acc_append(DecD),
@@ -6599,8 +6591,8 @@ xa_be_wasm_xa_try_body(Mc) ->
                     op(82),
                     xa_be_wasm_acc_append(
                         case al_truthy(Noeh) of
-                            true -> xa_be_wasm_asm(nil, nil, call_fn("rt_err_notfn", Mc), i64(7), ret(), end_());
-                            false -> xa_be_wasm_asm(nil, trap_if("rt_err_notfn", Mc))
+                            true -> xa_be_wasm_asm(nil, nil, call_fn("rt_wasm_bad_try_trap", Mc), i64(7), ret(), end_());
+                            false -> xa_be_wasm_asm(nil, trap_if("rt_wasm_bad_try_trap", Mc))
                         end
                     ),
                     xa_be_wasm_pro(Fx, Mc),

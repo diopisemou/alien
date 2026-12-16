@@ -2622,30 +2622,30 @@
   (if (not (xa-be-wasm-try-noeh-p mc))
     acc
     (let ((fnm (get fx "name")))
-      (if (or (equal fnm "rt_b_xa_try") (equal fnm "rt_wasm_try_msg")
-              (and (stringp fnm) (fx>= (len fnm) 8) (string-eq-at fnm 0 "rt_wasm_")))
+      (if (or (equal fnm "rt_b_xa_try") (equal fnm "rt_wasm_try_msg"))
         acc
         (xa-be-wasm-asm acc
           (i32 (+ (xa-be-wasm-scratch mc) 60)) (mem 40 2 0)
           (if 64) (xa-be-wasm-try-ret fx mc) (end))))))
 
-;; Materialize the current `lasterr` buffer (stripping leading `"LispError: "` and trailing `"\n"`) as an Alien string
-;; and clear `lasterr`. Used by `rt_b_xa_try` on caught errors (falls back to `rt_val_empty_str` on OOM).
+;; Materialize the current `lasterr` buffer (stripping leading `"LispError: "` while preserving exact native newline
+;; semantics) as an Alien string and clear `lasterr`. Used by `rt_b_xa_try` on caught errors (falls back to
+;; `rt_val_empty_str` on OOM under both Wasm EH and `--wasm-no-eh`).
 (def xa-be-wasm-try-msg-body (mc)
   (if (not (xa-be-wasm-uses-try-p mc))
     (list nil (xa-obj-wasm-i64-const 7 nil))
-    (let ((le (xa-be-wasm-lasterr mc))
-          (scr24 (+ (xa-be-wasm-scratch mc) 24))
-          (scr60 (+ (xa-be-wasm-scratch mc) 60)))
+    (let* ((le (xa-be-wasm-lasterr mc))
+           (scr24 (+ (xa-be-wasm-scratch mc) 24))
+           (scr60 (+ (xa-be-wasm-scratch mc) 60))
+           (alloc-str (if (xa-be-wasm-o mc "no-eh")
+                        (xa-be-wasm-asm nil (lget 0) (op 173) (call-fn "rt_str_alloc" mc))
+                        (xa-be-wasm-asm nil
+                          (try 126) (lget 0) (op 173) (call-fn "rt_str_alloc" mc)
+                          (catch (xa-be-wasm-exit-tag)) (i64 0) (end)))))
       (list (list 127 127 126)
         (xa-be-wasm-asm nil
           (i32 scr24) (mem 40 2 0) (lset 0)
           (i32 le) (lset 1)
-          (lget 0) (i32 0) (op 74)
-          (if 64)
-          (lget 1) (lget 0) (op 106) (i32 1) (op 107) (mem 45 0 0) (i32 10) (op 70)
-          (if 64) (lget 0) (i32 1) (op 107) (lset 0) (end)
-          (end)
           (lget 0) (i32 11) (op 78)
           (if 64)
           (lget 1) (mem 40 0 0) (i32 1886611788) (op 70)
@@ -2657,7 +2657,7 @@
           (lget 1) (i32 11) (op 106) (lset 1)
           (lget 0) (i32 11) (op 107) (lset 0)
           (end) (end)
-          (lget 0) (op 173) (call-fn "rt_str_alloc" mc) (ltee 2)
+          (xa-be-wasm-acc-append alloc-str) (ltee 2)
           (op 80)
           (if 126)
           (i32 scr60) (i32 0) (mem 54 2 0)
@@ -2701,18 +2701,19 @@
                       (xa-be-wasm-restore-state sv mc)
                       (xa-be-wasm-acc-append tg-rest)
                       (xa-be-wasm-slot-put 1 (xa-be-wasm-asm nil (call-fn "rt_wasm_try_msg" mc)) fx)
+                      (xa-be-wasm-acc-append dec-d)
                       (xa-be-wasm-slot-put 0 (xa-be-wasm-asm nil (xa-be-wasm-addr64 "rt_wasm_err" 0) (i64 3) (call-fn "rt_intern_buf" mc)) fx)
                       (i64 2) (lget (get fx "tsb")) (op 173) (call-fn "rt_b_vec" mc)))
            (core (if noeh
                    (xa-be-wasm-asm nil
                      (i32 scr60) (i32 0) (mem 54 2 0)
                      (xa-be-wasm-slot-put 1 (xa-be-wasm-asm nil (xa-be-wasm-slot-get 0 fx) (i64 0) (i64 0) (call-fn "rt_call_clo" mc)) fx)
-                     (xa-be-wasm-acc-append dec-d)
                      (i32 scr60) (mem 40 2 0)
                      (if 126)
                      (i32 scr60) (i32 0) (mem 54 2 0)
                      (xa-be-wasm-acc-append err-vec)
                      (else)
+                     (xa-be-wasm-acc-append dec-d)
                      (xa-be-wasm-acc-append ok-vec)
                      (end))
                    (xa-be-wasm-asm nil
@@ -2721,7 +2722,6 @@
                      (xa-be-wasm-acc-append dec-d)
                      (xa-be-wasm-acc-append ok-vec)
                      (catch (xa-be-wasm-exit-tag))
-                     (xa-be-wasm-acc-append dec-d)
                      (xa-be-wasm-acc-append err-vec)
                      (catch-all)
                      (xa-be-wasm-acc-append dec-d)
@@ -2734,8 +2734,8 @@
           (lget 0) (i64 7) (op 131) (i64 4) (op 82)
           (xa-be-wasm-acc-append
             (if noeh
-              (xa-be-wasm-asm nil (if 64) (call-fn "rt_err_notfn" mc) (i64 7) (ret) (end))
-              (xa-be-wasm-asm nil (trap-if "rt_err_notfn" mc))))
+              (xa-be-wasm-asm nil (if 64) (call-fn "rt_wasm_bad_try_trap" mc) (i64 7) (ret) (end))
+              (xa-be-wasm-asm nil (trap-if "rt_wasm_bad_try_trap" mc))))
           (xa-be-wasm-pro fx mc)
           (xa-be-wasm-slot-put 0 (xa-obj-wasm-local-get 0 nil) fx)
           (xa-be-wasm-slot-put 1 (xa-obj-wasm-i64-const 7 nil) fx)

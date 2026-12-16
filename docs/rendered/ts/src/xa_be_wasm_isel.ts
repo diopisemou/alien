@@ -466,7 +466,7 @@ export function xaBeWasmChkStub(nb: unknown): unknown {
  * outlined `__wasm_chkN` helper when present, falling back to inline checking for custom widths or unit fixtures.
  */
 export function xaBeWasmChkAddr(nb: unknown, fx: unknown, mc: unknown, acc: unknown): unknown {
-  const snm = xaBeWasmChkStub(nb);
+  const snm = (al_truthy(xaBeWasmTryNoehP(mc)) ? null : xaBeWasmChkStub(nb));
   const info = ((snm === null) ? null : xaBeWasmFnInfo(snm, mc));
   if ((!(info === null))) {
     return xaObjWasmCall(nth(0n, info), acc);
@@ -580,7 +580,7 @@ export function xaBeWasmAddr(base: unknown, off: unknown, nb: unknown, fx: unkno
 /** Fold 1..4096 into a SIMD memarg: a passing biased check proves base did not wrap and fits wasm32. */
 export function xaBeWasmVmemAddr(base: unknown, off: unknown, fx: unknown, mc: unknown, acc: unknown): unknown {
   const k = (al_eq(xaAirVOpTag(off), sym("imm-i")) ? xaAirVOpArg1(off) : 0n);
-  const info = xaBeWasmFnInfo("__wasm_chk16_off", mc);
+  const info = (al_truthy(xaBeWasmTryNoehP(mc)) ? null : xaBeWasmFnInfo("__wasm_chk16_off", mc));
   if (((!(info === null)) && (1n <= k) && (k <= 4096n))) {
     const r = xaBeWasmOp(base, 126n, null, fx, mc, acc);
     return [xaObjWasmCall(nth(0n, info), xaObjWasmI64Const((4096n - k), head(r))), tail(r), k];
@@ -2624,7 +2624,7 @@ function xaBeWasmHostLeaveTg(fx: unknown, mc: unknown, acc: unknown): unknown {
  */
 // local
 function xaBeWasmHostLeave(mc: unknown, acc: unknown): unknown {
-  return xaBeWasmAsm(
+  const a0 = xaBeWasmAsm(
     acc,
     msize(),
     gget(xaBeWasmGPages(mc)),
@@ -2641,6 +2641,25 @@ function xaBeWasmHostLeave(mc: unknown, acc: unknown): unknown {
     i32(1n),
     gset(xaBeWasmGAct())
   );
+  if (al_truthy(xaBeWasmUsesTryP(mc))) {
+    const scr = xaBeWasmScratch(mc);
+    const le = xaBeWasmLasterr(mc);
+    return xaBeWasmAsm(
+      a0,
+      i32((scr + 56n)),
+      mem(40n, 2n, 0n),
+      if_(64n),
+      i32((scr + 24n)),
+      i32(0n),
+      mem(54n, 2n, 0n),
+      i32(le),
+      i32(0n),
+      mem(58n, 0n, 0n),
+      end()
+    );
+  } else {
+    return a0;
+  }
 }
 
 /**
