@@ -496,14 +496,109 @@
                (out (chomp-nl (cadr ex))))
           (if (and (fx= (car ex) 0) (fx> (len out) 0)) out nil)))))
 
-  ;; Removes a temporary session directory safely via rm -rf --, rejecting root and dot targets.
+  ;; Checks whether path s ends with "/." or "/.." dot-traversal components.
+  (def- ends-dot-seg-p ((s str)) -> bool
+    (let ((n (len s)))
+      (or (and (fx>= n 2) (string-eq-at s (fx- n 2) "/."))
+          (and (fx>= n 3) (string-eq-at s (fx- n 3) "/..")))))
+
+  ;; Normalizes raw '/' path segments into a lexical absolute path (collapsing "//", ".", "..").
+  (def- norm-segs-loop ((segs (list str)) (stk (list str))) -> str
+    (if (null segs)
+      (if (null stk) "/" (cat "/" (string-join (reverse stk) "/")))
+      (let ((seg (car segs)))
+        (cond
+          ((or (fx= (len seg) 0) (equal seg ".")) (norm-segs-loop (cdr segs) stk))
+          ((equal seg "..") (norm-segs-loop (cdr segs) (if (null stk) nil (cdr stk))))
+          (t (norm-segs-loop (cdr segs) (cons seg stk)))))))
+
+  ;; Lexically normalizes p to an absolute path without resolving symlinks.
+  (def- norm-abs-path ((p str)) -> (? str) !fs-ro
+    (let ((ap (abs-path p)))
+      (if (null ap)
+        nil
+        (norm-segs-loop (split-slash-loop ap 0 0 (len ap) nil) nil))))
+
+  ;; Returns t iff canonical absolute path p is "/", top-level, or a shared temp root.
+  (def- sys-root-p ((p str)) -> bool
+    (or (fx<= (len p) 1)
+        (equal p "/")
+        (fx< (bytes-find-byte p 1 47) 0)
+        (equal p "/var/tmp")
+        (equal p "/private/tmp")
+        (equal p "/private/var/tmp")
+        (equal p "/dev/shm")
+        (equal p "/run/shm")))
+
+  ;; Returns t iff canonical path a equals canonical path b or is an ancestor of b.
+  (def- anc-or-self-p ((a str) (b str)) -> bool
+    (or (equal a b)
+        (equal a "/")
+        (and (fx< (len a) (len b)) (string-eq-at b 0 a) (fx= (byte b (len a)) 47))))
+
+  ;; Canonicalizes p via readlink -f, returning nil on failure.
+  (def- readlink-f-opt ((p str)) -> (? str) !exec
+    (if (or (fx= (len p) 0) (has-nul-p p 0 (len p)))
+      nil
+      (let* ((ex (sys-exec (list "readlink" "-f" "--" p) ""))
+             (out (chomp-nl (cadr ex))))
+        (if (and (fx= (car ex) 0) (fx> (len out) 0) (fx= (byte out 0) 47)) out nil))))
+
+  ;; Checks whether victim v equals or contains guard g (lexically or via readlink -f).
+  (def- hits-guard-p ((v str) (g (? str))) -> bool !exec
+    (if (or (not (stringp g)) (fx= (len g) 0) (has-nul-p g 0 (len g)))
+      nil
+      (let* ((gt (strip-trail-slash g))
+             (glex (if (fx= (byte gt 0) 47) (norm-segs-loop (split-slash-loop gt 0 0 (len gt) nil) nil) nil))
+             (grp (readlink-f-opt gt)))
+        (or (and (not (null glex)) (anc-or-self-p v glex))
+            (and (not (null grp)) (anc-or-self-p v grp))))))
+
+  ;; Returns t iff canonical path v is a system root or equals/contains $HOME, $TMPDIR, shared temp roots, or cwd.
+  (def- rm-victim-protected-p ((v str)) -> bool (!fs-ro !exec)
+    (let ((wd (sys-getcwd)))
+      (or (sys-root-p v)
+          (hits-guard-p v (getenv "HOME"))
+          (hits-guard-p v (getenv "TMPDIR"))
+          (hits-guard-p v "/tmp")
+          (hits-guard-p v "/var/tmp")
+          (hits-guard-p v "/private/tmp")
+          (hits-guard-p v "/private/var/tmp")
+          (hits-guard-p v "/dev/shm")
+          (hits-guard-p v "/run/shm")
+          (and (stringp wd) (fx> (len wd) 0) (anc-or-self-p v wd)))))
+
+  ;; Removes a temporary session directory safely via rm -rf --, refusing /, top-level dirs, shared temp roots,
+  ;; $HOME, $TMPDIR, cwd, their ancestors, dot traversals, trailing-slash symlinks, and symlinks to system roots.
   (def rm-rf ((p (? str))) -> bool (!fs-ro !exec)
     (if (or (not (stringp p)) (fx= (len p) 0) (has-nul-p p 0 (len p)))
       nil
-      (let ((s (strip-trail-slash p)))
-        (if (or (equal s "/") (equal s ".") (equal s "..") (equal s "/.") (equal s "/.."))
-          nil
-          (fx= (car (sys-exec (list "rm" "-rf" "--" p) "")) 0)))))
+      (let* ((s (strip-trail-slash p))
+             (lex (norm-abs-path s))
+             (lst (sys-lstat s)))
+        (cond
+          ((or (equal s "") (equal s "/") (equal s ".") (equal s "..") (ends-dot-seg-p s)) nil)
+          ((and (not (null lex)) (rm-victim-protected-p lex)) nil)
+          ((null lst)
+           (let ((rp (readlink-f-opt s)))
+             (if (and (not (null rp)) (rm-victim-protected-p rp))
+               nil
+               (fx= (car (sys-exec (list "rm" "-rf" "--" p) "")) 0))))
+          ((fx= (fxand (nth 2 lst) 61440) 40960)
+           (if (fx= (byte p (fx- (len p) 1)) 47)
+             nil
+             (let ((rparent (readlink-f-opt (dirname s)))
+                   (rtgt (readlink-f-opt s)))
+               (if (or (null rparent)
+                       (rm-victim-protected-p (path-join rparent (basename s)))
+                       (and (not (null rtgt)) (sys-root-p rtgt)))
+                 nil
+                 (fx= (car (sys-exec (list "rm" "-rf" "--" p) "")) 0)))))
+          (t
+           (let ((rp (readlink-f-opt s)))
+             (if (or (null rp) (rm-victim-protected-p rp))
+               nil
+               (fx= (car (sys-exec (list "rm" "-rf" "--" p) "")) 0))))))))
 
   ;; Executes argv with optional stdin and returns #(exit-code stdout stderr).
   (def exec-cmd ((argv (list str)) (stdin (? str))) -> (vec any) !exec

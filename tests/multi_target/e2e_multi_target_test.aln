@@ -370,19 +370,19 @@
   (let ((v (sh/getenv "ALIEN_MT_TMPDIR")))
     (if (and (stringp v) (fx> (len v) 0)) v nil)))
 
-;; Return this run's scratch directory: $ALIEN_MT_TMPDIR when set, else a fresh time-suffixed directory under /tmp,
-;; so concurrent runs (and other agents) never share or delete each other's artifacts.
-(def e2e-tmp-dir () -> str (!io !exec)
-  (let ((v (e2e-user-tmp-dir)))
-    (if (null v) (cat "/tmp/alien_e2e_mt_" (str (sys-time-ns))) v)))
-
 ;; Run all Phase 1 (x86-64 Linux live + AArch64 Linux ELF64 .o) and Phase 2 (Apple Mach-O) E2E tests.
 (def xa-cli-main () -> i64 (!io !fs !exec !try)
-  (let* ((tmp (e2e-tmp-dir))
-         (_mk (sys-exec (list "sh" "-c" "rm -rf -- \"$1\" && mkdir -p -- \"$1\"" "sh" tmp) ""))
-         (alien "build/alien")
-         (st0 (cons 0 0)))
-    (print "=== Wave 2 Live Multi-Target E2E Verification ===")
+  (let* ((user-tmp (e2e-user-tmp-dir))
+         (resolved (sh/resolve-scratch-dir user-tmp "alien_e2e_mt")))
+    (if (null resolved)
+      (progn
+        (print-err (cat "[FAIL] refusing unsafe ALIEN_MT_TMPDIR: " (if (null user-tmp) "<mktemp-failed>" user-tmp)))
+        1)
+      (let* ((tmp (car resolved))
+             (own (cdr resolved))
+             (alien "build/alien")
+             (st0 (cons 0 0)))
+        (print "=== Wave 2 Live Multi-Target E2E Verification ===")
 
     ;; --- 1. Rich x86-64 Linux .o + .h + live C host (-O2 -fomit-frame-pointer -pthread) ---
     (let* ((rich-aln (cat tmp "/rich.aln"))
@@ -589,7 +589,7 @@
                         (s/contains (nth 1 r-ur) "RT2_UNIT_CHECKS_OK"))))
            (rc (e2e-summary "e2e_multi_target_test" st16)))
       ;; Keep the artifacts after a failure (or in a caller-chosen $ALIEN_MT_TMPDIR); drop a passing run's own dir.
-      (if (and (fx= rc 0) (null (e2e-user-tmp-dir)))
-        (sys-exec (list "rm" "-rf" "--" tmp) "")
+      (if (and (fx= rc 0) own)
+        (sh/rm-rf tmp)
         nil)
-      rc)))
+      rc)))))

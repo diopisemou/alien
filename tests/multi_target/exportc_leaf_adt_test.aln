@@ -120,11 +120,18 @@
   (let* ((env-build (sh/getenv "BUILD"))
          (build (if (and (stringp env-build) (fx> (len env-build) 0)) env-build "build"))
          (alien (cat (sh/abs-path build) "/alien"))
-         (dir (sh/mktemp-dir "exportc-leaf-adt"))
-         (src (cat dir "/leaf.aln"))
-         (obj (cat dir "/leaf.o"))
-         (airl-src (cat dir "/airl.aln"))
-         (airl (cat dir "/airl.l")))
+         (user-tmp (sh/getenv "ALIEN_MT_TMPDIR"))
+         (resolved (sh/resolve-scratch-dir user-tmp "exportc-leaf-adt")))
+    (if (null resolved)
+      (progn
+        (print-err (cat "[FAIL] refusing unsafe ALIEN_MT_TMPDIR: " (if (null user-tmp) "<mktemp-failed>" user-tmp)))
+        1)
+      (let* ((dir (car resolved))
+             (own (cdr resolved))
+             (src (cat dir "/leaf.aln"))
+             (obj (cat dir "/leaf.o"))
+             (airl-src (cat dir "/airl.aln"))
+             (airl (cat dir "/airl.l")))
     (adt-check "native alien binary present" (sh/file-p alien))
     (write-file src (adt-source))
     (adt-run (list alien "-O2" "--lib" "--out-obj" obj "--file" src))
@@ -163,9 +170,9 @@
              (not (adt-airl-has-call-p text "unknown")))))
     ;; Optional: compile a freestanding C host that times which_direct/ctrl_add1 vs test_direct.
     (adt-live-bench dir obj)
-    (sh/rm-rf dir)
+    (if own (sh/rm-rf dir) nil)
     (print "=== W2C export-c leaf ADT fold checks complete ===")
-    0))
+    0))))
 
 ;; Freestanding C host: fast which_direct & ctrl_add1 call cycles vs the slow test_direct call.
 (def- adt-live-host () -> str

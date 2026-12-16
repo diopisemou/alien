@@ -2790,9 +2790,17 @@
 ;; Main entrypoint: expects optional scratch directory argument.
 (def xa-cli-main () -> i64 (!io !fs !fs-ro !exec)
   (let* ((args (cdr (sys-argv)))
-         (work-dir (if (null args) "/tmp/touch_native_parity_work" (car args)))
-         (_ (run-ok (list "rm" "-rf" work-dir) "clean stale work-dir"))
-         (_ (run-ok (list "mkdir" "-p" work-dir) "mkdir work-dir"))
+         (raw-arg (if (null args) nil (car args)))
+         (resolved (sh/resolve-scratch-dir raw-arg "touch_native_parity_work")))
+    (if (null resolved)
+      (progn
+        (print-err (cat "[FAIL] refusing unsafe scratch directory argument: " (if (null raw-arg) "<mktemp-failed>" raw-arg)))
+        1)
+      (let* ((base-dir (car resolved))
+             (own-dir (cdr resolved))
+             (work-dir (cat base-dir "/parity_run"))
+             (_ (if (sh/exists-p work-dir) (sh/rm-rf work-dir) t))
+             (_ (sh/mkdir-p work-dir))
          (oracle-ambc (cat work-dir "/oracle_ambc"))
          (_ (run-ok (append (list "cc" "-std=c11" "-Wall" "-Wextra" "-Werror" "-O2"
                                   "-Iext/touch/core" "-DAM_ORACLE_MODE_AMBC"
@@ -3069,5 +3077,6 @@
         (check-audit-stress work-dir swiftc kotlinc java-bin)
         (check-ui-store-regressions work-dir swiftc kotlinc java-bin jar-bin)
         (check-dead-runtime-shaking work-dir swiftc kotlinc java-bin)
+        (if own-dir (sh/rm-rf base-dir) nil)
         (print "[PASS] test_native_codegen_parity: ALL GATES PASSED")
-        0))))
+        0))))))

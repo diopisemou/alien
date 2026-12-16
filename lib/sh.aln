@@ -8,7 +8,7 @@
           dirname basename path-join cwd realpath realpath-existing abs-path
           exists-p file-p dir-p exec-p symlink-p file-size
           files-equal-p read-file-or write-atomic
-          mkdir-p rm-rf cp-file copy-tree chmod hardlink
+          mkdir-p rm-rf safe-scratch-dir-p resolve-scratch-dir cp-file copy-tree chmod hardlink
           mktemp-dir mktemp-file with-temp-dir
           sys-which which nproc find-qemu-aarch64 find-lean safe-exe-p find-gnu-time rand-hex
           norm-rc exec-cmd exec-env exec-in-dir exec-timeout
@@ -544,17 +544,21 @@
           (t
            (norm-abs-loop s nxt n (cons seg stk)))))))
 
-  ;; Convert path to a lexically normalized absolute path without requiring it to exist or resolving symlinks.
-  (def (abs-path a) ((path (? str))) -> a !fs-ro
+  ;; Typed internal abs-path helper returning (? str) without gradual boxing.
+  (def- abs-path-opt ((path (? str))) -> (? str) !fs-ro
     (if (and (stringp path) (valid-nonempty-str-p path))
       (if (fx= (at path 0) 47)
-        (gradual (norm-abs-loop path 1 (len path) nil))
+        (norm-abs-loop path 1 (len path) nil)
         (let ((d (cwd)))
           (if (null d)
-            (gradual nil)
+            nil
             (let ((joined (path-join d path)))
-              (gradual (norm-abs-loop joined 1 (len joined) nil))))))
-      (gradual nil)))
+              (norm-abs-loop joined 1 (len joined) nil)))))
+      nil))
+
+  ;; Convert path to a lexically normalized absolute path without requiring it to exist or resolving symlinks.
+  (def (abs-path a) ((path (? str))) -> a !fs-ro
+    (gradual (abs-path-opt path)))
 
   ;; Test whether path exists (following symlinks) using sys-stat with zero subprocess forks.
   (def exists-p ((path (? str))) -> bool !fs-ro
@@ -738,8 +742,39 @@
 
   ;; Tests whether canonical absolute path p is "/" or a top-level directory such as /usr, /home or /tmp.
   (def- root-or-top-level-p ((p str)) -> bool
-    (or (equal p "/")
+    (or (fx<= (len p) 1)
+        (equal p "/")
         (fx< (bytes-find-byte p 1 47) 0)))
+
+  ;; Tests whether canonical absolute path p is a protected system root or shared temp root (/var/tmp, /private/tmp,
+  ;; /private/var/tmp, /dev/shm, /run/shm, /, or any top-level directory).
+  (def- system-root-p ((p str)) -> bool
+    (or (root-or-top-level-p p)
+        (equal p "/var/tmp")
+        (equal p "/private/tmp")
+        (equal p "/private/var/tmp")
+        (equal p "/dev/shm")
+        (equal p "/run/shm")))
+
+  ;; Walk up from absolute lexical path cur until an existing entry is found, resolve it via readlink -f,
+  ;; and reattach the missing suffix segments lexically.
+  (def- canon-walk-up ((cur str) (tail StrList)) -> (? str) (!fs-ro !exec)
+    (let ((rp (realpath-opt cur)))
+      (if (not (null rp))
+        (let ((joined (if (null tail) rp (path-join rp (string-join tail "/")))))
+          (norm-abs-loop joined 1 (len joined) nil))
+        (let ((parent (dirname cur)))
+          (if (equal parent cur)
+            nil
+            (canon-walk-up parent (cons (basename cur) tail)))))))
+
+  ;; Resolve path to a canonical absolute path even when multiple trailing components do not yet exist.
+  (def- canonical-path-opt ((path str)) -> (? str) (!fs-ro !exec)
+    (let ((rp (realpath-opt path)))
+      (if (not (null rp))
+        rp
+        (let ((ap (abs-path-opt path)))
+          (if (null ap) nil (canon-walk-up ap nil))))))
 
   ;; Collects the canonical entries (realpath of the parent + name) of every symlink met along the lexical prefixes
   ;; of absolute path p[0..n), so deleting a symlink that a protected path resolves through is refused too.
@@ -757,31 +792,39 @@
                      acc)))
         (link-entries-loop p nxt n acc2))))
 
-  ;; Protect each location's canonical path and the symlink entries used to reach it. Use missing-leaf canonicalization
-  ;; so a not-yet-created $HOME or $TMPDIR still protects its existing canonical ancestors.
+  ;; Protect each location's canonical path, its lexical absolute fallback, and the symlink entries used to reach it.
+  ;; Use missing-leaf canonicalization so a not-yet-created $HOME or $TMPDIR still protects its ancestors.
   (def- guards-for ((raw (? str)) (acc StrList)) -> StrList (!fs-ro !exec)
     (if (and (stringp raw) (valid-nonempty-str-p raw))
       (let* ((trimmed (strip-trailing-slashes raw))
-             (rp (realpath-opt trimmed))
-             (acc1 (if (null rp) acc (cons rp acc))))
+             (rp (canonical-path-opt trimmed))
+             (acc1 (if (null rp) acc (cons rp acc)))
+             (acc2 (if (fx= (at trimmed 0) 47)
+                     (cons (norm-abs-loop trimmed 1 (len trimmed) nil) acc1)
+                     acc1)))
         (if (fx= (at trimmed 0) 47)
-          (link-entries-loop trimmed 1 (len trimmed) acc1)
-          acc1))
+          (link-entries-loop trimmed 1 (len trimmed) acc2)
+          acc2))
       acc))
 
   ;; Looks up name in an environment map, returning nil when absent.
   (def- env-get ((env EnvMap) (name str)) -> (? str)
     (if (has env name) (get env name) nil))
 
-  ;; Tests whether canonical victim v is / or a top-level dir, or equals/contains $HOME, $TMPDIR, /tmp (their
-  ;; realpaths and any symlink they resolve through), or the cwd.
+  ;; Tests whether canonical victim v is / or a top-level/shared-temp root, or equals/contains $HOME, $TMPDIR,
+  ;; /tmp, /var/tmp, /private/tmp, /private/var/tmp, /dev/shm, /run/shm (their realpaths and symlinks), or the cwd.
   (def- protected-victim-p ((v str) (env EnvMap)) -> bool (!fs-ro !exec)
     (let* ((g1 (guards-for (env-get env "HOME") nil))
            (g2 (guards-for (env-get env "TMPDIR") g1))
            (g3 (guards-for "/tmp" g2))
+           (g4 (guards-for "/var/tmp" g3))
+           (g5 (guards-for "/private/tmp" g4))
+           (g6 (guards-for "/private/var/tmp" g5))
+           (g7 (guards-for "/dev/shm" g6))
+           (g8 (guards-for "/run/shm" g7))
            (cw (cwd))
-           (guards (if (null cw) g3 (cons cw g3))))
-      (or (root-or-top-level-p v)
+           (guards (if (null cw) g8 (cons cw g8))))
+      (or (system-root-p v)
           (protected-guard-loop v guards))))
 
   ;; Tests whether victim v is an ancestor of (or equal to) any non-nil guard path.
@@ -791,8 +834,19 @@
       ((and (stringp (car guards)) (ancestor-or-self-p v (car guards))) t)
       (t (protected-guard-loop v (cdr guards)))))
 
+  ;; Tests whether symlink at trimmed resolves directly to a protected system root (including missing roots like /private/tmp).
+  (def- symlink-to-system-root-p ((trimmed str)) -> bool (!fs-ro !exec)
+    (let* ((rtgt (realpath-opt trimmed))
+           (raw-tgt (sys-readlink trimmed)))
+      (or (and (not (null rtgt)) (system-root-p rtgt))
+          (and (stringp raw-tgt)
+               (fx> (len raw-tgt) 0)
+               (fx= (at raw-tgt 0) 47)
+               (system-root-p (norm-abs-loop raw-tgt 1 (len raw-tgt) nil))))))
+
   ;; Refuse dangerous deletion targets, including ambiguous spellings and existing entries with no canonical path.
-  ;; Protect /, top-level dirs, $HOME, $TMPDIR, /tmp, cwd and their ancestors, including paths through symlinks.
+  ;; Protect /, top-level dirs, /tmp, /var/tmp, /private/tmp, /dev/shm, $HOME, $TMPDIR, cwd and their ancestors,
+  ;; including paths through symlinks and symlinks pointing directly at system roots.
   (def- rm-rf-unsafe-p ((path (? str))) -> bool (!fs-ro !exec)
     (if (and (stringp path) (valid-nonempty-str-p path))
       (let* ((env (getenv-many (list "HOME" "TMPDIR")))
@@ -801,6 +855,7 @@
              (home-trim (if (and (stringp home-raw) (valid-nonempty-str-p home-raw))
                           (strip-trailing-slashes home-raw)
                           nil))
+             (lex (abs-path-opt trimmed))
              (lst (sys-lstat trimmed)))
         (cond
           ((or (equal trimmed "")
@@ -811,26 +866,76 @@
            t)
           ((and (not (null home-trim)) (equal trimmed home-trim))
            t)
+          ((and (not (null lex)) (protected-victim-p lex env))
+           t)
           ((null lst)
-           nil)
+           (let ((canon (canonical-path-opt trimmed)))
+             (and (not (null canon)) (protected-victim-p canon env))))
           ((fx= (fxand (nth 2 lst) 61440) 40960)
            (if (fx= (at path (fx- (len path) 1)) 47)
              t
              (let ((rparent (realpath-opt (dirname trimmed))))
                (or (null rparent)
-                   (protected-victim-p (path-join rparent (basename trimmed)) env)))))
+                   (protected-victim-p (path-join rparent (basename trimmed)) env)
+                   (symlink-to-system-root-p trimmed)))))
           (t
            (let ((rp (realpath-opt trimmed)))
              (or (null rp) (protected-victim-p rp env))))))
       t))
 
   ;; Recursively remove path with rm -rf --, refusing the targets rm-rf-unsafe-p rejects (/, top-level dirs, $HOME,
-  ;; $TMPDIR, /tmp, symlinks they resolve through, the cwd, any ancestor of those, and unresolvable existing paths).
-  ;; Advisory against concurrent renames between the check and the rm.
+  ;; $TMPDIR, /tmp, /var/tmp, /private/tmp, /dev/shm, symlinks to roots or resolved through by protected paths, the
+  ;; cwd, any ancestor of those, and unresolvable existing paths). Advisory against concurrent renames.
   (def rm-rf ((path (? str))) -> bool (!fs-ro !exec)
     (if (or (null path) (rm-rf-unsafe-p path))
       nil
       (fx= (car (sys-exec (list "rm" "-rf" "--" path) "")) 0)))
+
+  ;; Return t iff path is safe to use as a caller-supplied scratch directory (never /, top-level dirs, /tmp,
+  ;; /var/tmp, /private/tmp, /private/var/tmp, /dev/shm, /run/shm, $HOME, $TMPDIR, cwd, their ancestors,
+  ;; symlinks resolving to any protected path, dot traversals, or existing non-directories).
+  (def safe-scratch-dir-p ((path (? str))) -> bool (!fs-ro !exec)
+    (if (and (stringp path) (valid-nonempty-str-p path))
+      (let* ((env (getenv-many (list "HOME" "TMPDIR")))
+             (trimmed (strip-trailing-slashes path))
+             (home-raw (env-get env "HOME"))
+             (home-trim (if (and (stringp home-raw) (valid-nonempty-str-p home-raw))
+                          (strip-trailing-slashes home-raw)
+                          nil))
+             (lex (abs-path-opt trimmed))
+             (canon (canonical-path-opt trimmed)))
+        (cond
+          ((or (equal trimmed "")
+               (equal trimmed "/")
+               (equal trimmed ".")
+               (equal trimmed "..")
+               (ends-with-dot-seg-p trimmed))
+           nil)
+          ((and (not (null home-trim)) (equal trimmed home-trim))
+           nil)
+          ((or (null lex) (protected-victim-p lex env))
+           nil)
+          ((or (null canon) (protected-victim-p canon env))
+           nil)
+          ((and (exists-p trimmed) (not (dir-p trimmed)))
+           nil)
+          ((and (symlink-p trimmed) (not (dir-p trimmed)))
+           nil)
+          (t t)))
+      nil))
+
+  ;; Resolve a scratch directory from an optional caller-supplied path (such as an environment variable).
+  ;; When raw is nil or empty, creates a fresh 0700 mktemp-dir and returns (dir . t) (self-owned, safe to sh/rm-rf).
+  ;; When raw is non-empty, validates it fail-closed with safe-scratch-dir-p, ensures it exists with mkdir-p
+  ;; (never rm -rf), and returns (dir . nil) (caller-owned), or nil if raw is unsafe or cannot be created.
+  (def resolve-scratch-dir ((raw (? str)) (prefix str)) -> (? (pair str bool)) (!fs !exec)
+    (cond
+      ((or (null raw) (equal raw ""))
+       (let ((d (mktemp-dir prefix)))
+         (if (null d) nil (cons d t))))
+      ((and (safe-scratch-dir-p raw) (mkdir-p raw) (dir-p raw))
+       (cons (strip-trailing-slashes raw) nil))
+      (t nil)))
 
   ;; Copy a single file preserving attributes via `cp -p -- src dst`.
   (def cp-file ((src (? str)) (dst (? str))) -> bool !exec

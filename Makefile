@@ -2246,7 +2246,7 @@ clean-cache:
 		case "$$raw" in /*) abs="$$raw";; *) abs="$$cur/$$raw";; esac; \
 		d=$$(CDPATH= cd -P "$$abs" && pwd -P) || continue; \
 		case "$$cur/" in "$$d"/*) echo "[clean-cache] refusing '$$raw': it contains the working tree" >&2; continue;; esac; \
-		if [ "$$d" = "/" ] || [ "$$d" = "$$home" ] || [ "$$d" = "$$cur" ]; then echo "[clean-cache] refusing unsafe cache dir '$$raw'" >&2; continue; fi; \
+		if [ "$$d" = "/" ] || [ "$$d" = "/tmp" ] || [ "$$d" = "/var/tmp" ] || [ "$$d" = "/private/tmp" ] || [ "$$d" = "$$home" ] || [ "$$d" = "$$cur" ]; then echo "[clean-cache] refusing unsafe cache dir '$$raw'" >&2; continue; fi; \
 		if [ -f "$$raw/.alien-cache-marker" ] && [ ! -L "$$raw/.alien-cache-marker" ]; then \
 			if rm -rf -- "$$raw" && [ ! -e "$$raw" ]; then echo "[clean-cache] removed $$raw"; else echo "[clean-cache] failed to remove '$$raw'" >&2; fi; \
 		else echo "[clean-cache] refusing '$$raw': no .alien-cache-marker; remove it manually if it is really a cache" >&2; fi; \
