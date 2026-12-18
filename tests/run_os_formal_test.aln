@@ -26,14 +26,18 @@
 (def- os-lean-modules () -> (list str)
   (list "AlienOSModel" "CapProofs" "FrameProofs" "IpcProofs" "MovePageProofs" "KernelInvariants"))
 
-;; AlienFS Proven Access Lean 4 modules audited separately by `make verify-alienfs` (tests/run_os_access_test.aln).
+;; AlienFS access and journal proofs have dedicated gates in `make verify-alienfs`,
+;; tests/run_os_access_test.aln and tests/run_alienfs_hw_storage_test.aln.
 (def- alienfs-lean-modules () -> (list str)
-  (list "OsAccessExtracted" "OsAccessSafety" "OsAccessObligations" "AlienOsAccessCert"))
+  (list "OsAccessExtracted" "OsAccessSafety" "OsAccessObligations" "AlienOsAccessCert"
+        "OsFsFlashJournalSafety"))
 
 ;; AlienOS boot, package and keystore Lean 4 modules audited separately by `make verify-alienboot`
-;; (tests/run_os_boot_access_test.aln).
+;; (tests/run_os_boot_access_test.aln, run_os_boot_sm_test.aln and run_os_boot_m5_sm_test.aln).
 (def- alienboot-lean-modules () -> (list str)
-  (list "OsBootAccessExtracted" "OsBootAccessSafety" "OsBootAccessObligations" "AlienOsBootCert"))
+  (list "OsBootAccessExtracted" "OsBootAccessSafety" "OsBootAccessObligations" "AlienOsBootCert"
+        "OsBootSmExtracted" "OsBootCtlSafety" "OsBootCommitSafety" "OsKeystoreSafety" "OsInitSafety"
+        "OsBootM5SmExtracted" "OsBootM5Safety"))
 
 ;; HW-HAL Proven Device Access Lean 4 modules audited separately by `make verify-alienhal`
 ;; (tests/run_os_dev_access_test.aln).
@@ -50,14 +54,17 @@
         "OsUiV2SmExtracted" "OsUiV2SmSafety" "AlienOsDesktopEndToEnd"))
 
 ;; AlienNet decision-kernel Lean 4 modules audited separately by `make verify-aliennet`
-;; (tests/run_os_net_access_test.aln, docs/ALIEN-OS-NETWORKING-DESIGN.md Section 3.5).
+;; (tests/run_os_net_access_test.aln and the wireless access, V4 and composition gates).
 (def- aliennet-lean-modules () -> (list str)
   (list "OsNetAccessExtracted" "OsNetAccessSafety" "OsNetAccessObligations" "AlienOsNetCert" "OsNetAccessBridge"
         "OsNetTcpExtracted" "OsNetTcpSafety" "OsNetIpv6Extracted" "OsNetIpv6Safety"
         "OsNetTcpSrvExtracted" "OsNetTcpSrvSafety" "OsNetTlsNativeExtracted" "OsNetTlsNativeSafety"
         "OsNetQuicExtracted" "OsNetQuicSafety" "OsNetH3Extracted" "OsNetH3Safety"
         "OsNetBrowserTabExtracted" "OsNetBrowserTabSafety" "OsNetHardeningSafety"
-        "OsNetFreestandingBridge"))
+        "OsNetFreestandingBridge"
+        "OsNetWlExtracted" "OsNetWlSafety" "OsNetWlObligations" "AlienOsWlCert" "OsNetWlSmSafety"
+        "OsNetWlV4Extracted" "OsNetWlV4Safety" "OsNetWlV4SmSafety"
+        "OsNetWlV4CompExtracted" "OsNetWlV4CompSafety"))
 
 ;; The Whole-OS composed access Lean modules audited by `make verify-os-whole-access`
 ;; (tests/run_os_whole_access_test.aln, docs/ALIEN-OS-PROVEN-ACCESS-COMPOSED-DESIGN.md Section 2.3).
@@ -769,17 +776,16 @@
           (vec "docs/cli-and-tooling.md" (cat m " modules, **" p " public / " tot " total** theorems"))
           (vec "docs/verification-and-security.md"
             (cat "  - **Files:** " m "\n  - **Public Theorems:** " p "\n  - **Total Theorems:** " tot "\n  - **Make Target / Notes:** `make verify-os`"))
-          (vec "README.md" (cat "**" p "** public (**" tot "** total) Layer-0 microkernel proofs"))
-          (vec "README.md" (cat "[" p " Lean proofs](docs/ALIEN-OS-FORMAL.md)"))
+          (vec "README.md" (cat "**" p "** public (**" tot "** total) Layer-0 microkernel proofs ([Formal Proofs](docs/ALIEN-OS-FORMAL.md))"))
           (vec "docs/README.md" (cat "(" p " public / " tot " total theorems"))
           (vec "docs/benchmarks.md" (cat "**" p "** public (`" tot "` total) Init-only Lean 4.36.0 microkernel proofs")))))
 
-;; Extract the AlienOS pillar icon-table row (`7. Operating System (AlienOS)` .. `</tr>`) from `readme`, or "".
+;; Extract the AlienOS pillar icon-table cell (`Operating System (AlienOS)</a>` .. `</td>`) from `readme`, or "".
 (def- readme-os-tile ((readme str)) -> str
-  (let ((i (string-find readme "7. Operating System (AlienOS)" 0)))
+  (let ((i (string-find readme "Operating System (AlienOS)</a>" 0)))
     (if (fx< i 0)
       ""
-      (let ((j (string-find readme "</tr>" i)))
+      (let ((j (string-find readme "</td>" i)))
         (if (fx< j 0) "" (sub readme i j))))))
 
 ;; Parse a positive comma-formatted decimal integer (e.g. "2,127" -> 2127), or -1 on invalid input.
@@ -825,17 +831,17 @@
   (let* ((npub (expected-public-theorems)) (ntot (expected-total-theorems))
          (claims (doc-count-claims npub ntot 6 38))
          (p (str npub))
-         (tile-ok (cat "<tr><td>7. Operating System (AlienOS) <strong>" p "</strong> public Lean proofs</td></tr>"))
+         (tile-ok (cat "<tr><td><a>8. Operating System (AlienOS)</a> <strong>" p "</strong> public Lean proofs</td></tr>"))
          (tile-other (cat "<tr><td>6. Data Warehouse <strong>" p "</strong> public Lean proofs</td></tr>"
-                          "<tr><td>7. Operating System (AlienOS) <strong>209</strong> public Lean proofs</td></tr>"))
-         (tile-foo "<tr><td>7. Operating System (AlienOS) <strong>foo</strong> public Lean proofs</td></tr>")
-         (tile-zero "<tr><td>7. Operating System (AlienOS) <strong>0</strong> public Lean proofs</td></tr>"))
+                          "<tr><td><a>8. Operating System (AlienOS)</a> <strong>209</strong> public Lean proofs</td><td><strong>3,239</strong> public Lean proofs</td></tr>"))
+         (tile-foo "<tr><td><a>8. Operating System (AlienOS)</a> <strong>foo</strong> public Lean proofs</td></tr>")
+         (tile-zero "<tr><td><a>8. Operating System (AlienOS)</a> <strong>0</strong> public Lean proofs</td></tr>"))
     (and (null (doc-count-errs claims (claim-texts claims (map)) nil))
          (fx= (length (doc-count-errs claims (claim-texts (doc-count-claims 209 348 6 34) (map)) nil))
               (length claims))
          (fx= (length (doc-count-errs claims (claim-texts (doc-count-claims npub ntot 6 34) (map)) nil)) 4)
          (readme-os-tile-ok-p tile-ok npub)
-         (readme-os-tile-ok-p "<tr><td>7. Operating System (AlienOS) <strong>2,127</strong> public Lean proofs</td></tr>" npub)
+         (readme-os-tile-ok-p "<tr><td><a>7. Operating System (AlienOS)</a> <strong>2,127</strong> public Lean proofs</td></tr>" npub)
          (not (readme-os-tile-ok-p tile-other npub))
          (not (readme-os-tile-ok-p tile-foo npub))
          (not (readme-os-tile-ok-p tile-zero npub)))))
@@ -857,7 +863,7 @@
          (errs0 (doc-count-errs claims texts nil))
          (errs (if (readme-os-tile-ok-p (get-or texts "README.md" "") npub)
                  errs0
-                 (cons (cat "README.md AlienOS tile must state `<strong>" (str npub) "</strong> public Lean proofs`")
+                 (cons (cat "README.md AlienOS tile must state at least `<strong>" (str npub) "</strong> public Lean proofs`")
                        errs0))))
     (if (null errs)
       (progn (print (cat "[PASS] doc counts: " (str npub) " public / " (str ntot) " total theorems stated in all "
