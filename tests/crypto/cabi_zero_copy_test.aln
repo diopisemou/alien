@@ -243,7 +243,8 @@
                (let* ((d-a1 (a64-disasm-ok (must-run (list oda "-d" a641) "od a641") (cabi-syms) nil))
                       (d-a2 (a64-disasm-ok (must-run (list oda "-d" a642) "od a642") (cabi-syms) nil))
                       (d-aa (a64-disasm-ok (must-run (list oda "-d" aand) "od aand") (cabi-syms) nil))
-                      (d-mc (a64-disasm-ok (must-run (list oda "-d" mac) "od mac") (cabi-syms) t)))
+                      (llvm-od (sh/which "llvm-objdump"))
+                      (d-mc (a64-disasm-ok (must-run (if (null llvm-od) (list oda "-d" mac) (list llvm-od "-d" "--show-all-symbols" mac)) "od mac") (cabi-syms) t)))
                  (chk s3 (and (fx= (len d-a1) 0) (fx= (len d-a2) 0) (fx= (len d-aa) 0) (fx= (len d-mc) 0))
                    "AArch64 linux/android/apple -O1/-O2 entry + fast shims have zero x28/x18/tpidr/svc/TC access"
                    (cat d-a1 " " d-a2 " " d-aa " " d-mc)))))
@@ -1440,7 +1441,7 @@
                    (let* ((dis (must-run (list odx "-d" gs2) "od gs2 cc"))
                           (db (fn-dis dis "rt_aead_chacha20_block_hw"))
                           (dx (fn-dis dis "rt_aead_chacha20_xor_hw")))
-                     (chk st (and (has-sub db "$0x20,%r10") (has-sub dx "$0x20,%r10"))
+                     (chk st (and (or (has-sub db "$0x20,%r10") (has-sub db "$0x20, %r10")) (or (has-sub dx "$0x20,%r10") (has-sub dx "$0x20, %r10")))
                        "x86-64 ChaCha20 block/xor leaves gate legacy pshufb on SSSE3 bit 5 (0x20)" (cat db "\n" dx)))))
              (cf (sh/path-join wd "cc_sse2.c"))
              (ex (sh/path-join wd "cc_sse2"))
