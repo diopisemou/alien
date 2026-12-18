@@ -478124,8 +478124,8 @@ BJ U2 ^ !BJ0 xA8w
 
 ;; Producer string of the compile units.
 (def xa-dw-producer () "Alien compiler (alien -g, DWARF 4 statement lines)")
-;; DWARF language code of the CUs: the start of the user range (0x8000), so consumers treat the source as an
-;; unknown language instead of applying C or assembler conventions.
+;; Wasm keeps the vendor language code. Native units omit DW_AT_language because
+;; LLDB skips function DIEs for an unsupported vendor language.
 (def xa-dw-lang () 32768)
 ;; Initialize a deduplicated `.debug_str` builder `#(str->off chunks-rev next-off)` with the empty string at 0.
 (def xa-dw-strtab-new ()
@@ -478412,7 +478412,7 @@ BJ U2 ^ !BJ0 xA8w
 (def xa-dw-abbrev ()
   (xa-dwc-bytes
     (reverse
-      (list 1 17 1 37 14 19 5 3 14 27 14 17 1 85 23 16 23 0 0
+      (list 1 17 1 37 14 3 14 27 14 17 1 85 23 16 23 0 0
             2 46 0 3 14 58 15 59 15 17 1 18 6 0 0
             3 46 0 3 14 17 1 18 6 0 0
             4 46 1 3 14 58 15 59 15 17 1 18 6 64 24 0 0
@@ -478646,7 +478646,7 @@ BJ U2 ^ !BJ0 xA8w
   (let* ((sp0 (xa-dw-strtab-add (xa-dw-producer) st))
          (sp1 (xa-dw-strtab-add name (cdr sp0)))
          (sp2 (xa-dw-strtab-add comp-dir (cdr sp1)))
-         (cu (xa-dw-join (list (xa-dw-u8 1) (xa-dw-u32 (car sp0)) (xa-dw-u16 (xa-dw-lang)) (xa-dw-u32 (car sp1))
+         (cu (xa-dw-join (list (xa-dw-u8 1) (xa-dw-u32 (car sp0)) (xa-dw-u32 (car sp1))
                                (xa-dw-u32 (car sp2)) (xa-dw-u64 0) (xa-dw-u32 ranges-off) (xa-dw-u32 line-off))))
          (pm (if (vecp extra) (at extra 0) nil))
          (vm (if (vecp extra) (at extra 1) nil))
@@ -479536,8 +479536,8 @@ BJ U2 ^ !BJ0 xA8w
          (sp1 (xa-dw-strtab-add name (cdr sp0)))
          (sp2 (xa-dw-strtab-add comp-dir (cdr sp1)))
          (cu-base (fx+ base 11))
-         (lowpc (fx+ cu-base 15))
-         (cu (xa-dw-join (list (xa-dw-u8 1) (xa-dw-u32 (car sp0)) (xa-dw-u16 (xa-dw-lang)) (xa-dw-u32 (car sp1))
+         (lowpc (fx+ cu-base 13))
+         (cu (xa-dw-join (list (xa-dw-u8 1) (xa-dw-u32 (car sp0)) (xa-dw-u32 (car sp1))
                                (xa-dw-u32 (car sp2)) (xa-dw-u64 0) (xa-dw-u32 ranges-off) (xa-dw-u32 line-off))))
          (pm (if (vecp uext) (at uext 0) nil))
          (vm (if (vecp uext) (at uext 1) nil))
@@ -479569,8 +479569,8 @@ BJ U2 ^ !BJ0 xA8w
          (hdr (xa-dw-join (list (xa-dw-u16 4) (xa-dw-u32 0) (xa-dw-u8 8))))
          (head-rels (list (list (fx+ base 6) 10 'abbrev 0)
                           (list (fx+ cu-base 1) 10 'str (car sp0))
-                          (list (fx+ cu-base 7) 10 'str (car sp1))
-                          (list (fx+ cu-base 11) 10 'str (car sp2))
+                          (list (fx+ cu-base 5) 10 'str (car sp1))
+                          (list (fx+ cu-base 9) 10 'str (car sp2))
                           (list lowpc 1 'text 0)
                           (list (fx+ lowpc 8) 10 'ranges ranges-off)
                           (list (fx+ lowpc 12) 10 'line line-off))))
@@ -480017,7 +480017,7 @@ BJ U2 ^ !BJ0 xA8w
   (let* ((sp0 (xa-dw-strtab-add (xa-dw-producer) st))
          (sp1 (xa-dw-strtab-add name (cdr sp0)))
          (sp2 (xa-dw-strtab-add comp-dir (cdr sp1)))
-         (cu (xa-dw-join (list (xa-dw-u8 1) (xa-dw-u32 (car sp0)) (xa-dw-u16 (xa-dw-lang)) (xa-dw-u32 (car sp1))
+         (cu (xa-dw-join (list (xa-dw-u8 1) (xa-dw-u32 (car sp0)) (xa-dw-u32 (car sp1))
                                (xa-dw-u32 (car sp2)) (xa-dw-u64 0) (xa-dw-u32 ranges-off) (xa-dw-u32 line-off))))
          (pm (if (vecp uext) (at uext 0) nil))
          (vm (if (vecp uext) (at uext 1) nil))

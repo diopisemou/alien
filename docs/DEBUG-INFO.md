@@ -75,9 +75,9 @@ their source names. A dozen routines built by generator helpers, and all runtime
 absent, map to the pseudo file `<alien-runtime>` line 1. Every code byte therefore has a line: `perf` gives up on
 source lines for a whole binary after a run of addresses without one.
 
-The compile unit language is `DW_LANG_lo_user` (`0x8000`), so consumers treat Alien as an unknown language (gdb
-reports `source language minimal`) instead of applying C or assembler rules. Breakpoints work by `file:line` and by
-name: `break c-level`, `break a-level.lambda0`, and `break 'geo/area'` (quote names that contain `/`).
+Native compile units omit `DW_AT_language` so LLDB can read function and local variable information without an Alien
+language plugin. WebAssembly keeps `DW_LANG_lo_user` (`0x8000`). Breakpoints work by `file:line` and by name,
+including `break c-level`, `break a-level.lambda0`, and `break 'geo/area'` (quote names that contain `/`).
 
 ## 2. Statement-Level Lines
 
