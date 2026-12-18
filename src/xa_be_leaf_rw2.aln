@@ -1312,7 +1312,7 @@
       (get bigs (str (nth 1 a0))) nil)))
 
 ;; Signed 64-bit two's-complement word `(imm-i s64)` of integer `v` in `[-2^63, 2^64 - 1]`.
-(def- xa-be-leaf-rw-r5u64a-imm (v) (xa-air-iop (car (xa-be-leaf-iv-word v))))
+(def xa-be-leaf-rw-r5u64a-imm (v) (xa-air-iop (car (xa-be-leaf-iv-word v))))
 
 ;; True when `v` is an exact static `u64` constant in `[0, 2^64 - 1]`.
 (def- xa-be-leaf-rw-r5u64a-uconst (ref n)

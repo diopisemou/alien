@@ -146,7 +146,7 @@
         ((eq (car (car os)) 'sw-arm) (xa-be-leaf-rw-us-ops st dm bn ins zid sk sv (xa-append-fast (cdr (cdr (car os))) (cdr os)) d))
         (t (xa-be-leaf-rw-us-ops st dm bn ins zid sk sv (cdr os) d))))
 ;; Update `(usm . sb)` for `d0`-having instruction list `is` in block `bn` (`d = +1` add, `d = -1` remove; never 0-dst).
-(def- xa-be-leaf-rw-us-insts (st dm bn is d)
+(def xa-be-leaf-rw-us-insts (st dm bn is d)
   (if (null is) st (let* ((ins (car is)) (d0 (xa-be-leaf-rw-d0 ins)))
       (xa-be-leaf-rw-us-insts (xa-be-leaf-rw-us-ops st dm bn ins 0 (cat "D:" d0) (list bn 'inst ins) (xa-air-inst-args ins) d)
         dm bn (cdr is) d))))
@@ -649,7 +649,7 @@
 (def xa-be-leaf-rw-prune (ref)
   (let* ((seen (xa-be-leaf-rw-reach ref (list (car (get ref "order"))) (map)))
          (dead (xa-be-leaf-rw-unseen (get ref "order") seen nil))) (xa-be-leaf-rw-rm-blks ref dead)))
-(def- xa-be-leaf-rw-reach (ref wl seen)
+(def xa-be-leaf-rw-reach (ref wl seen)
   (cond ((null wl) seen) ((has seen (car wl)) (xa-be-leaf-rw-reach ref (cdr wl) seen)) (t (xa-be-leaf-rw-reach ref
          (xa-be-leaf-rw-ref-names (xa-be-leaf-iv-term-refs (xa-be-leaf-rb-term (xa-be-leaf-rw-blk ref (car wl)))) (cdr wl))
          (put seen (car wl) t)))))

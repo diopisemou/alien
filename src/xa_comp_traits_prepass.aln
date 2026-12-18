@@ -1503,7 +1503,7 @@
   (if (null bnds) (reverse acc) (xa-cap-let-names (cdr bnds) (cons (xa-mac-bnd-var (car bnds)) acc))))
 
 ;; Queues `let*` initializer RHSs with incrementally shadowed lexical scope for static capability checking.
-(def- xa-cap-push-letstar (bnds bnd stk)
+(def xa-cap-push-letstar (bnds bnd stk)
   (if (null bnds)
     (cons bnd stk)
     (let* ((b (car bnds))

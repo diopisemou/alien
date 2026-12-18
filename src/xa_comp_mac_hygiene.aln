@@ -279,7 +279,7 @@
         (xa-mod-prescan-mod-exptyps (cdr forms) acc)))))
 
 ;; Non-throwing option scan for `(import mod ...)` returning `(has-as has-only onlyset)` for field-type hints.
-(def- xa-mod-scan-imp-opts (opts hasas hasonly onlyset)
+(def xa-mod-scan-imp-opts (opts hasas hasonly onlyset)
   (if (null (pairp opts))
     (list hasas hasonly onlyset)
     (let ((kw (car opts)))
@@ -1320,7 +1320,7 @@
           (t (xa-mfl-list (cdr cl) fl rvfl (xa-mtp-pat-syms (list (car cl)) lex) fv acc)))))))
 
 ;; Adds one bare or typed binder `(x T)` into `lex`, skipping `_` and `&rest`.
-(def- xa-mfl-bind-sym (p lex)
+(def xa-mfl-bind-sym (p lex)
   (let ((s (if (pairp p) (car p) p)))
     (if (and (symbolp s) (not (null s)))
       (let ((sn (string-downcase (str s))))
@@ -1328,7 +1328,7 @@
       lex)))
 
 ;; Adds parameter names (bare symbols, typed `(name T)` pairs, or dotted rest tails) into `lex`.
-(def- xa-mfl-add-params (ps lex)
+(def xa-mfl-add-params (ps lex)
   (cond
     ((null ps) lex)
     ((symbolp ps) (xa-mfl-bind-sym ps lex))
@@ -1336,7 +1336,7 @@
     (t (xa-mfl-add-params (cdr ps) (xa-mfl-bind-sym (car ps) lex)))))
 
 ;; Adds `let`/`let*`/`par-let` binding variable names into `lex`.
-(def- xa-mfl-add-bnds (bnds lex)
+(def xa-mfl-add-bnds (bnds lex)
   (if (null (pairp bnds))
     lex
     (let ((b (car bnds)))
@@ -1392,7 +1392,7 @@
            (xa-mfl-sub (car args) (and fl (xa-mfl-name-in-p s fv)) rvfl lex fv acc)))))))
 
 ;; Pushes every element of a sub-pattern list (including an improper dotted tail, stopping at an unquote hole) onto `stk`.
-(def- xa-mfl-push-pat-list (xs stk)
+(def xa-mfl-push-pat-list (xs stk)
   (cond
     ((null xs) stk)
     ((xa-mtp-hole-p xs) stk)
@@ -2237,7 +2237,7 @@
 
 ;; Variables an opaque (hole-carrying) pattern may bind: every binder symbol (including record pun `(:k)`,
 ;; `(: pat T)`, and `(:k :opt pat [dflt])`) except constructor heads, quoted data, `_`, `t`, and `nil`.
-(def- xa-mtp-pat-syms (stk sc)
+(def xa-mtp-pat-syms (stk sc)
   (cond
     ((null stk) sc)
     ((symbolp (car stk))

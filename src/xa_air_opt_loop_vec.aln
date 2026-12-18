@@ -87,7 +87,7 @@
     (t nil)))
 
 ;; True when integer `x` appears in list `xs`.
-(def- xa-air-opt-lv-mem-i64-p ((x i64) xs)
+(def xa-air-opt-lv-mem-i64-p ((x i64) xs)
   (cond
     ((null xs) nil)
     ((fx= x (car xs)) t)
@@ -865,7 +865,7 @@
 ;; Recognizes an elementwise map loop (`f64-vec`, `f32-vec`, `i64-vec`, `i32-vec`, or `u8-vec`, either 1-block pure
 ;; store or `pwf`-guarded FBIP loop) whose single store runs on every iteration: returns `#(ety kind sc lanes dst-op
 ;; dst-idx pwf-idx expr)` or nil.
-(def- xa-air-opt-lv-match-map (lp iv fx)
+(def xa-air-opt-lv-match-map (lp iv fx)
   (let* ((blocks (vec-ref fx 0)) (bids (vec-ref lp 2)) (st0 (xa-air-opt-lv-find-storex bids blocks nil))
          (st (if (null st0) (xa-air-opt-lv-find-hot-storex bids blocks nil) st0)))
     (if (null st) nil
@@ -2806,7 +2806,7 @@
 
 ;; Arm preheader prep for `i32t`: broadcasts each materialized scalar and, when `has-iv-p`, builds `[0..w-1]`
 ;; via save/store/load/restore on the verified-writable, in-bounds `mdst[0..w-1]`. Returns `((ramp . vscs) . ms)`.
-(def- xa-air-opt-lv-i32t-prep (scs has-iv mdst (w i64) vty ms fx)
+(def xa-air-opt-lv-i32t-prep (scs has-iv mdst (w i64) vty ms fx)
   (let* ((bc (xa-air-opt-lv-fused-bcast scs vty ms fx nil)) (vscs (car bc)) (ms0 (cdr bc)))
     (if (not has-iv) (cons (cons nil vscs) ms0)
       (let* ((sv (xa-air-opt-loop-emit ms0 "lv_rs" vty "v.load" (list (list 'imm-type vty) mdst (list 'imm-i 11)) fx))

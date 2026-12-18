@@ -13,7 +13,7 @@
 (def xa-air-ipa-loop-opt-p (fn)
   (xa-air-opt-licm-tag-p (xa-air-fn-attrs fn) "loop-opt"))
 ;; True when any block of `blocks` from `b` carries a `handler` attribute.
-(def- xa-air-ipa-has-handler-p (blocks (b i64) (nb i64))
+(def xa-air-ipa-has-handler-p (blocks (b i64) (nb i64))
   (cond
     ((fx>= b nb) nil)
     ((xa-air-v-has-attr-p (xa-air-blk-attrs (vec-ref blocks b)) "handler") t)
@@ -110,7 +110,7 @@
          (xa-air-ipa-val-caps-ok-p (cdr ops) vt)
          nil)))))
 ;; True when every operand of `ops` has type `val` in `vt`.
-(def- xa-air-ipa-ops-all-val-p (ops vt)
+(def xa-air-ipa-ops-all-val-p (ops vt)
   (cond
     ((null ops) t)
     (t
@@ -184,7 +184,7 @@
           (xa-air-ipa-add-inc-ops (cons (nth 2 op) (cdr ops)) inc))
          (t (xa-air-ipa-add-inc-ops (cdr ops) inc)))))))
 ;; Collects all incoming edge argument lists per block name across `blocks`.
-(def- xa-air-ipa-collect-inc (blocks (b i64) (nb i64) inc)
+(def xa-air-ipa-collect-inc (blocks (b i64) (nb i64) inc)
   (if (fx>= b nb)
     inc
     (let ((term (xa-air-blk-term (vec-ref blocks b))))

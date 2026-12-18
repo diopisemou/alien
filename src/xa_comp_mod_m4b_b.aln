@@ -2057,7 +2057,7 @@
      (xa-air-pwf-ptw-ops-hit-blk-p (cons (nth 2 (car ops)) (cdr ops)) b0n))
     (t (xa-air-pwf-ptw-ops-hit-blk-p (cdr ops) b0n))))
 ;; Push vector elements `i..n-1` of a static `mod-data` payload onto worklist `wl`.
-(def- xa-air-pwf-ptw-esc-push-vec (v (i i64) (n i64) wl)
+(def xa-air-pwf-ptw-esc-push-vec (v (i i64) (n i64) wl)
   (if (fx>= i n) wl
     (xa-air-pwf-ptw-esc-push-vec v (fx+ i 1) n (cons (vec-ref v i) wl))))
 ;; Tail-recursive worklist scan marking any symbol/string inside a static `mod-data` payload as escaped.

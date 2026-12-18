@@ -766,10 +766,10 @@
          (mrm (xa-modrm 3 (xa-reg-lo gpr) (xa-reg-lo xmm))))
     (cons (xa-pk5 242 rex 15 44 mrm) acc)))
 ;; Compose 3-byte VEX byte 1 (~R<<7 | ~X=1<<6 | ~B<<5 | mmmmm) with no SIB index extension.
-(def- xa-vex-b1 (r b m5)
+(def xa-vex-b1 (r b m5)
   (fxor (fxor (fxshl (fx- 1 r) 7) 64) (fxor (fxshl (fx- 1 b) 5) m5)))
 ;; Compose 3-byte VEX byte 2 (W<<7 | ~vvvv<<3 | L<<2 | pp) for AVX/AVX2/FMA.
-(def- xa-vex-b2-pp (w vreg l pp)
+(def xa-vex-b2-pp (w vreg l pp)
   (fxor (fxshl w 7) (fxor (fxshl (fx- 15 (fxand vreg 15)) 3) (fxor (fxshl l 2) pp))))
 ;; Compose 3-byte VEX byte 2 with fixed pp=0x66 (1) for double-precision AVX/FMA ops.
 (def- xa-vex-b2 (w vreg) (xa-vex-b2-pp w vreg 1 1))
