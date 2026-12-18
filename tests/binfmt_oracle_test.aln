@@ -653,6 +653,16 @@
 (def- sample-c-src () -> str
   "#include <stdio.h>\nint fib(int n) {\n  if (n <= 1) return n;\n  return fib(n - 1) + fib(n - 2);\n}\nint main(void) {\n  printf(\"%d\\n\", fib(8));\n  return 0;\n}\n")
 
+;; The GNU extension uses .zdebug_line. In ELF compression the name stays
+;; .debug_line and readelf -W -S prints C in the flags column after entry size.
+(def- compressed-lines? ((lines (list str))) -> bool
+  (if (null lines) nil
+    (let ((fields (split-ws (after-str (car lines) "]"))))
+      (if (and (fx>= (length fields) 7)
+               (or (equal (car fields) ".zdebug_line")
+                   (and (equal (car fields) ".debug_line") (s/contains (nth 6 fields) "C"))))
+        t (compressed-lines? (cdr lines))))))
+
 ;; Run the full differential oracle across all real binaries.
 (def main () -> str (!io !fs !exec)
   (let ((readelf (sh/which "readelf"))
@@ -721,11 +731,10 @@
                              (exec-out (list readelf "-W" "-S" "/usr/bin/gofmt")) (cons nil "")))
                   (gz (sh/path-join td "prog_gz"))
                   (f13 (cond
-                         ((and (car go-secs) (or (s/contains (cdr go-secs) " .debug_line ")
-                                                  (s/contains (cdr go-secs) " .zdebug_line ")))
+                         ((and (car go-secs) (compressed-lines? (s/split-lines (cdr go-secs))))
                           (verify-debug-binary addr2line nm-bin "gofmt-compressed-dwarf" "/usr/bin/gofmt" f12))
                          ((null gcc)
-                          (progn (print "[SKIP] compressed DWARF: no debug gofmt or gcc") f12))
+                          (progn (print "[SKIP] compressed DWARF: no compressed gofmt or gcc") f12))
                          ((car (exec-out (list gcc "-gdwarf-4" "-gz=zlib" "-O0" c-p "-o" gz)))
                           (verify-debug-binary addr2line nm-bin "gcc-compressed-dwarf" gz f12))
                          (t (cons "compressed DWARF fixture build failed" f12))))

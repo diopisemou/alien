@@ -1293,15 +1293,16 @@
           (vec wasm "(boot-p (json/json-null-p st))")
           (vec wasm "(t (with-arena (step-request (ffi-read-str in-ptr in-len) out-buf out-cap)))")
           (vec wasm "(sh/os-exec-cmd (if boot-p (k/os-boot) st) cmd)")
-          (vec "examples/alien_os/os_shell.aln" "((and (equal cmd \"reset\") (fx= na 0)) (let ((st0 (k/os-boot))) (cap/os-cap-carry-reset st st0)))")
+          (vec "examples/alien_os/os_shell.aln" "((and (equal cmd \"reset\") (fx= na 0)) (cap/os-cap-carry-reset st (k/os-boot)))")
           (vec demo "const req = state === null ? { cmd } : { state, cmd };")
           (vec demo "alien_wasm_reset(); recovered = true; } } catch { recovered = false; } if (!recovered) { freeOk = false; poisoned.add(exp); } throw new WasmTrapError(err, recovered);")
           (vec live "(let ((st (ffi-state-get))) (if (null st) (svc/os-service-new) st))")
           (vec live "(if (fx>= st 0) (progn (ffi-state-set (at r 0)) st) st)")
           (vec "lib/os_service.aln" "((os-service-booted-p svc) (vec svc -6 \"\"))")
           (vec be "(list \"alien_wasm_reset\" nil nil nil (xa-be-wasm-asm nil (i64 0) (gset (xa-be-wasm-g-imp-rec)) (call-fn \"rt_wasm_reset_state\" mc)))")
-          (vec be "(gget (xa-be-wasm-g-imp-rec)) (op 80) (if 64) (i64 (xa-be-wasm-shadow-hi mc)) (gset (xa-be-wasm-g-ssp)) (i64 0) (gset (xa-be-wasm-g-fp)) (xa-be-wasm-unwind-arena-to zero mc) (xa-be-wasm-unwind-ffi-to zero mc) (xa-be-wasm-set-cstr-top zero) (else) (xa-be-wasm-restore-imp-rec mc) (end) (xa-be-wasm-poison-busy-handles mc) (i32 0) (gset (xa-be-wasm-g-act))")
-          (vec be "(gget (xa-be-wasm-g-imp-rec)) (op 167) (lset 0) (lget 0) (op 173) (gset (xa-be-wasm-g-ssp)) (lget 0) (mem 41 3 8) (gset (xa-be-wasm-g-fp)) (xa-be-wasm-unwind-arena-to (xa-obj-wasm-mem 41 3 16 rec) mc) (xa-be-wasm-unwind-ffi-to (xa-obj-wasm-mem 41 3 24 rec) mc) (xa-be-wasm-set-cstr-top (xa-obj-wasm-mem 41 3 32 rec))")
+          ;; T38 projects the reset path onto the shadow stack, arena, FFI, C-string and activation fields.
+          (vec be "(def- xa-be-wasm-reset-state-body (mc) (let* ((zero (xa-obj-wasm-i64-const 0 nil)) (try-clr (if (xa-be-wasm-uses-try-p mc) (xa-be-wasm-asm nil (i32 (+ (xa-be-wasm-scratch mc) 56)) (i32 0) (mem 54 2 0) (i32 (+ (xa-be-wasm-scratch mc) 60)) (i32 0) (mem 54 2 0) (i32 (+ (xa-be-wasm-scratch mc) 72)) (i64 0) (mem 55 3 0)) nil)) (idle (xa-be-wasm-asm nil (i64 (xa-be-wasm-shadow-hi mc)) (gset (xa-be-wasm-g-ssp)) (i64 0) (gset (xa-be-wasm-g-fp)) (i32 0) (gset (xa-be-wasm-g-tsb)) (xa-be-wasm-unwind-arena-to zero mc) (xa-be-wasm-unwind-ffi-to zero mc) (xa-be-wasm-set-cstr-top zero mc) (xa-be-wasm-acc-append (let ((oi (xa-be-wasm-fn-info \"rt_otel_wasm_idle_exit\" mc))) (if (null oi) nil (xa-be-wasm-asm nil (i64 (xa-be-wasm-tc-base)) (call (nth 0 oi)))))))) (core (if (xa-be-wasm-has-imp-p mc) (xa-be-wasm-asm nil (gget (xa-be-wasm-g-imp-rec)) (op 80) (if 64) (xa-be-wasm-acc-append idle) (else) (xa-be-wasm-restore-imp-rec mc) (end)) idle))) (xa-be-wasm-asm core (xa-be-wasm-clear-tg mc) (xa-be-wasm-acc-append try-clr) (xa-be-wasm-poison-busy-handles mc) (i32 0) (gset (xa-be-wasm-g-act)))))")
+          (vec be "(def xa-be-wasm-restore-imp-rec-at (lrec ltmp mc acc) (let* ((rec (xa-obj-wasm-local-get lrec nil)) (or-info (xa-be-wasm-fn-info \"rt_otel_wasm_restore_imp\" mc)) (a0 (xa-be-wasm-asm acc (gget (xa-be-wasm-g-imp-rec)) (op 167) (lset lrec) (lget lrec) (op 173) (gset (xa-be-wasm-g-ssp)) (lget lrec) (mem 41 3 8) (gset (xa-be-wasm-g-fp)) (xa-be-wasm-sync-tsb-from-fp ltmp) (xa-be-wasm-unwind-arena-to (xa-obj-wasm-mem 41 3 16 rec) mc) (xa-be-wasm-unwind-ffi-to (xa-obj-wasm-mem 41 3 24 rec) mc) (xa-be-wasm-set-cstr-top (xa-obj-wasm-mem 41 3 32 rec) mc)))) (if (null or-info) a0 (xa-be-wasm-asm a0 (i64 (xa-be-wasm-tc-base)) (lget lrec) (mem 41 3 80) (lget lrec) (mem 41 3 88) (lget lrec) (mem 41 3 96) (call (nth 0 or-info)))))) (def xa-be-wasm-restore-imp-rec (mc acc) (xa-be-wasm-restore-imp-rec-at 0 1 mc acc))")
           (vec be "(xa-obj-wasm-i32-const (xa-be-wasm-tc-arena-depth)) (xa-obj-wasm-mem 41 3 0) (xa-be-wasm-acc-append tgt) (xa-obj-wasm-op 82) (xa-obj-wasm-if 64) (xa-be-wasm-acc-append tgt) (xa-obj-wasm-i64-const 1) (xa-obj-wasm-call (xa-be-wasm-fidx \"rt_arena_unwind_to_depth\" mc))")
           (vec be "(xa-obj-wasm-i32-const (xa-be-wasm-tc-ffi-top)) (xa-obj-wasm-mem 41 3 0) (xa-be-wasm-acc-append tgt) (xa-obj-wasm-op 82) (xa-obj-wasm-if 64) (xa-be-wasm-acc-append tgt) (xa-obj-wasm-call (xa-be-wasm-fidx \"rt_ffi_cleanup_unwind\" mc))"))))
 
@@ -1358,6 +1359,10 @@
            "(fx= (at t1 0) (y/principal-gen p))" "t")
          (rejects-anchor-mutation-p as texts "lib/os_ref_ipc.aln"
            "(not (xfer-room-p st (y/principal-dom p)))" "nil")
+         (rejects-anchor-mutation-p as texts "src/xa_be_wasm.aln"
+           "(xa-be-wasm-acc-append idle)" "nil")
+         (rejects-anchor-mutation-p as texts "src/xa_be_wasm.aln"
+           "(xa-be-wasm-restore-imp-rec-at 0 1 mc acc)" "nil")
          (rejects-anchor-mutation-p as texts "src/xa_be_wasm.aln"
            "(xa-be-wasm-unwind-arena-to zero mc)" "nil")
          (rejects-anchor-mutation-p as texts "src/xa_be_wasm.aln"
