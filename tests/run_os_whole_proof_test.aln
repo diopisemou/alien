@@ -6,8 +6,8 @@
 ;;;      definition has its W5c bridge, and the non-_typed definitions match the frozen allowlist (count + SHA-256).
 ;;;      W6b, W6c and W6d carry exactly the Appendix C inventory printed by run_os_whole_kernel_test.aln (Lean-free).
 ;;;   4. with `lean` (failing closed under --require-lean; skipped entirely under --no-lean): the exact Lean 4.36.0
-;;;      version token and bench/verify/run_verify.aln --verify-acr-file on all six modules (0-drift re-extraction,
-;;;      static gate, -DwarningAsError=true, exact import sets, required inventories, 100% #print axioms), in parallel.
+;;;      version token and bench/verify/run_verify.aln --verify-acr-file on all eight modules (0-drift re-extraction,
+;;;      static gate, -DwarningAsError=true, exact import sets, required inventories, 100% #print axioms), with bounded parallelism.
 ;;;   5. the 12 Section 7 item 5 mutations: each mutant decides premise /\ Not conclusion for a literal instance of the
 ;;;      named theorem (the control decides Not premise \/ conclusion), and Lean fails with an error located inside
 ;;;      that theorem's own proof (a transitive sorryAx is not enough); two Safety-side mutations (fsStep, chainOk) must
@@ -191,6 +191,12 @@
     (let ((f (sh/path-join tdir "jobs.sh")) (batch (take-n jobs 4)))
       (progn (write-file f (cat (string-join batch " &\n") " &\nwait\n"))
              (and (fx= (at (sh/exec-cmd (list "sh" f) "") 0) 0) (run-jobs tdir (drop-n jobs 4)))))))
+
+;; Each job compiling OsWholeSystemSafety.lean can use several GiB even with four Lean threads.
+;; Keep those processes disjoint, including separate imports in the obligations and certificate audits.
+(def- run-safety-jobs ((tdir str) (jobs (list str))) -> bool (!fs !exec !try)
+  (or (null jobs)
+      (and (run-jobs tdir (list (car jobs))) (run-safety-jobs tdir (cdr jobs)))))
 
 ;; The text of path (or "").
 (def- slurp ((path str)) -> str (!fs-ro !try)
@@ -710,10 +716,10 @@
          (v4m (if ok (prep-v4-mutants root src4 saf4 lean-bin tdir base (v4-mutations) 0 nil) nil)))
     (if (or (null km) (null om) (null v4m))
       nil
-      (let* ((_ (run-jobs tdir (append (list (mutant-job lean-bin ctl base (sh/path-join root "bench/verify/os/OsWholeSystemObligations.lean"))
-                                             (mutant-v4-job lean-bin ctl-v4 base))
-                                       (append km (append om v4m)))))
-             (ok (chk (and (equal (s/trim (slurp (sh/path-join ctl "saf.rc"))) "0")
+      (let* ((ctl-job (mutant-job lean-bin ctl base (sh/path-join root "bench/verify/os/OsWholeSystemObligations.lean")))
+             (ran (and (run-safety-jobs tdir (cons ctl-job (append km om)))
+                       (run-jobs tdir (cons (mutant-v4-job lean-bin ctl-v4 base) v4m))))
+             (ok (chk (and ran (equal (s/trim (slurp (sh/path-join ctl "saf.rc"))) "0")
                            (equal (s/trim (slurp (sh/path-join ctl "obl.rc"))) "0")
                            (equal (s/trim (slurp (sh/path-join ctl-v4 "saf.rc"))) "0"))
                       (cat "positive control: unmutated V1-V3 Safety, obligations, and V4 Safety compile:\n"
@@ -748,11 +754,13 @@
               -1
               (let* ((base (sh/path-join tdir "base")) (_ (sh/mkdir-p base))
                      (lean-j4 (make-lean-j4 tdir lean-bin))
-                     (mods (list "OsWholeSystemExtracted" "OsWholeSystemSafety" "OsWholeSystemSafetyV2"
-                                 "OsWholeSystemSafetyV3" "OsWholeSystemV4Extracted" "OsWholeSystemSafetyV4"
-                                 "OsWholeSystemObligations" "AlienOsWholeSystemCert"))
-                     (_ (run-jobs tdir (append (verify-jobs root lean-j4 tdir mods nil) (list (base-job root lean-bin base)))))
-                     (v (verify-results tdir mods t))
+                     (light (list "OsWholeSystemExtracted" "OsWholeSystemSafetyV2" "OsWholeSystemSafetyV3"
+                                  "OsWholeSystemV4Extracted" "OsWholeSystemSafetyV4"))
+                     (heavy (list "OsWholeSystemSafety" "OsWholeSystemObligations" "AlienOsWholeSystemCert"))
+                     (ran (and (run-jobs tdir (verify-jobs root lean-j4 tdir light nil))
+                               (run-safety-jobs tdir (verify-jobs root lean-j4 tdir heavy nil))
+                               (run-jobs tdir (list (base-job root lean-bin base)))))
+                     (v (verify-results tdir (append light heavy) ran))
                      (mu (test-mutations root lean-bin tdir base))
                      (_ (sh/rm-rf tdir)))
                 (if (and v mu) 1 -1)))))))))
