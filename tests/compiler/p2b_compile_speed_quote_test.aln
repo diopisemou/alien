@@ -129,6 +129,22 @@
            (ck (and (fx= (at r2 0) 0) (equal (s/trim (at r2 1)) "42")) "quote-dag -O2 run == 42" (cat (at r2 1) (at r2 2)))
            (ck (and (fx= (at rg 0) 0) (equal (s/trim (at rg 1)) "42")) "quote-dag GC64K run == 42" (cat (at rg 1) (at rg 2))))))))
 
+;; Exercise the compact single-threaded runtime. Parallel user code always freezes
+;; constants and would mask stale boxed atoms in the lazily unpacked quote cells.
+(def- check-serial-quote ((alien str) (wd str) (opt str)) -> i64 (!io !exec !fs)
+  (let* ((src (cat wd "/serial_quote.aln")) (bin (cat wd "/serial_quote" opt))
+         (_ (write-file src (cat (gen-pad-fns 0 66 "")
+              ;; Trigger collection before startup can retire the nursery prefix.
+              "(def pad () '#(" (s/repeat "7.0 " 4500) "))\n"
+              "(def points () '(1.5 -0.25 3.0 9.0))\n"
+              "(def churn (n acc) (if (fx= n 0) acc (churn (fx- n 1) (cons (list n n) acc))))\n"
+              "(def main () (let* ((xs (points)) (n (len (churn 5000 nil))))\n"
+              "  (and (fx= n 5000) (f64= (nth 3 xs) 9.0) (f64= (nth 2 (points)) 3.0))))\n")))
+         (c (sh/exec-cmd (list alien opt "--file" src "--bin" bin) ""))
+         (r (if (fx= (at c 0) 0) (sh/exec-cmd (list bin "--gc-size" "65536" "--call" "main") "") c)))
+    (ck (and (fx= (at r 0) 0) (equal (s/trim (at r 1)) "t"))
+        (cat "serial quote-dag " opt " GC64K boxed atoms") (cat (at r 1) (at r 2)))))
+
 ;; Find an optional host binary via `command -v`, returning its path or empty string.
 (def- find-tool ((name str)) -> str !exec
   (let ((r (sh/exec-cmd (list "sh" "-c" (cat "command -v " name " || true")) "")))
@@ -242,7 +258,7 @@
          (f1 (check-quote-dag alien wd))
          (f2 (check-x64-obj alien wd))
          (f3 (check-a64 alien wd)))
-    (+ f0 fp f1 f2 f3)))
+    (+ f0 fp f1 f2 f3 (check-serial-quote alien wd "-O1") (check-serial-quote alien wd "-O2"))))
 
 ;; Entry point: create isolated scratch dir (or use CLI work-dir) and run P2b checks.
 (def xa-cli-main () -> i64 (!io !fs !exec !try)

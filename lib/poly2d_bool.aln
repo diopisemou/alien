@@ -1718,10 +1718,17 @@
   (def- area-term ((e Edge)) -> q/Rat
     (frac (* (edge-dir e) (at (edge-line e) 2)) (* (at (edge-lo e) 2) (at (edge-hi e) 2))))
 
+  ;; Most moments fit in 1024 bits. Build the full 65536-bit bound only when
+  ;; the smaller comparison cannot certify both absolute numerator and denominator.
+  (def- moment-fits? ((n int) (d int)) -> bool
+    (let ((u (q/iabs-int n)) (b (power2 1024)))
+      (or (and (< u b) (< d b))
+          (let ((limit (power2 65536))) (and (< u limit) (< d limit))))))
+
   ;; Bound rational accumulator size on long sums of unrelated denominators.
   (def- accum? ((a q/Rat)) -> bool
     (let ((n (q/rat-num a)) (d (q/rat-den a)))
-      (or (and (fixnump n) (fixnump d)) (let ((b (power2 65536))) (and (< (q/iabs-int n) b) (< d b))))))
+      (or (and (fixnump n) (fixnump d)) (moment-fits? n d))))
 
   ;; Start of the edge ending at vertex j of a ring (the closing edge ends at vertex 0).
   (def- prev-vertex ((v Ring) (j i64)) -> Point (at v (if (fx= j 0) (fx- (len v) 1) (fx- j 1))))
@@ -1740,7 +1747,7 @@
   ;; The same sum while every term is integral (both scales 1): one integer accumulator stands for the canonical n/1,
   ;; with the identical precision check, until the first fractional term hands over to the rational sum.
   (def- area-walk ((poly Polygon) (i i64) (j i64) (n int)) -> (r/Result q/Rat str)
-    (cond ((not (or (fixnump n) (< (q/iabs-int n) (power2 65536)))) (r/Err "poly2d: moment precision budget exceeded"))
+    (cond ((not (or (fixnump n) (moment-fits? n 1))) (r/Err "poly2d: moment precision budget exceeded"))
           ((fx< j 0) (if (fx<= i 0) (r/Ok (q/rat-mul (q/rat-from-int n) (frac 1 2)))
                        (area-walk poly (fx- i 1) (fx- (len (at poly (fx- i 1))) 1) n)))
           (t (let* ((v (at poly i)) (q0 (at v j)) (p0 (prev-vertex v j)))

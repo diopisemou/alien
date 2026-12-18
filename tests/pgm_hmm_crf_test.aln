@@ -359,7 +359,12 @@
 ;; A positive floor that rounds away must not leave a singular covariance in a successful result.
 (def- unresolved-floor-regression ((lim l/PgmLimits)) -> bool
   (and (r/err-p (g/gaussian-floor (fv 1e10 1e10 1e10 1e10) 1 2 t 1e-6 lim))
-       (r/err-p (g/gaussian-floor (fv 1.0 1.0 1.0 1.0) 1 2 t 1e-16 lim))))
+       (r/err-p (g/gaussian-floor (fv 1e10 -1e10 -1e10 1e10) 1 2 t 1e-6 lim))
+       (r/err-p (g/gaussian-floor (fv 1.0 1.0 1.0 1.0) 1 2 t 1e-16 lim))
+       (r/ok-p (g/gaussian-floor (fv 1e10 1e10 1e10 1e10) 1 2 t 1e-5 lim))
+       (fx= 0 (len (g/gaussian-cholesky (fv 2.0 4.0 4.0 8.0) 1 2 t lim)))
+       (fx= 0 (len (g/gaussian-cholesky (fv 2.0 -4.0 -4.0 8.0) 1 2 t lim)))
+       (fx= 4 (len (g/gaussian-cholesky (fv 2e-200 1e-200 1e-200 2e-200) 1 2 t lim)))))
 
 ;; Checks that a later singular M-step stops at the last accepted fit, with a constant history suffix.
 (def- late-floor-regression ((lim l/PgmLimits)) -> bool

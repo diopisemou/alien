@@ -62714,7 +62714,10 @@
          (ubits (xa-air-rt-diet-scan-bits u-both 0))
          (no-consts (and (not (null cmod)) (null (xa-cmod-xcmsymord cmod))
                          (null (xa-cmod-xcmbigord cmod)) (null (xa-cmod-xcmquos cmod))))
-         (no-qs (or (null cmod) (null (xa-qs-static-quos (xa-cmod-xcmquos cmod) nil))))
+         ;; Fused x86 workers report the DAG unpack helper before their quotes reach cmod.
+         ;; Static cells are never scanned, so their boxed atoms must be frozen before first use.
+         (no-qs (and (not (xa-air-rt-in-list-p "rt_w2s_qs_pf_kick" u-all))
+                     (or (null cmod) (null (xa-qs-static-quos (xa-cmod-xcmquos cmod) nil)))))
          (scalar-p (and (not par-p) (not try-p) (not clo-p) (not arena-p) no-consts
                         (fx= (fxand ubits 16383) 0) (fx= (fxand ubits 16384) 0)
                         (xa-air-rt-cli-min-u-refs-ok-p u-both)))

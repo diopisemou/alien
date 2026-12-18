@@ -236,8 +236,17 @@
                  (parse-readelf-syms (cdr lines) cur st (cons row ds))))
              (parse-readelf-syms (cdr lines) cur st ds))))))))
 
+;; GNU readelf may print the referenced section name for an unnamed STT_SECTION symbol.
+;; Only permit that spelling when the section index resolves to the exact expected name.
+(def- readelf-name-matches ((sym elf/ElfSym) (shdrs (vec elf/ElfShdr)) (want str)) -> bool
+  (let ((i (elf/elfsym-shndx sym)))
+    (or (equal (elf/elfsym-name sym) want)
+        (and (equal (elf/elfsym-name sym) "") (fx= (elf/elfsym-type sym) 3)
+             (not (elf/elfsym-special-shndx sym)) (fx> i 0) (fx< i (len shdrs))
+             (equal (elf/elfshdr-name (at shdrs i)) want)))))
+
 ;; Compare every symbol in a symbol table against readelf rows (value, size, type, bind, name).
-(def- check-sym-table ((label str) (syms (vec elf/ElfSym)) (rows (list (list str))) (i i64) (fails (list str)))
+(def- check-sym-table ((label str) (shdrs (vec elf/ElfShdr)) (syms (vec elf/ElfSym)) (rows (list (list str))) (i i64) (fails (list str)))
   -> (list str)
   (if (null rows)
     fails
@@ -247,8 +256,8 @@
                     (= (elf/elfsym-size sym) (parse-num (nth 1 r)))
                     (equal (elf/elf-sym-type-name (elf/elfsym-type sym)) (nth 2 r))
                     (equal (elf/elf-sym-bind-name (elf/elfsym-bind sym)) (nth 3 r))
-                    (equal (elf/elfsym-name sym) (nth 4 r)))))
-      (check-sym-table label syms (cdr rows) (fx+ i 1)
+                    (readelf-name-matches sym shdrs (nth 4 r)))))
+      (check-sym-table label shdrs syms (cdr rows) (fx+ i 1)
         (chk ok (cat label "[" (str i) "] mismatch (" (nth 4 r) " vs " (elf/elfsym-name sym) ")") fails)))))
 
 ;; Compare BOTH .symtab and .dynsym against `readelf -W -s`.
@@ -261,11 +270,11 @@
          (f1 (chk (fx= (length st-rows) (len st))
                (cat label ": symtab len " (str (len st)) " vs " (str (length st-rows))) fails))
          (f2 (if (fx= (length st-rows) (len st))
-               (check-sym-table (cat label " .symtab") st st-rows 0 f1) f1))
+               (check-sym-table (cat label " .symtab") (elf/elffile-shdrs ef) st st-rows 0 f1) f1))
          (f3 (chk (fx= (length ds-rows) (len ds))
                (cat label ": dynsym len " (str (len ds)) " vs " (str (length ds-rows))) f2)))
     (if (fx= (length ds-rows) (len ds))
-      (check-sym-table (cat label " .dynsym") ds ds-rows 0 f3) f3)))
+      (check-sym-table (cat label " .dynsym") (elf/elffile-shdrs ef) ds ds-rows 0 f3) f3)))
 
 ;; Parse `readelf -W -r` into a list of (sec-name offset info) rows.
 (def- parse-readelf-relas ((lines (list str)) (sec str) (acc (list (list str)))) -> (list (list str))
@@ -414,7 +423,7 @@
       ((r/Err e) (cons (cat label ": binfmt-inspect failed: " e) fails))
       ((r/Ok doc)
        (match doc
-         ((bf/BfElf _ lopt _ _)
+         ((bf/BfElf ef lopt _ _)
           (match lopt
             ((r/None) (cons (cat label ": missing parsed .debug_line") fails))
             ((r/Some tbl)
@@ -427,8 +436,13 @@
                     (f2 (check-addr2line-lines label doc addrs (s/split-lines (cdr a2l)) f1))
                     ;; Also cross-check nm defined function addresses via binfmt-resolve-addr!
                     (nmr (exec-out (list nm-bin "-n" path)))
-                    (f3 (chk (car nmr) (cat label ": nm exec failed") f2)))
-               (check-nm-symbols label doc (s/split-lines (cdr nmr)) 0 f3)))))
+                    (f3 (chk (car nmr) (cat label ": nm exec failed") f2))
+                    (f4 (if (equal label "gcc-compressed-dwarf")
+                          (chk (match (elf/elf-section-by-name ef ".debug_line")
+                                 ((r/None) nil) ((r/Some shdr) (elf/elf-section-compressed-p shdr)))
+                            "gcc: expected compressed .debug_line" f3)
+                          f3)))
+               (check-nm-symbols label doc (s/split-lines (cdr nmr)) 0 f4)))))
          (_ (cons (cat label ": expected ELF BinfmtDoc") fails)))))))
 
 ;; True when name is an ARM/AArch64/RISC-V mapping symbol ($x, $d, $a, $t).
@@ -670,7 +684,8 @@
                   (c-g4 (sh/path-join td "prog_c_g4"))
                   (c-g5 (sh/path-join td "prog_c_g5"))
                   (_w1 (write-file aln-p (sample-aln-src)))
-                  (_w2 (write-file c-p (sample-c-src)))
+                  (_w2 (write-file c-p (cat (sample-c-src) "int lines(int n) {\n"
+                         (s/repeat "  n ^= 1;\n" 32) "  return n;\n}\n")))
                   (b1 (exec-out (list alien "-g" "--file" aln-p "--bin" g-elf)))
                   (b2 (exec-out (list alien "-g" "--file" aln-p "--out-obj" g-obj)))
                   (b3 (exec-out (list alien "-g" "--target" "aarch64-linux" "--file" aln-p "--bin" a64-elf)))
@@ -700,9 +715,20 @@
                          (verify-debug-binary addr2line nm-bin "gcc-dwarf5" c-g5
                            (verify-elf-binary readelf "gcc-dwarf5" c-g5 f11))
                          (progn (print "[SKIP] gcc -g (DWARF5) check: gcc not available") f11)))
-                  (f13 (if (sh/file-p "/usr/bin/gofmt")
-                         (verify-debug-binary addr2line nm-bin "gofmt-compressed-dwarf" "/usr/bin/gofmt" f12)
-                         f12))
+                  ;; Some distributions strip gofmt. Use an independent ELF section listing before
+                  ;; selecting the oracle, and keep compressed DWARF coverage on stripped hosts.
+                  (go-secs (if (sh/file-p "/usr/bin/gofmt")
+                             (exec-out (list readelf "-W" "-S" "/usr/bin/gofmt")) (cons nil "")))
+                  (gz (sh/path-join td "prog_gz"))
+                  (f13 (cond
+                         ((and (car go-secs) (or (s/contains (cdr go-secs) " .debug_line ")
+                                                  (s/contains (cdr go-secs) " .zdebug_line ")))
+                          (verify-debug-binary addr2line nm-bin "gofmt-compressed-dwarf" "/usr/bin/gofmt" f12))
+                         ((null gcc)
+                          (progn (print "[SKIP] compressed DWARF: no debug gofmt or gcc") f12))
+                         ((car (exec-out (list gcc "-gdwarf-4" "-gz=zlib" "-O0" c-p "-o" gz)))
+                          (verify-debug-binary addr2line nm-bin "gcc-compressed-dwarf" gz f12))
+                         (t (cons "compressed DWARF fixture build failed" f12))))
                   (_rm (sh/rm-rf td)))
              (if (null f13)
                "BINFMT_ORACLE_OK ALL_TESTS_PASSED"

@@ -1,6 +1,7 @@
 ;;; Multivariate Gaussian likelihoods and the covariance-constrained M-step.
 (module pgm_gaussian
   (import result :as r)
+  (import rational :as q)
   (import pgm_limits :as lim)
   (import ml.math_pure :as m)
   (import linalg_core :as mat)
@@ -17,6 +18,16 @@
                (and (lim/fits? kd d cap) (lim/fits? (fx* kd d) d w) (lim/fits? (fx* kd d) t0 w))
                (lim/fits? kd t0 w))))))
 
+  ;; A positive-definite block needs x^2 < ai*aj for every off-diagonal lane.
+  ;; Resolve rounded ties exactly, including products that both underflow to zero.
+  (def- possible-cross? ((x f64) (ai f64) (aj f64)) -> bool
+    (let ((lhs (f64* x x)) (rhs (f64* ai aj)))
+      (or (f64< lhs rhs)
+          (and (f64= lhs rhs) (lim/real? x) (lim/real? ai) (lim/real? aj)
+               (let ((a (r/ok-val (q/rat-from-f64 x)))
+                     (b (r/ok-val (q/rat-from-f64 ai))) (c (r/ok-val (q/rat-from-f64 aj))))
+                 (q/rat-lt (q/rat-mul a a) (q/rat-mul b c)))))))
+
   ;; Builds a packed Cholesky root and contracts its prefixes without aliasing the destination.
   (def- chol ((cov f64-vec) (d i64) (block i64) (i i64) (j i64) (h i64) (acc f64) (end i64)
               (out !f64-vec)) -> f64-vec
@@ -32,6 +43,8 @@
                  ((or (not (f64= x (f64-vec-ref cov (fx+ rj i)))) (not (lim/real? z))) (f64-vec-make 0 0.0))
                  ((fx= i j) (if (f64> z 0.0) (chol cov d block (fx+ i 1) 0 0 0.0 end (f64-vec-set out q (f64sqrt z)))
                               (f64-vec-make 0 0.0)))
+                 ((not (possible-cross? x (f64-vec-ref cov (fx+ ri i)) (f64-vec-ref cov (fx+ rj j))))
+                  (f64-vec-make 0 0.0))
                  (t (let ((v (f64/ z (f64-vec-ref out (fx+ rj j)))))
                       (chol cov d block i (fx+ j 1) 0 0.0 end (f64-vec-set out q v)))))))))))
 
