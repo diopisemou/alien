@@ -5,6 +5,7 @@
 ;;; in-process reference executor supporting every ML primitive op.
 
 (module ml.tensor
+  (import ml.tensor_pr1_kernels :as p1k)
   (import ml.num :as num)
   (import ml.bin_codec :as bc)
   (import ml.math_pure :as mp)
@@ -1531,8 +1532,8 @@
       (tril-mask
        (let ((s (if (pairp attrs) (car attrs) (car (tensor-shape x)))))
          (eval-tril-mask-loop 0 0 s (num/f64-ninf) (pvec-empty))))
-      ((istft-f64 conv-transpose2d)
-       (funcall (car (car (reverse attrs))) (collect-pvecs-loop ins nil) attrs dt))
+      (istft-f64 (p1k/eval-istft-f64-node (collect-pvecs-loop ins nil) attrs dt))
+      (conv-transpose2d (p1k/eval-conv-transpose2d-node (collect-pvecs-loop ins nil) attrs dt))
       (else
        (kern/eval-fused-op-node op (collect-pvecs-loop ins nil) (collect-shapes-loop ins nil)
                                 (collect-dtypes-loop ins nil) attrs dt ""))))

@@ -1,7 +1,5 @@
-;;; lib/ml/tensor_pr1_kernels.aln -- Opt-in pure evaluators for t-istft & t-conv-transpose2d
-;;;
-;;; Kept separate from lib/ml/tensor.aln and lib/ml/tensor_kernels.aln so unrelated ML apps
-;;; pay zero binary-size or compile-time cost when t-istft and t-conv-transpose2d are unused.
+;;; Pure evaluators for t-istft and t-conv-transpose2d. Tensor dispatches by op so
+;;; an effectful caller cannot inject an arbitrary evaluator through node attributes.
 
 (module ml.tensor_pr1_kernels
   (import ml.num :as num)
