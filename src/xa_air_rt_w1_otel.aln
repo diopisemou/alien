@@ -1860,13 +1860,13 @@
 
 ;; Emit one OTel scope-exit `call.rt` (`span_end`, `ctx_exit`, or `sync_op_exit`, single or `_mv`) and record its cap.
 (def xa-air-l-emit-otel-exit (kind tokv mv-p st)
-  (let* ((rt (cond
-               ((fx= kind 0) (if mv-p "rt_otel_span_end_mv" "rt_otel_span_end"))
-               ((fx= kind 1) (if mv-p "rt_otel_ctx_exit_mv" "rt_otel_ctx_exit"))
-               (t (if mv-p "rt_otel_sync_op_exit_mv" "rt_otel_sync_op_exit"))))
-         (cap (if (fx= kind 2) 1025 1024))
-         (st1 (xa-air-l-st-add-cap st cap)))
-    (xa-air-l-emit-0 "call.rt" (list (list 'imm-sym rt) (list 'var tokv)) st1)))
+  (let ((rt (cond
+              ((fx= kind 0) (if mv-p "rt_otel_span_end_mv" "rt_otel_span_end"))
+              ((fx= kind 1) (if mv-p "rt_otel_ctx_exit_mv" "rt_otel_ctx_exit"))
+              (t (if mv-p "rt_otel_sync_op_exit_mv" "rt_otel_sync_op_exit")))))
+    (->> (if (fx= kind 2) 1025 1024)
+      (xa-air-l-st-add-cap st)
+      (xa-air-l-emit-0 "call.rt" (list (list 'imm-sym rt) (list 'var tokv))))))
 
 ;; Unwind `otel-stack` LIFO down to target suffix `stop` before lexical `return-val` or dynamic `h.catch-ret`.
 (def xa-air-l-unwind-otel-loop (cur stop mv-p st)
@@ -1884,32 +1884,34 @@
          (tokv (if (symbolp toks) (xa-sb-get-val (str toks) env) nil))
          (old-os (xa-air-l-st-ostack st))
          (bmv (if in-tail (xa-air-l-retcnt-capacity (xa-air-l-st-retcnt st)) want-mv)))
-    (if (not (stringp tokv))
-      (xa-air-l-cont (list 'err "air-lower: __xa_otel_end requires SSA token binding") kstk st)
-      (if (fx= kind 2)
-        (let* ((mkeys (xa-air-l-st-mutkeys st))
-               (pre-mv (xa-air-l-st-mutvals st))
-               (be (xa-air-l-fresh-blk "ose_" st))
-               (bo (xa-air-l-fresh-blk "oso_" (cdr be)))
-               (bj (xa-air-l-fresh-blk "osj_" (cdr bo)))
-               (ip (xa-air-l-emit1 "osp" "b1" "h.is" (list (list 'imm-kind "pair") (list 'var tokv)) (cdr bj)))
-               (st1 (xa-air-l-close-blk
-                      (xa-air-mk-term "br"
-                        (list (list 'var (car ip)) (list 'blk-ref (car be) nil) (list 'blk-ref (car bo) nil)) nil nil)
-                      (cdr ip)))
-               (st2 (xa-air-l-open-blk (car be) nil nil st1))
-               (st3 (xa-air-l-emit-otel-exit 2 tokv nil st2))
-               (pr (xa-air-l-res-to-vars (list 'ok tokv) bmv st3))
-               (evargs (xa-air-l-map-vars (car pr) nil))
-               (emargs (if (null mkeys) nil (xa-air-l-mut-blk-args-keys mkeys pre-mv nil)))
-               (ejargs (if (null emargs) evargs (xa-append-fast evargs emargs)))
-               (st4 (xa-air-l-close-blk (xa-air-mk-term "jump" (list (list 'blk-ref (car bj) ejargs)) nil nil) (cdr pr)))
-               (st5 (xa-air-l-st-set-ostack (xa-air-l-open-blk (car bo) nil nil st4) (cons (cons 2 tokv) old-os))))
-          (xa-air-l-eval-seq body env nil bmv
-            (cons (list 'otel-end 2 tokv old-os in-tail want-mv (car bj) bmv mkeys) kstk) st5))
-        (let ((st1 (xa-air-l-st-set-ostack st (cons (cons kind tokv) old-os))))
-          (xa-air-l-eval-seq body env nil bmv
-            (cons (list 'otel-end kind tokv old-os in-tail want-mv nil bmv nil) kstk) st1))))))
+    (cond
+      ((not (stringp tokv))
+       (xa-air-l-cont (list 'err "air-lower: __xa_otel_end requires SSA token binding") kstk st))
+      ((fx= kind 2)
+       (let* ((mkeys (xa-air-l-st-mutkeys st))
+              (pre-mv (xa-air-l-st-mutvals st))
+              (be (xa-air-l-fresh-blk "ose_" st))
+              (bo (xa-air-l-fresh-blk "oso_" (cdr be)))
+              (bj (xa-air-l-fresh-blk "osj_" (cdr bo)))
+              (ip (xa-air-l-emit1 "osp" "b1" "h.is" (list (list 'imm-kind "pair") (list 'var tokv)) (cdr bj)))
+              (st1 (xa-air-l-close-blk
+                     (xa-air-mk-term "br"
+                       (list (list 'var (car ip)) (list 'blk-ref (car be) nil) (list 'blk-ref (car bo) nil)) nil nil)
+                     (cdr ip)))
+              (st2 (xa-air-l-open-blk (car be) nil nil st1))
+              (st3 (xa-air-l-emit-otel-exit 2 tokv nil st2))
+              (pr (xa-air-l-res-to-vars (list 'ok tokv) bmv st3))
+              (evargs (xa-air-l-map-vars (car pr) nil))
+              (emargs (if (null mkeys) nil (xa-air-l-mut-blk-args-keys mkeys pre-mv nil)))
+              (ejargs (if (null emargs) evargs (xa-append-fast evargs emargs)))
+              (st4 (xa-air-l-close-blk (xa-air-mk-term "jump" (list (list 'blk-ref (car bj) ejargs)) nil nil) (cdr pr)))
+              (st5 (xa-air-l-st-set-ostack (xa-air-l-open-blk (car bo) nil nil st4) (cons (cons 2 tokv) old-os))))
+         (xa-air-l-eval-seq body env nil bmv
+           (cons (list 'otel-end 2 tokv old-os in-tail want-mv (car bj) bmv mkeys) kstk) st5)))
+      (t
+       (let ((st1 (xa-air-l-st-set-ostack st (cons (cons kind tokv) old-os))))
+         (xa-air-l-eval-seq body env nil bmv
+           (cons (list 'otel-end kind tokv old-os in-tail want-mv nil bmv nil) kstk) st1))))))
 
 ;; Close an `--otel` scope frame (`with-span`, `otel-with-ctx`, or `otel-with-sync-op`) preserving single/MV results.
 (def xa-air-l-cont-otel-end (vres fr rem st)

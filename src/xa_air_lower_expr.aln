@@ -1810,10 +1810,11 @@
       (let ((vs (if (eq (car vres) 'ok) (list (nth 1 vres)) (nth 1 vres))))
         (if (fx> (xa-list-len vs) 8)
           (xa-air-l-cont (list 'err "air-lower: h.catch-ret exceeds max 8 return values") rem st)
-          (let* ((st0 (xa-air-l-unwind-otel-loop (xa-air-l-st-ostack st) nil (not (fx= (xa-list-len vs) 1)) st))
-                 (st1 (xa-air-l-close-blk (xa-air-mk-term "h.catch-ret" (xa-air-l-map-vars vs nil) nil
-                        (if (null (nth 3 vres)) nil (list (list "catch-result-count" (nth 3 vres))))) st0)))
-            (xa-air-l-cont (list 'term) rem st1))))
+          (->> (xa-air-l-unwind-otel-loop (xa-air-l-st-ostack st) nil (not (fx= (xa-list-len vs) 1)) st)
+            (xa-air-l-close-blk
+              (xa-air-mk-term "h.catch-ret" (xa-air-l-map-vars vs nil) nil
+(if (null (nth 3 vres)) nil (list (list "catch-result-count" (nth 3 vres))))))
+            (xa-air-l-cont (list 'term) rem))))
       ;; Lexically enclosed inside catch-return (all catch-mv values)
       (let* ((cf (car cs))
              (jblk (nth 0 cf))

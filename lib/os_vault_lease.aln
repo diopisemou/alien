@@ -303,11 +303,13 @@
 
   (def vlt-k-audit-chain-valid-p ((k VaultKernel)) -> bool
     (let ((chron (reverse (vaultkernel-audit-ring k))))
-      (if (null chron) t
-        (if (fx= (ui/vaultauditsummary-seq (car chron)) 1)
-          (audit-chain-loop chron (AUDIT-GENESIS-HEX))
-          ;; If ring wrapped past 128 events, verify every step starting after the oldest retained anchor.
-          (audit-chain-loop (cdr chron) (ui/vaultauditsummary-target-display (car chron)))))))
+      (cond
+        ((null chron) t)
+        ((fx= (ui/vaultauditsummary-seq (car chron)) 1)
+         (audit-chain-loop chron (AUDIT-GENESIS-HEX)))
+        ;; If ring wrapped past 128 events, verify every step starting after the oldest retained anchor.
+        (t
+         (audit-chain-loop (cdr chron) (ui/vaultauditsummary-target-display (car chron)))))))
 
   (def vlt-k-audit-append ((k VaultKernel) (ev-kind i64) (agent-dom i64) (entry-id i64)
                            (ts-ms i64) (summary str)) -> VaultKernel

@@ -162,10 +162,16 @@
 
 ;; Emit one 4-col half (hi? = nil -> lo4, t -> hi4) of full 8x8 `smull/smlal` IDCT from v0..v7 -> v10..v17.
 (def- xa-r5a-idct8-full-half (hi? p2? acc)
-  (let* ((mu (if hi? 1329635328 255893504)) (ma (if hi? 1329602560 255860736))
-         (ms (if hi? 1329618944 255877120)) (sa (if hi? 1314914304 241172480))
+  (let* ((mu (if hi? 1329635328 255893504))
+         (ma (if hi? 1329602560 255860736))
+         (ms (if hi? 1329618944 255877120))
+         (sa (if hi? 1314914304 241172480))
          (ss (if hi? 1314922496 241180672))
-         (nop (if p2? (if hi? 1326486528 252744704) (if hi? 1326816256 253074432)))
+         (nop
+           (cond
+             (p2? (if hi? 1326486528 252744704))
+             (hi? 1326816256)
+             (t 253074432)))
          (a0 (->> acc
                (cons (xa-r4a-r3 sa 18 0 4)) (xa-sba-s "r2 1328370688 18 18")
                (cons (xa-r4a-r3 ss 19 0 4)) (xa-sba-s "r2 1328370688 19 19")
@@ -182,9 +188,15 @@
 
 ;; Emit one 4-col half of 4x4-sparse (`r4..r7 == 0`) 8x8 `smull/smlal` IDCT from v0..v3 -> v10..v17.
 (def- xa-r5a-idct8-sp4-half (hi? p2? acc)
-  (let* ((mu (if hi? 1329635328 255893504)) (ma (if hi? 1329602560 255860736))
-         (ms (if hi? 1329618944 255877120)) (sx (if hi? 1326490624 252748800))
-         (nop (if p2? (if hi? 1326486528 252744704) (if hi? 1326816256 253074432)))
+  (let* ((mu (if hi? 1329635328 255893504))
+         (ma (if hi? 1329602560 255860736))
+         (ms (if hi? 1329618944 255877120))
+         (sx (if hi? 1326490624 252748800))
+         (nop
+           (cond
+             (p2? (if hi? 1326486528 252744704))
+             (hi? 1326816256)
+             (t 253074432)))
          (a0 (->> acc
                (cons (xa-r4a-r2 sx 18 0)) (xa-sba-s "r2 1328370688 18 18")
                (xa-r5a-me mu 20 2 8 0) (xa-r5a-me mu 21 2 8 2)

@@ -2825,9 +2825,11 @@
 
 ;; True when no instruction in `iv[i..n)` references any name in `bad-m`.
 (def- xa-air-opt-rtp-iv-disj-p ((iv vec) (i i64) (n i64) bad-m)
-  (if (fx>= i n) t
-    (if (xa-air-opt-rtp-ops-disj-p (xa-air-inst-args (vec-ref iv i)) bad-m)
-      (xa-air-opt-rtp-iv-disj-p iv (fx+ i 1) n bad-m) nil)))
+  (cond
+    ((fx>= i n) t)
+    ((xa-air-opt-rtp-ops-disj-p (xa-air-inst-args (vec-ref iv i)) bad-m)
+     (xa-air-opt-rtp-iv-disj-p iv (fx+ i 1) n bad-m))
+    (t nil)))
 
 ;; Rebuild block vector replacing `rec-id` with `nb-head` and appending `extra` blocks.
 (def- xa-air-opt-rtp-splice ((blocks vec) (b i64) (nb i64) (rec-id i64) nb-head extra acc)

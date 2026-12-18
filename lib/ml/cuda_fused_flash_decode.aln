@@ -793,11 +793,15 @@
 
   ;; Select the exact TensorCore split kernel name for c.
   (def- tc-split-name-of ((c FlashDecodeCfg)) -> str
-    (let* ((dt (flashdecodecfg-dt c)) (pg (flashdecodecfg-paged c))
-           (use-2w (use-tc2w-p c)) (fast (use-tc-fast-p c use-2w)))
-      (if use-2w
-        (if fast (tc/ffd-tc2w-fast-name dt pg) (tc/ffd-tc2w-name dt pg))
-        (if fast (tc/ffd-tc-fast-name dt pg) (tc/ffd-tc-name dt pg)))))
+    (let* ((dt (flashdecodecfg-dt c))
+           (pg (flashdecodecfg-paged c))
+           (use-2w (use-tc2w-p c))
+           (fast (use-tc-fast-p c use-2w)))
+      (cond
+        (use-2w
+         (if fast (tc/ffd-tc2w-fast-name dt pg) (tc/ffd-tc2w-name dt pg)))
+        (fast (tc/ffd-tc-fast-name dt pg))
+        (t (tc/ffd-tc-name dt pg)))))
 
   ;; Build Split-K Flash-Decoding PLAN_CREATE bundle.
   (def ffd-plan-build ((c FlashDecodeCfg) (refs (map str str)) (kids (map str i64))) -> FfdPlan
@@ -855,15 +859,19 @@
 
   ;; Build the single TensorCore split kernel descriptor needed for c on arch.
   (def- tc-split-kernel-for ((arch str) (c FlashDecodeCfg)) -> FfdKernel
-    (let* ((dt (flashdecodecfg-dt c)) (pg (flashdecodecfg-paged c))
-           (use-2w (use-tc2w-p c)) (fast (use-tc-fast-p c use-2w)))
-      (if use-2w
-        (if fast
-          (make-ffdkernel (tc/ffd-tc2w-fast-name dt pg) (tc/ffd-tc2w-fast-ptx arch dt pg) (tc/ffd-tc2w-threads))
-          (make-ffdkernel (tc/ffd-tc2w-name dt pg) (tc/ffd-tc2w-ptx arch dt pg) (tc/ffd-tc2w-threads)))
-        (if fast
-          (make-ffdkernel (tc/ffd-tc-fast-name dt pg) (tc/ffd-tc-fast-ptx arch dt pg) (tc/ffd-tc-threads))
-          (make-ffdkernel (tc/ffd-tc-name dt pg) (tc/ffd-tc-ptx arch dt pg) (tc/ffd-tc-threads))))))
+    (let* ((dt (flashdecodecfg-dt c))
+           (pg (flashdecodecfg-paged c))
+           (use-2w (use-tc2w-p c))
+           (fast (use-tc-fast-p c use-2w)))
+      (cond
+        (use-2w
+         (if fast
+           (make-ffdkernel (tc/ffd-tc2w-fast-name dt pg) (tc/ffd-tc2w-fast-ptx arch dt pg) (tc/ffd-tc2w-threads))
+           (make-ffdkernel (tc/ffd-tc2w-name dt pg) (tc/ffd-tc2w-ptx arch dt pg) (tc/ffd-tc2w-threads))))
+        (fast
+         (make-ffdkernel (tc/ffd-tc-fast-name dt pg) (tc/ffd-tc-fast-ptx arch dt pg) (tc/ffd-tc-threads)))
+        (t
+         (make-ffdkernel (tc/ffd-tc-name dt pg) (tc/ffd-tc-ptx arch dt pg) (tc/ffd-tc-threads))))))
 
   (def (ffd-plan-compile-for! !e)
     ((arch str) (load-k (fn (str str i64) (pair sym any) !e))
@@ -895,5 +903,4 @@
 
   (def (ffd-plan-free! !e)
     ((plan-f (fn (i64) (pair sym any) !e)) (h FfdHandle)) -> (pair sym any) !e
-    (funcall plan-f (ffdhandle-pid h)))
-)
+    (funcall plan-f (ffdhandle-pid h))))

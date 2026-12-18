@@ -1135,7 +1135,11 @@
                                (cache-cnt i64) (max-entries i64) (pending-cnt i64) (max-pending i64)
                                (quarantined i64) (ifc-fenced i64)) -> bool
     (let* ((eff-zone (v6/os-net-v6-ifc-finalize acc-zone))
-           (zbit (if (fx= eff-zone 2) 2 (if (fx= eff-zone 3) 4 0)))
+           (zbit
+             (cond
+               ((fx= eff-zone 2) 2)
+               ((fx= eff-zone 3) 4)
+               (t 0)))
            (eff-pmtu (v6/os-net-v6-pmtu-clamp on-link ifc-mtu 0))
            (eff-mss (v6/os-net-v6-mss-clamp on-link ifc-mtu peer-mss)))
       (and (fx= ipv6-enabled 1)

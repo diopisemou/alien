@@ -136,8 +136,7 @@
                                 (uv-ev (? vhw/VaultUvEvidence)) (rcpt (? vhw/VaultActionRcptV2))
                                 (live-boot i64) (live-lock-ep i64) (now-mono-ms i64)
                                 (post-live-lock-ep i64) (post-now-mono-ms i64)
-                                (rng (fn (i64 str) (res/Result str str))))
-      -> (res/Result VaultV18CreateOut str)
+                                (rng (fn (i64 str) (res/Result str str)))) -> (res/Result VaultV18CreateOut str)
     (let ((rp (bytes-ascii-downcase rp-id))
           (dom-ok (if uv-required (fx= caller-dom 19) (or (fx= caller-dom 5) (fx= caller-dom 19)))))
       (cond
@@ -159,38 +158,41 @@
          (match (abi/vlt-origin-parse origin nil)
            ((res/Err e) (res/Err e))
            ((res/Ok parsed-org)
-            (let ((canon-org (abi/vlt-origin-display parsed-org))
-                  (reg-r (if (not uv-required)
-                           (res/Ok (vaultv18ceremonystate-uv-registry cst))
-                           (if (or (null uv-ev) (null rcpt))
-                             (res/Err "ERR_NOSYS: UV=1 create required but no verified COSE hardware VaultUvEvidence supplied")
-                             (match (vhw/vlt-hw-consume-rp-uv (vaultv18ceremonystate-uv-registry cst)
-                                      caller-dom caller-untrusted is-agent rp t uv-ev rcpt
-                                      live-boot live-lock-ep now-mono-ms post-live-lock-ep post-now-mono-ms)
-                               ((res/Err e) (res/Err e))
-                               ((res/Ok burned) (res/Ok (cdr burned))))))))
-              (match reg-r
-                ((res/Err e) (res/Err e))
-                ((res/Ok reg1)
-                 (match (vs/vlt-passkey-create-ed25519 be sess label username canon-org rp user-handle delegable now-mono-ms rng)
-                   ((res/Err e) (res/Err e))
-                   ((res/Ok pr)
-                    (let* ((cr0 (car (car pr))) (be1 (cdr (car pr))) (s1 (cdr pr))
-                           (fl (if uv-required 69 65))
-                           (att-cred (vs/vaultwebauthncreateresult-attested-cred-data cr0))
-                           (ad (cat (cr/sha256 rp) (bytes-byte fl) (u32-be 0) att-cred))
-                           (att-obj (build-att-obj-none ad))
-                           (cr1 (vs/make-vaultwebauthncreateresult
-                                  (vs/vaultwebauthncreateresult-entry-id cr0)
-                                  (vs/vaultwebauthncreateresult-cred-id cr0)
-                                  (vs/vaultwebauthncreateresult-pub-key-raw cr0)
-                                  (vs/vaultwebauthncreateresult-cose-pub-key cr0)
-                                  att-cred att-obj))
-                           (cdj (cat "{\"type\":\"webauthn.create\",\"challenge\":\""
-                                     (vs/vlt-b64url-encode challenge32)
-                                     "\",\"origin\":\"" canon-org "\",\"crossOrigin\":false}"))
-                           (cst1 (make-vaultv18ceremonystate ceremony-id reg1)))
-                      (res/Ok (make-vaultv18createout cr1 cdj fl cst1 be1 s1))))))))))))))
+             (let ((canon-org (abi/vlt-origin-display parsed-org))
+                   (reg-r
+                     (cond
+                       ((not uv-required)
+                        (res/Ok (vaultv18ceremonystate-uv-registry cst)))
+                       ((or (null uv-ev) (null rcpt))
+                        (res/Err "ERR_NOSYS: UV=1 create required but no verified COSE hardware VaultUvEvidence supplied"))
+                       (t
+                        (match (vhw/vlt-hw-consume-rp-uv (vaultv18ceremonystate-uv-registry cst)
+                                 caller-dom caller-untrusted is-agent rp t uv-ev rcpt
+                                 live-boot live-lock-ep now-mono-ms post-live-lock-ep post-now-mono-ms)
+                          ((res/Err e) (res/Err e))
+                          ((res/Ok burned) (res/Ok (cdr burned))))))))
+               (match reg-r
+                 ((res/Err e) (res/Err e))
+                 ((res/Ok reg1)
+                  (match (vs/vlt-passkey-create-ed25519 be sess label username canon-org rp user-handle delegable now-mono-ms rng)
+                    ((res/Err e) (res/Err e))
+                    ((res/Ok pr)
+                     (let* ((cr0 (car (car pr))) (be1 (cdr (car pr))) (s1 (cdr pr))
+                            (fl (if uv-required 69 65))
+                            (att-cred (vs/vaultwebauthncreateresult-attested-cred-data cr0))
+                            (ad (cat (cr/sha256 rp) (bytes-byte fl) (u32-be 0) att-cred))
+                            (att-obj (build-att-obj-none ad))
+                            (cr1 (vs/make-vaultwebauthncreateresult
+                                   (vs/vaultwebauthncreateresult-entry-id cr0)
+                                   (vs/vaultwebauthncreateresult-cred-id cr0)
+                                   (vs/vaultwebauthncreateresult-pub-key-raw cr0)
+                                   (vs/vaultwebauthncreateresult-cose-pub-key cr0)
+                                   att-cred att-obj))
+                            (cdj (cat "{\"type\":\"webauthn.create\",\"challenge\":\""
+                                      (vs/vlt-b64url-encode challenge32)
+                                      "\",\"origin\":\"" canon-org "\",\"crossOrigin\":false}"))
+                            (cst1 (make-vaultv18ceremonystate ceremony-id reg1)))
+                       (res/Ok (make-vaultv18createout cr1 cdj fl cst1 be1 s1))))))))))))))
 
   ;; AlienBrowser V18 unified WebAuthn `get` entrypoint with truthful UV=0/1, caller gate on BOTH branches,
   ;; canonicalized lowercase rp_id, & strictly monotonic single-use ceremony_id!
@@ -277,5 +279,4 @@
             (let* ((ar (car (car pr))) (be1 (cdr (car pr))) (s1 (cdr pr))
                    (fl (byte (vs/vaultwebauthnassertresult-authenticator-data ar) 32))
                    (cst1 (make-vaultv18ceremonystate ceremony-id (vaultv18ceremonystate-uv-registry cst))))
-              (res/Ok (make-vaultv18passkeyout ar fl cst1 be1 s1)))))))))
-)
+              (res/Ok (make-vaultv18passkeyout ar fl cst1 be1 s1))))))))))

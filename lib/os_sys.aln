@@ -119,7 +119,10 @@
 
   ;; True iff prefix [0..na) of string s appears in string list xs (zero-alloc, no generic equality runtime).
   (def- str-pfx-in-list-p ((s str) (na i64) (xs (list str))) -> bool
-    (if (null xs) nil (if (str-pfx-eq-p s na (car xs)) t (str-pfx-in-list-p s na (cdr xs)))))
+    (cond
+      ((null xs) nil)
+      ((str-pfx-eq-p s na (car xs)) t)
+      (t (str-pfx-in-list-p s na (cdr xs)))))
 
   ;; True when an error string starts with a registry code.
   (def os-err-known-p ((e str)) -> bool

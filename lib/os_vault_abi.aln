@@ -784,22 +784,24 @@
                    (res/Ok full)))))))))))
 
   ;; Decode n records verifying strictly ascending entry_id < next_entry_id (36 B fixed header per record).
-  (def- decode-recs-loop ((b str) (pos i64) (rem i64) (prev-id i64) (next-id i64) (acc (list VaultWireRecord)))
-      -> (res/Result (pair (list VaultWireRecord) i64) str)
-    (if (fx<= rem 0) (res/Ok (cons (reverse acc) pos))
-      (if (fx> (fx+ pos 36) (len b)) (res/Err "ERR_CORRUPT: truncated record header")
-        (let* ((eid (u64-52-at b pos)) (pv (u64-52-at b (fx+ pos 8)))
-               (sc (u32-at b (fx+ pos 16))) (nn (sub b (fx+ pos 20) (fx+ pos 32)))
-               (cl (u32-at b (fx+ pos 32))) (p1 (fx+ pos 36)))
-          (cond
-            ((or (not (va/os-vlt-valid-id-p eid)) (fx<= eid prev-id) (fx>= eid next-id)
-                 (not (va/os-vlt-valid-id-p pv)))
-             (res/Err "ERR_CORRUPT: invalid or unsorted entry_id/policy_ver"))
-            ((or (fx< cl 16) (fx> cl (AOSVLT1-MAX-CT-BYTES)) (fx> (fx+ p1 cl) (len b)))
-             (res/Err "ERR_CORRUPT: record ct_len out of range"))
-            (t
-             (decode-recs-loop b (fx+ p1 cl) (fx- rem 1) eid next-id
-                               (cons (make-vaultwirerecord eid pv sc nn (sub b p1 (fx+ p1 cl))) acc))))))))
+  (def- decode-recs-loop ((b str) (pos i64) (rem i64) (prev-id i64) (next-id i64) (acc (list VaultWireRecord))) -> (res/Result (pair (list VaultWireRecord) i64) str)
+    (cond
+      ((fx<= rem 0) (res/Ok (cons (reverse acc) pos)))
+      ((fx> (fx+ pos 36) (len b))
+       (res/Err "ERR_CORRUPT: truncated record header"))
+      (t
+       (let* ((eid (u64-52-at b pos)) (pv (u64-52-at b (fx+ pos 8)))
+              (sc (u32-at b (fx+ pos 16))) (nn (sub b (fx+ pos 20) (fx+ pos 32)))
+              (cl (u32-at b (fx+ pos 32))) (p1 (fx+ pos 36)))
+         (cond
+           ((or (not (va/os-vlt-valid-id-p eid)) (fx<= eid prev-id) (fx>= eid next-id)
+                (not (va/os-vlt-valid-id-p pv)))
+            (res/Err "ERR_CORRUPT: invalid or unsorted entry_id/policy_ver"))
+           ((or (fx< cl 16) (fx> cl (AOSVLT1-MAX-CT-BYTES)) (fx> (fx+ p1 cl) (len b)))
+            (res/Err "ERR_CORRUPT: record ct_len out of range"))
+           (t
+            (decode-recs-loop b (fx+ p1 cl) (fx- rem 1) eid next-id
+                              (cons (make-vaultwirerecord eid pv sc nn (sub b p1 (fx+ p1 cl))) acc))))))))
 
   ;; Decode AOSVLT1 body after 76-byte fixed header prefix (flat bounds checks, zero nested Result churn).
   (def- decode-image-tail ((b str) (pos i64) (fl i64) (uuid str) (vgen i64) (nid i64)

@@ -820,7 +820,11 @@
 
 ;; Collects a block's deduplicated successor IDs from its terminator and (only when scan-insts-p) h.catch.enter ops.
 (def xa-air-opt-blk-succs-opt (blk blkidx scan-insts-p)
-  (let* ((term (if scan-insts-p nil (if (vecp blk) (vec-ref blk 5) (xa-air-blk-term blk))))
+  (let* ((term
+           (cond
+             (scan-insts-p nil)
+             ((vecp blk) (vec-ref blk 5))
+             (t (xa-air-blk-term blk))))
          (fast (if (or scan-insts-p (null blkidx) (null term))
                  'slow
                  (xa-air-opt-blk-succs-2 (if (vecp term) (vec-ref term 2) (xa-air-term-args term)) blkidx nil nil))))

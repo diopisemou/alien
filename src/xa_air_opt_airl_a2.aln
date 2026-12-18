@@ -125,11 +125,19 @@
 ;; L-level Jump Threading, Unreachable Block Pruning & Effect-Safe DCE
 ;; Detects an empty, parameterless, non-entry/non-handler/non-loop-header jump-only block and returns its target 'blk-ref.
 (def xa-air-opt-l-passthru-target (blk)
-  (let* ((vp (vecp blk)) (bparams (if vp (vec-ref blk 3) (xa-air-blk-params blk)))
+  (let* ((vp (vecp blk))
+         (bparams (if vp (vec-ref blk 3) (xa-air-blk-params blk)))
          (binsts (if vp (vec-ref blk 4) (xa-air-blk-insts blk))))
-    (if (or (fx= (if vp (vec-ref blk 1) (xa-air-blk-id blk)) 0) (pairp bparams) (not (fx= (vec-len binsts) 0))) nil
-      (let* ((term (if vp (vec-ref blk 5) (xa-air-blk-term blk))) (battrs (if vp (vec-ref blk 6) (xa-air-blk-attrs blk)))
-             (tvp (vecp term)) (targs (if (null term) nil (if tvp (vec-ref term 2) (xa-air-term-args term)))))
+    (if (or (fx= (if vp (vec-ref blk 1) (xa-air-blk-id blk)) 0) (pairp bparams) (not (fx= (vec-len binsts) 0)))
+      nil
+      (let* ((term (if vp (vec-ref blk 5) (xa-air-blk-term blk)))
+             (battrs (if vp (vec-ref blk 6) (xa-air-blk-attrs blk)))
+             (tvp (vecp term))
+             (targs
+               (cond
+                 ((null term) nil)
+                 (tvp (vec-ref term 2))
+                 (t (xa-air-term-args term)))))
         (if (and (not (null term))
                  (let ((top (if tvp (vec-ref term 1) (xa-air-term-op term)))) (equal (if (stringp top) top (str top)) "jump"))
                  (pairp targs) (not (xa-air-opt-tags-has-p battrs "handler")) (not (xa-air-opt-tags-has-p battrs "loop-header")))

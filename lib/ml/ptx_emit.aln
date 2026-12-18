@@ -327,11 +327,10 @@
 
   ;; Formats the unsigned power-of-2 remainder mask (2^k - 1) as a PTX immediate for k in [1, 63].
   (def- pow2-mask-imm ((k i64) (is-64 bool)) -> str
-    (if (not is-64)
-      (str (fx- (fxshl 1 k) 1))
-      (if (fx< k 32)
-        (str (fx- (fxshl 1 k) 1))
-        (u64-to-dec (num/u64-make 4294967295 (fx- (fxshl 1 (fx- k 32)) 1))))))
+    (cond
+      ((not is-64) (str (fx- (fxshl 1 k) 1)))
+      ((fx< k 32) (str (fx- (fxshl 1 k) 1)))
+      (t (u64-to-dec (num/u64-make 4294967295 (fx- (fxshl 1 (fx- k 32)) 1))))))
 
   ;; Allocates a fresh PTX register matching GIR scalar type ty.
   (def- alloc-ty ((st EmitState) (ty sym)) -> (pair str EmitState)
