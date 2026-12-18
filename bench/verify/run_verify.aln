@@ -5408,13 +5408,23 @@
           hit
           (rv-find-def-header code (fx+ hit 1) n needle nl))))))
 
+;; Skip local identifiers such as default. Only def or def- followed by whitespace starts a new definition.
+(def rv-next-def (code pos n)
+  (let ((hit (string-find code "(def" pos)))
+    (if (fx< hit 0)
+      n
+      (let* ((end (fx+ hit 4))
+             (after (if (and (fx< end n) (fx= (byte code end) 45)) (fx+ end 1) end)))
+        (if (and (fx< after n) (rv-ws-p (byte code after)))
+          hit
+          (rv-next-def code after n))))))
+
 ;; Bound each scan at the next definition, including compact definitions embedded on a single line.
 (def rv-extract-def-block (code needle)
   (let ((st (rv-find-def-header code 0 (len code) needle (len needle))))
     (if (fx< st 0)
       nil
-      (let ((nx (string-find code "(def" (fx+ st (len needle)))))
-        (if (fx< nx 0) (sub code st (len code)) (sub code st nx))))))
+      (sub code st (rv-next-def code (fx+ st (len needle)) (len code))))))
 
 ;; Verify that every required substring in reqs occurs inside code, returning nil on success or first missing token.
 (def rv-first-missing-substr (code reqs)
@@ -6345,6 +6355,15 @@
                "static gate must reject _root_._ContractCheck.* declarations")))
     ok))
 
+;; Guard against prefix matches hiding a cutoff, or a neighboring compact definition supplying it.
+(def rv-st-def-boundary (ok) (!io)
+  (let* ((body "(def f(acc)(let ((default -1)) (if (>= acc 100000000000000) default acc)))")
+         (src (cat "(def foo()0)" body "(def- g()0)(def h()1)"))
+         (ok (rv-st-check ok (equal (rv-extract-def-block src "(def f") body)
+               "macro parity must include the cutoff after a local default binding")))
+    (rv-st-check ok (equal (rv-extract-def-block src "(def- g") "(def- g()0)")
+      "macro parity must stop at an adjacent compact public definition")))
+
 ;; Exercise both runtime spellings and reject partial or ambiguous parity environments.
 (def rv-st-bpf-bindings (ok) (!io)
   (let* ((mixed "(a i64 (if a64 1 2)) ($x2 b (if a64 3 0) c (if a64 4 5))")
@@ -6388,7 +6407,7 @@
              (o4 (cdr h4))
              (o5 (cdr h5))
              (o6 (cdr h6))
-             (ok (rv-st-bpf-bindings t))
+             (ok (rv-st-def-boundary (rv-st-bpf-bindings t)))
              (ok (rv-st-check ok (and (fx= (car h1) 0) (s/starts-with o1 "[PASS] WORKLOAD 5 ") (s/contains o1 "0 checks skipped"))
                    "clean run must be plain PASS"))
              (ok (rv-st-check ok (and (fx= (car h2) 0) (s/contains o2 "[PASS-WITH-SKIPS]") (s/contains o2 "1 skipped check(s): objdump"))
