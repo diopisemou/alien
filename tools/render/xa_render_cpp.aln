@@ -884,9 +884,12 @@
       (xar-cpp-impl-bool-wraps f (cdr ds) tkey env stbl
         (if (fx= (len wrap) 0) acc (cons wrap acc))))))
 
-;; Hoist prototypes of every impl record of a trait that lives in `want-mod` (including top-level
-;; caller-side impls that reopen `namespace want-mod`) above its concept so constrained generics
-;; inside the module see caller-side overloads during phase-1 lookup.
+;; Match trait prototypes with the definitions that must omit repeated template defaults.
+(def- xar-cpp-impl-proto-p (rm want-mod)
+  (or (equal rm want-mod) (and (null rm) (not (null want-mod)))))
+
+;; Hoist matching impl prototypes above the concept for phase-1 lookup, including
+;; caller-side impls that reopen the module namespace.
 (def xar-cpp-trait-impl-protos (recs (tkey str) want-mod env stbl (acc xar-StrList)) -> str
   (if (null recs)
     (bytes-concat (reverse acc))
@@ -895,7 +898,7 @@
            (rm (xar-impl-rec-mod rec))
            (renv (xar-impl-rec-env rec env)))
       (xar-cpp-trait-impl-protos (cdr recs) tkey want-mod env stbl
-        (if (or (equal rm want-mod) (and (null rm) (not (null want-mod))))
+        (if (xar-cpp-impl-proto-p rm want-mod)
           (cons (xar-cpp-impl-protos-for rf (xar-impl-members rf) tkey renv stbl nil) acc)
           acc)))))
 
@@ -961,7 +964,8 @@
            (wraps (if (null (xar-trait-form-of tkey stbl))
                     (xar-cpp-impl-bool-wraps f (xar-impl-members f) tkey env stbl nil)
                     ""))
-           (defs (xar-cpp-render-impl-defs (xar-cpp-impl-members-named f tkey env stbl) env stbl nil))
+           (forwarded (and (not (null (xar-trait-form-of tkey stbl))) (xar-cpp-impl-proto-p cm tmod)))
+           (defs (xar-cpp-render-impl-defs (xar-cpp-impl-members-named f tkey env stbl) env stbl forwarded nil))
            (body (cat "// " (xar-cpp-sanitize-comment (cat "Alien impl (" cname " " (xar-ty-expr-label ty) ")") nil) "\n"
                    (if (xar-impl-param-p f)
                      (cat "// requires: " (xar-cpp-sanitize-comment (xar-cpp-cons-note (xar-impl-cons f) stbl kw) nil)
@@ -974,11 +978,11 @@
         body)))))
 
 ;; Render the member definitions of a C++20 impl as overloads of the trait method name.
-(def xar-cpp-render-impl-defs (ds env stbl (acc xar-StrList)) -> str
+(def xar-cpp-render-impl-defs (ds env stbl forwarded (acc xar-StrList)) -> str
   (if (null ds)
     (bytes-concat (reverse acc))
-    (xar-cpp-render-impl-defs (cdr ds) env stbl
-      (cons (xar-cpp-render-defun-env (car ds) "pub" env stbl) acc))))
+    (xar-cpp-render-impl-defs (cdr ds) env stbl forwarded
+      (cons (xar-cpp-render-defun-env (car ds) (if forwarded "impl-fwd" "pub") env stbl) acc))))
 
 ;; Format C++20 template header `template <typename A, typename B>\n` (or with `= AlVal` defaults on class/alias templates).
 (def xar-cpp-fmt-tparams-decl-opts (tvars with-defaults acc)

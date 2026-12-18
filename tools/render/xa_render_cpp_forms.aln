@@ -1556,7 +1556,7 @@
              (fn-name (xar-cpp-fn-name-for fn-raw cm kw))
              (mod-ctx (xar-env-to-mod-ctx env0))
              (fwd-fns (get stbl "__cpp_fwd_fns"))
-             (was-fwd (and (not (null fwd-fns)) (has fwd-fns fn-name))))
+             (was-fwd (or (equal kind-tag "impl-fwd") (and (not (null fwd-fns)) (has fwd-fns fn-name)))))
         (bind (tvars tpset0) (xar-cpp-disambig-tparams tparams kw env0 stbl nil)
           (let* ((tpset (xar-t12-tpset-with-lens tpset0 lenvs))
                  (bounds (xar-tparam-bounds tparams (xar-hdr-constraints (cadr form)) nil))
