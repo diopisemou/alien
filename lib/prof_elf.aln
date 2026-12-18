@@ -4,7 +4,7 @@
 
 (module prof_elf
   (import prof_text)
-  (export u64-at u16-at elf-segs btbl-loop exports-loop find-term seg-ends sym-vec)
+  (export u64-at u16-at elf-segs btbl-loop btbl2-loop exports-loop find-term mapped-term seg-ends sym-vec)
 
   ;; Little-endian u64 at byte i of img when it fits a fixnum, else -1 (also -1 out of bounds; the bound is checked
   ;; by subtraction so a crafted offset cannot wrap the fixnum sum).
@@ -79,6 +79,17 @@
            (fn-va (if (fx< o 0) -1 (u64-at img (fx+ o 8)))))
       (if (and (fx>= fn-va 0) (exec-va-p segs fn-va)) fn-va -1)))
 
+  ;; Compact BTBL2 entries store the executable address directly, without a closure indirection.
+  (def btbl2-loop ((img str) (segs (list (tuple i64 i64 i64 bool))) (i i64) (k i64) (m (map i64 str))) -> (map i64 str)
+    (let ((nv (u64-at img i)))
+      (if (or (fx<= nv 0) (fx>= k 1000000) (not (mapped-range segs i 16)))
+        m
+        (let* ((start (u64-at img (fx+ i 8)))
+               (valid (and (fx> start 0) (exec-va-p segs start)))
+               (nm (if valid (cstr-at img segs nv) "")))
+          (btbl2-loop img segs (fx+ i 16) (fx+ k 1)
+            (if (and valid (fx= (len (get-or m start "")) 0)) (put m start nm) m))))))
+
   ;; Reads extended BTBL records (name, closure, barrier) from i until the zero terminator.
   (def btbl-loop ((img str) (segs (list (tuple i64 i64 i64 bool))) (i i64) (k i64) (m (map i64 str))) -> (map i64 str)
     (let ((nv (u64-at img i)))
@@ -112,6 +123,24 @@
         ((fx< j 0) -1)
         ((and (fx>= j 8) (fx= (fxand j 7) 0) (fx= (u64-at img (fx- j 8)) 0) (fx= (u64-at img (fx+ j 8)) 0)) (fx- j 8))
         (t (find-term img magic (fx+ j 1))))))
+
+  ;; A marker in an appended debug section or overlay cannot identify the runtime table.
+  (def- mapped-range ((segs (list (tuple i64 i64 i64 bool))) (i i64) (size i64)) -> bool
+    (if (null segs) nil
+      (let ((g (car segs)))
+        (or (and (fx>= i (at g 1)) (fx<= (fx- i (at g 1)) (fx- (at g 2) size)))
+            (mapped-range (cdr segs) i size)))))
+
+  ;; Accept a compact marker only with a mapped first record naming executable code.
+  (def mapped-term ((img str) (segs (list (tuple i64 i64 i64 bool))) (compact bool) (from i64)) -> i64
+    (let ((i (find-term img (bytes-u64 (if compact 1112817987 1112817986)) from)))
+      (cond
+        ((fx< i 0) -1)
+        ((and (mapped-range segs i (if compact 40 24))
+              (or (not compact)
+                  (and (exec-va-p segs (u64-at img (fx+ i 32)))
+                       (fx> (len (cstr-at img segs (u64-at img (fx+ i 24)))) 0)))) i)
+        (t (mapped-term img segs compact (fx+ i 16))))))
 
   ;; Adds an end-of-code sentinel for every executable segment so addresses past user code resolve to "".
   (def seg-ends ((segs (list (tuple i64 i64 i64 bool))) (m (map i64 str))) -> (map i64 str)

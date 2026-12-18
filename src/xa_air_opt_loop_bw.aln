@@ -139,8 +139,16 @@
     (and (xa-air-dual-str-mem-p (str k) (list "56" "88" "104" "136" "184" "248")) (fx= (xa-list-len la) 3)
          (pairp (nth 0 la)) (equal (str (nth 1 (nth 0 la))) "i64") (xa-air-opt-licm-var-p (nth 1 la))
          (xa-air-opt-bw-imm-is-p (nth 2 la) -5) (equal (xa-air-opt-bw-unref (nth 1 (nth 1 la)) cx 0) vr))))
+;; The subtag check must guard every first entry into b. Back edges dominated by b
+;; preserve that fact for the same SSA value, including a loop-invariant vector.
+(def- xa-air-opt-bw-guarded-preds-p (ps p b idom seen)
+  (cond
+    ((null ps) seen)
+    ((fx= (car ps) p) (xa-air-opt-bw-guarded-preds-p (cdr ps) p b idom t))
+    ((xa-air-v-dom-p b (car ps) idom) (xa-air-opt-bw-guarded-preds-p (cdr ps) p b idom seen))
+    (t nil)))
 ;; True when a dominator of block `b` (up to `n` steps) ends in a `br` whose true arm is the next block down the
-;; dominator chain, entered from nowhere else, on a subtag test (xa-air-opt-bw-subtag-test-p) of the value rooted `vr`:
+;; dominator chain, entered only from there or via back edges, on a subtag test (xa-air-opt-bw-subtag-test-p) of the value rooted `vr`:
 ;; a value's kind never changes, so it is then a vector at `b`.
 (def- xa-air-opt-bw-kind-dom-p (vr (b i64) cx (n i64))
   (let* ((p (get (vec-ref cx 5) b))
@@ -150,7 +158,8 @@
       ((or (null tm) (fx<= n 0)) nil)
       ((and (equal (xa-air-opt-licm-opstr (xa-air-term-op tm)) "br") (fx= (xa-list-len as) 3)
             (equal (xa-air-opt-bw-rid (nth 1 as) cx) b) (not (equal (xa-air-opt-bw-rid (nth 2 as) cx) b))
-            (equal (get (vec-ref cx 3) b) (list p)) (xa-air-opt-bw-subtag-test-p (nth 0 as) vr cx))
+            (xa-air-opt-bw-subtag-test-p (nth 0 as) vr cx)
+            (xa-air-opt-bw-guarded-preds-p (get (vec-ref cx 3) b) p b (vec-ref cx 5) nil))
        t)
       (t (xa-air-opt-bw-kind-dom-p vr p cx (fx- n 1))))))
 ;; True when operand `o` names the slow path of an inline packed-vector setter, `rt_fbip_<kind>_vec_set`, whose

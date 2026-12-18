@@ -392,11 +392,19 @@
 ;; BTBL symbolizer on the synthetic image, rejection of non-ELF input, and perf naming through it.
 (def- test-elf ((fails (list str))) -> (list str)
   (let* ((img (fake-elf))
+         (marker (cat (zeros 8) (bytes-u64 1112817987) (zeros 8)))
+         (body (cat (bytes-u64 4194544) (bytes-u64 4194432) (bytes-u64 4194550) (bytes-u64 4194464) (zeros 40)))
+         (compact (cat (sub img 0 288) marker body))
+         (decoy (cat img marker body))
+         (bad-entry (cat (sub img 0 128) marker (zeros 40) (sub img 192 384)))
          (tab (match (prof/elf-symtab img) ((r/Ok v) v) ((r/Err _e) (no-syms))))
          (perf (cat "p 1 1.0: 1 cpu-clock:\n\t400082 [unknown] (/x/bin)\n\t4000aa [unknown] (/x/bin)\n"
                     "\t400010 [unknown] (/x/bin)\n"))
          (p (okp (prof/parse-format "perf" perf (prof/make-symtab "/x/bin" tab)))))
     (->> fails
+      (check "elf-compact" (match (prof/elf-symtab compact) ((r/Ok v) (equal v tab)) ((r/Err _e) nil)))
+      (check "elf-overlay" (match (prof/elf-symtab decoy) ((r/Ok v) (equal v tab)) ((r/Err _e) nil)))
+      (check "elf-false-marker" (match (prof/elf-symtab bad-entry) ((r/Ok v) (equal v tab)) ((r/Err _e) nil)))
       (check "elf-size" (fx= (len img) 384))
       (check "elf-symtab" (equal tab (vec (cons 4194432 "alpha") (cons 4194464 "beta") (cons 4194480 "gamma") (cons 4194688 ""))))
       (check "elf-not-elf" (match (prof/elf-symtab "hello") ((r/Ok _v) nil) ((r/Err e) (contains-p e "not an ELF"))))

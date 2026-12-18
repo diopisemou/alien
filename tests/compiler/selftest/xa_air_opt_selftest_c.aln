@@ -1346,6 +1346,22 @@
       (xa-air-opt-bw-st-rd "ld1" "w2" "c2" "ld2" "p2" "x2" "      (= (t0 f64) (l.fadd x1 x2))\n      (jump jn t0))\n")
       "    (block jn ((y f64))\n      (= (t1 f64) (l.fadd x0 y))\n      (ret t1))\n" tl)))
 
+;; Only the invariant, uniquely guarded vector is safe to version across the loop back edge.
+(def xa-air-opt-bw-st-guard (name bypass swap)
+  (let* ((root (if swap "orig" "v"))
+         (ps (cat "(" root " val ((kind vec))) (u val ((kind vec))) (b val (fix))")))
+    (cat "  (func " name " (" ps ") -> (f64)\n    (attrs (effects read trap div noreturn) loop-opt)\n"
+      "    (block entry (" ps ")\n"
+      "      (= (hdr i64) (l.load (type i64) " root " (i -5)))\n"
+      "      (= (subtag i64) (l.and hdr (i 248)))\n      (= (plain b1) (l.eq subtag (i 104)))\n"
+      "      (br plain " (if swap "(loop orig)" "loop") (if bypass " alt))\n    (block alt () (jump loop))\n" " oob))\n")
+      "    (block loop (" (if swap "(v val ((kind vec)))" "") ")\n      (attrs loop-header)\n"
+      "      (= (w i64) (l.val.bits b))\n      (= (again b1) (l.lt w (i 0)))\n"
+      "      (br again back reads))\n    (block back () " (if swap "(jump loop u)" "(jump loop)") ")\n"
+      "    (block reads ()\n      (= (n i64) (l.load (type i64) v (i 3)))\n      (= (l i64) (l.shl n (i 3)))\n"
+      (xa-air-opt-bw-st-lanes "w" "w")
+      "    (block oob () (attrs cold)\n      (trap (sym bounds))))\n")))
+
 ;; Soundness fixtures, three-lane windows: `bw_rv` over a value with only a `(kind vec)` fact (a raw struct has no
 ;; length at +3), `bw_ft` whose first word is the `l.val.bits` of an `l.fix.word` without `tag0` (`and -8`, so not
 ;; the raw word `r` the other lanes add to) and `bw_ft0` the same with `tag0`, and `bw_pb` taking the bits of a value
@@ -1473,6 +1489,9 @@
 (def xa-air-opt-bw-selftest ()
   (let ((pr (xa-air-parse-str
               (cat "(air-module bw_st (attrs privileged)\n" (xa-air-opt-bw-st-src) (xa-air-opt-bw-st-src2)
+                (xa-air-opt-bw-st-guard "bw_invariant" nil nil)
+                (xa-air-opt-bw-st-guard "bw_bypass" t nil)
+                (xa-air-opt-bw-st-guard "bw_replaced" nil t)
                 (xa-air-opt-bw-st-src3) (xa-air-opt-bw-st-src4) ")\n"))))
     (if (xa-air-err-p pr)
       (list (cat "bw-parse: " (str (cdr pr))))
@@ -1488,6 +1507,9 @@
             (xa-air-opt-licm-st-check (fx= (xa-air-opt-bw-st-hot m "bw_desc" "l.ult") 1) "bw-desc-one-ult")
             (xa-air-opt-licm-st-check (fx= (xa-air-opt-bw-st-hot m "bw_desc" "l.ge") 1) "bw-desc-sign")
             (xa-air-opt-licm-st-check (fx= (xa-air-opt-bw-st-hot m "bw_join" "l.ult") 2) "bw-join-versioned")
+            (xa-air-opt-licm-st-check (fx= (xa-air-opt-bw-st-hot m "bw_invariant" "l.ult") 2) "bw-invariant-guard")
+            (xa-air-opt-licm-st-check (fx= (xa-air-opt-bw-st-hot m "bw_bypass" "l.ult") 3) "bw-bypassed-guard")
+            (xa-air-opt-licm-st-check (fx= (xa-air-opt-bw-st-hot m "bw_replaced" "l.ult") 3) "bw-replaced-root")
             (xa-air-opt-licm-st-check (fx= (xa-air-opt-bw-st-hot m "bw_rv" "l.ult") 3) "bw-rv-kind-vec-kept")
             (xa-air-opt-licm-st-check (fx= (xa-air-opt-bw-st-hot m "bw_ft" "l.ult") 3) "bw-ft-untagged-kept")
             (xa-air-opt-licm-st-check (fx= (xa-air-opt-bw-st-hot m "bw_ft0" "l.ult") 2) "bw-ft0-tag0-versioned")

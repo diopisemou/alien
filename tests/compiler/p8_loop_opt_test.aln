@@ -622,13 +622,12 @@
     "      (= (i2 i64) (l.add i (i 1))) (jump (hdr i2 a2 b2 c2 d2)))\n"
     "    (block done () (= (r1 i64) (l.add a b)) (= (r2 i64) (l.add c0 d)) (= (r3 i64) (l.add r1 r2)) (ret r3))))\n"))
 
-;; AIR-L fixture testing PTW cloning + shift-factoring pass order in both the standard and M4b pipelines.
-(def- ptw-sf-order-air-src () -> str
+;; The hoisted length bound is live too. Reusing k keeps the five-argument twin below the GPR limit.
+(def- ptw-shift-fixture ((extra bool)) -> str
   (cat
-    "(air-module ptw_sf_order\n"
-    "  (func ptw_or6 ((v val ((kind i64-vec))) (i val (fix)) (n val (fix)) (k val (fix)) (m1 val (fix)) (m2 val (fix))) -> (val)\n"
+    "  (func " (if extra "ptw_or6" "ptw_or5") " ((v val ((kind i64-vec))) (i val (fix)) (n val (fix)) (k val (fix)) (m1 val (fix))" (if extra " (m2 val (fix))" "") ") -> (val)\n"
     "    (attrs (effects read write alloc move hp trap div) loop-opt)\n"
-    "    (block entry ((v val ((kind i64-vec))) (i val (fix)) (n val (fix)) (k val (fix)) (m1 val (fix)) (m2 val (fix)))\n"
+    "    (block entry ((v val ((kind i64-vec))) (i val (fix)) (n val (fix)) (k val (fix)) (m1 val (fix))" (if extra " (m2 val (fix))" "") ")\n"
     "      (attrs loop-header)\n"
     "      (= (l_0 i64) (l.val.bits i)) (= (l_1 i64) (l.val.bits n)) (= (c0 b1) (l.ge l_0 l_1)) (br c0 thn_0 els_1))\n"
     "    (block thn_0 () (ret v))\n"
@@ -636,7 +635,7 @@
     "      (= (l_3 i64) (l.shl l_0 (i 4))) (= (l_5 i64) (l.val.bits k)) (= (l_6 i64) (l.add l_0 l_5))\n"
     "      (= (l_8 i64) (l.val.bits m1)) (= (l_9 i64) (l.and l_6 l_8)) (= (l_11 i64) (l.shl l_9 (i 4)))\n"
     "      (= (l_14 i64) (l.or l_3 l_11)) (= (v7 val) (l.fix.word l_14) (attr tag0 t))\n"
-    "      (= (l_16 i64) (l.val.bits m2)) (= (l_17 i64) (l.add l_0 l_16)) (= (l_19 i64) (l.and l_17 (i 504)))\n"
+    "      (= (l_16 i64) (l.val.bits " (if extra "m2" "k") ")) (= (l_17 i64) (l.add l_0 l_16)) (= (l_19 i64) (l.and l_17 (i 504)))\n"
     "      (= (v10 val) (l.fix.word l_19) (attr tag0 t))\n"
     "      (= (l_20 i64) (l.tc.load (type i64) (sym sandbox))) (= (l_21 b1) (l.ne l_20 (i 2))) (br l_21 lb_2 lb_0))\n"
     "    (block lb_2 () (= (l_22 i64) (l.val.bits v)) (= (l_23 i64) (l.sub l_22 (i 5)))\n"
@@ -646,7 +645,14 @@
     "    (block lb_4 () (= (l_31 i64) (l.sar l_14 (i 3))) (l.storex (type i64) v l_19 (i 1) (i 11) l_31) (jump (lb_1 v)))\n"
     "    (block lb_0 () (attrs cold) (= (l_32 val) (call.rt (sym rt_fbip_i64_vec_set) v v10 v7)) (jump (lb_1 l_32)))\n"
     "    (block lb_1 ((r11 val)) (= (l_34 i64) (l.add l_0 (i 8))) (= (v13 val) (l.fix.word l_34) (attr tag0 t))\n"
-    "      (jump (entry r11 v13 n k m1 m2))))\n"
+    "      (jump (entry r11 v13 n k m1" (if extra " m2" "") "))))\n"))
+
+;; AIR-L fixture testing PTW cloning + shift-factoring pass order in both the standard and M4b pipelines.
+(def- ptw-sf-order-air-src () -> str
+  (cat
+    "(air-module ptw_sf_order\n"
+    (ptw-shift-fixture nil)
+    (ptw-shift-fixture t)
     "  (func ptw_or7 ((v val ((kind i64-vec))) (i val (fix)) (n val (fix)) (k val (fix)) (m1 val (fix)) (m2 val (fix)) (ex val (fix))) -> (val)\n"
     "    (attrs (effects read write alloc move hp trap div) loop-opt)\n"
     "    (block entry ((v val ((kind i64-vec))) (i val (fix)) (n val (fix)) (k val (fix)) (m1 val (fix)) (m2 val (fix)) (ex val (fix)))\n"
@@ -839,16 +845,18 @@
         (fx+
           (fx+ (fx+ (report (equal sp mp) "ptw-sf-order: std-pre == m4b-pre" "pre-PTW mismatch")
                     (report (equal so mo) "ptw-sf-order: std-post == m4b-post" "post-PTW mismatch"))
-               (fx+ (check-pat-range sp "ptw_or6" "_sf_" 0 0 "std-pre ptw_or6 unfactored before PTW")
-                    (check-pat-range mp "ptw_or6" "_sf_" 0 0 "m4b-pre ptw_or6 unfactored before PTW")))
+               (fx+ (check-pat-range sp "ptw_or5" "_sf_" 0 0 "std-pre ptw_or5 unfactored before PTW")
+                    (check-pat-range mp "ptw_or5" "_sf_" 0 0 "m4b-pre ptw_or5 unfactored before PTW")))
           (fx+ (fx+ (check-pat-range sp "non_ptw_or" "_sf_" 0 0 "std-pre non_ptw_or unfactored before PTW")
                     (check-pat-range mp "non_ptw_or" "_sf_" 0 0 "m4b-pre non_ptw_or unfactored before PTW"))
-               (fx+ (fx+ (check-pat-range so "ptw_or6__pwf" "lv_q_0" 1 -1 "std-post ptw_or6__pwf twin LSR emits lv_q_0")
-                         (check-pat-range mo "ptw_or6__pwf" "lv_q_0" 1 -1 "m4b-post ptw_or6__pwf twin LSR emits lv_q_0"))
-                    (fx+ (check-pat-range so "ptw_or6__pwf" "_sf_" 0 0 "std-post ptw_or6__pwf has 0 _sf_")
+               (fx+ (fx+ (check-pat-range so "ptw_or5__pwf" "lv_q_0" 1 -1 "std-post ptw_or5__pwf twin LSR emits lv_q_0")
+                         (check-pat-range mo "ptw_or5__pwf" "lv_q_0" 1 -1 "m4b-post ptw_or5__pwf twin LSR emits lv_q_0"))
+                    (fx+ (fx+ (check-pat-range so "ptw_or5__pwf" "_sf_" 0 0 "std-post ptw_or5__pwf has 0 _sf_")
+                              (fx+ (check-pat-range so "ptw_or6__pwf" "lv_q_" 0 0 "std-post ptw_or6__pwf skips LSR")
+                                   (check-pat-range so "ptw_or6__pwf" "_sf_" 2 2 "std-post ptw_or6__pwf factors post-LSR")))
                          (fx+ (check-pat-range so "ptw_or7__pwf" "lv_q_" 0 0 "std-post ptw_or7__pwf skips LSR")
-                              (fx+ (check-pat-range so "ptw_or7__pwf" "_sf_0" 1 -1 "std-post ptw_or7__pwf factors post-LSR")
-                                   (fx+ (check-pat-range mo "ptw_or7__pwf" "_sf_0" 1 -1 "m4b-post ptw_or7__pwf factors post-LSR")
+                              (fx+ (check-pat-range so "ptw_or7__pwf" "_sf_" 2 2 "std-post ptw_or7__pwf factors post-LSR")
+                                   (fx+ (check-pat-range mo "ptw_or7__pwf" "_sf_" 2 2 "m4b-post ptw_or7__pwf factors post-LSR")
                                         (check-pat-range so "non_ptw_or" "_sf_0" 1 -1 "std-post non_ptw_or factors once post-PTW"))))))))))))
 
 ;; Verifies the LSR cost heuristic on direct AIR-L fixtures (unprivileged + privileged) and live real-source controls.

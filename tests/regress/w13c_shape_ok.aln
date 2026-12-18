@@ -4,8 +4,9 @@
 ;; whose struct guards are folded away; an untyped wrong value still meets the checked entry and its guard.
 (struct Pt (x f64) (y f64))
 
-;; Exported dot-product loop over two points.
-(def norm2 ((p Pt) (q Pt) (n i64) (acc f64)) -> f64
+;; Keep the accumulator and return boxed so the earlier dual-f64 worker pass
+;; leaves the two raw point guards for W13-C to certify and remove.
+(def norm2 ((p Pt) (q Pt) (n i64) (acc any)) -> any
   (if (fx<= n 0) acc (norm2 p q (fx- n 1) (f64+ acc (f64+ (f64* (Pt-x p) (Pt-x q)) (f64* (Pt-y p) (Pt-y q)))))))
 
 ;; Untyped identity, so a wrong value can reach the typed entry at runtime.

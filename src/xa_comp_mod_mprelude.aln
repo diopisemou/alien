@@ -2227,7 +2227,7 @@
     ((not (and (pairp hmod) (eq (car hmod) 'air-mod)))
      (error "xa-air-opt-h-mod: expected air-mod record"))
     (t
-     (let* ((hmod0 (if (and cw-p (not no-inline-p)) (xa-air-cwclo-mod hmod) hmod))
+     (let* ((hmod0 (if (and cw-p (not no-inline-p)) (xa-air-cwclo-mod-opts hmod t) hmod))
             (hmod1 (if no-inline-p hmod0 (xa-air-opt-h-inline-mod hmod0)))
             (data-kinds (xa-air-h2l-build-data-kinds (xa-air-mod-data hmod1) (map)))
             (priv-p (xa-air-v-has-attr-p (xa-air-mod-attrs hmod1) "privileged"))
@@ -2455,7 +2455,7 @@
          (lr (xa-air-l-lower-mod-cmod-opts cmod top-fn (list "module" t nil))))
     (if (xa-air-err-p lr)
       (error (cdr lr))
-      (->> (if (xa-air-cwclo-cmod-ok-p cmod) (xa-air-cwclo-mod (cdr lr)) (cdr lr))
+      (->> (if (xa-air-cwclo-cmod-ok-p cmod) (xa-air-cwclo-mod-opts (cdr lr) t) (cdr lr))
         (xa-air-opt-verify-hmod (xa-cmod-sandbox-p cmod))
         xa-air-print-mod))))
 

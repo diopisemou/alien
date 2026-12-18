@@ -345,7 +345,7 @@
     (if (null od)
       (skip "disasm x86-64 kernels" "objdump")
       (let* ((obj (join-path work "caller.o"))
-             (c (sh/exec-cmd (list alien "--lib" "--out-obj" obj "-O2" "--file" (join-path work "caller.aln")) ""))
+             (c (sh/exec-cmd (list alien "--out-obj" obj "-O2" "--file" (join-path work "caller.aln")) ""))
              (d (if (fx= (at c 0) 0) (sh/exec-cmd (list od "-d" "--no-show-raw-insn" obj) "") (vec 1 "" (at c 2))))
              (dis (at d 1))
              (ent (sym-asm dis "rt_b_bytes_find_html_special"))

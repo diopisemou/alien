@@ -952,9 +952,9 @@
                      "  (let* ((l150 (cons \"(def ok-150 ()\" (append (probe-mk-lines 148 nil) (list \"  0)\"))))\n"
                      "         (l151 (cons \"(def bad-151 ()\" (append (probe-mk-lines 149 nil) (list \"  0)\"))))\n"
                      "         (l151b (append l151 (list \"\" \"   \")))\n"
-                     "         (r150 (longest-def l150 0 -1 \"\" 0 \"\"))\n"
-                     "         (r151 (longest-def l151 0 -1 \"\" 0 \"\"))\n"
-                     "         (r151b (longest-def l151b 0 -1 \"\" 0 \"\")))\n"
+                     "         (r150 (longest-def-src (string-join l150 \"\\n\")))\n"
+                     "         (r151 (longest-def-src (string-join l151 \"\\n\")))\n"
+                     "         (r151b (longest-def-src (string-join l151b \"\\n\"))))\n"
                      "    (cat \"R150=\" r150 \"|R151=\" r151 \"|R151B=\" r151b)))\n")))
          (r-ld (r13-exec (list alien-bin "--lib-dir" lib-dir "--jit-aln" probe-file "--run" "probe-longest-def")))
          (_4 (r13-assert (and (fx= (nth 0 r-ld) 0)

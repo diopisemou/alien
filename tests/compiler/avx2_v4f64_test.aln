@@ -50,6 +50,16 @@
     ((s/contains (car lines) (cat "<" (cat name ">:"))) (fn-lines (cdr lines) name t acc))
     (t (fn-lines (cdr lines) name nil acc))))
 
+;; Resolve the direct jump of a stack-check stub to its lifted loop body, at most one hop.
+(def- kernel-lines ((ls list) (name str)) -> list
+  (let* ((body (fn-lines ls name nil nil))
+         (last-line (if (null body) "" (car (reverse body))))
+         (p (string-find last-line "<toplevel.lambda" 0))
+         (q (if (fx< p 0) -1 (string-find last-line ">" p))))
+    (if (and (fx>= p 0) (fx> q p) (s/contains last-line "jmp "))
+      (fn-lines ls (sub last-line (fx+ p 1) q) nil nil)
+      body)))
+
 ;; True when some line of `body` holds both strings of the needle `(mnemonic . operand)`.
 (def- hit-p ((body list) nd) -> bool
   (cond
@@ -98,7 +108,7 @@
   (if (null specs)
     fails
     (let* ((sp (car specs))
-           (body (fn-lines ls (nth 0 sp) nil nil))
+           (body (kernel-lines ls (nth 0 sp)))
            (miss (missing body (append (dual-common) (nth 1 sp)) nil))
            (nst (count-hits body (cons "vmovupd" "YMMWORD PTR [r") 0))
            (st4 (fx- nst (count-hits body (cons "vmovupd" ",YMMWORD PTR") 0)))
@@ -111,7 +121,7 @@
 (def- check-narrow ((ls list) (names list) (fails i64)) -> i64 !io
   (if (null names)
     fails
-    (let ((body (fn-lines ls (car names) nil nil)))
+    (let ((body (kernel-lines ls (car names))))
       (check-narrow ls (cdr names)
         (fx+ fails (ck (and (fx> (len body) 0) (hit-p body (cons "movupd" "XMMWORD PTR")) (not (hit-p body (cons "ymm" ""))))
                      (cat "x86-64 -O2 " (cat (car names) ": 128-bit arm only (no ymm)")) ""))))))
@@ -136,7 +146,7 @@
   (let ((p (string-find hay needle i)))
     (if (fx< p 0) n (occ hay needle (fx+ p (len needle)) (fx+ n 1)))))
 
-;; AIR-L checks: dual kernels hold exactly one `lv-avx2` select and one `v.zeroupper` exit and 4-lane values; the
+;; AIR-L checks: dual kernels hold exactly one `lv-avx2` select and one `v.zeroupper` exit per wide arm and 4-lane values; the
 ;; 2-lane-only kernels hold none.
 (def- check-airl ((airl str) (duals list) (narrow list)) -> i64 !io
   (fx+ (check-airl-dual airl duals 0)
@@ -151,10 +161,12 @@
     (let* ((f (air-fn airl (nth 0 (car specs))))
            (nsel (occ f "lv-avx2" 0 0))
            (nzu (occ f "(v.zeroupper)" 0 0))
+           (n5 (if (s/contains (nth 0 (car specs)) "k-unr") 0 1))
            (n4 (occ f "(v f64 4)" 0 0)))
       (check-airl-dual airl (cdr specs)
-        (fx+ fails (ck (and (fx= nsel 1) (fx= nzu 1) (fx> n4 0))
-                     (cat "AIR-L " (cat (nth 0 (car specs)) ": one lv-avx2 select, one v.zeroupper exit, (v f64 4) arm"))
+        (fx+ fails (ck (and (fx= nsel 1) (fx= nzu (fx+ 1 n5)) (fx> n4 0)
+                              (fx= (occ f "lv-avx512" 0 0) n5) (eq (s/contains f "(v f64 8)") (fx= n5 1)))
+                     (cat "AIR-L " (cat (nth 0 (car specs)) ": one lv-avx2 select, v.zeroupper per wide arm, (v f64 4) arm"))
                      (cat "selects " (cat (str nsel) (cat " zeroupper " (cat (str nzu) (cat " v4 " (str n4))))))))))))
 
 ;; Names of `names` whose AIR-L holds a select, a zeroupper or a 4-lane value.

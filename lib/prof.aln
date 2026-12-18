@@ -1764,13 +1764,16 @@
       ((or (not (fx= (byte img 4) 2)) (not (fx= (byte img 5) 1))) (r/Err "not a little-endian ELF64 file"))
       (t
        (let* ((segs (elf-segs img (u64-at img 32) 0 (u16-at img 56) (u16-at img 54) nil))
-              (term (find-term img (bytes-u64 1112817986) 0)))
+              (compact (mapped-term img segs t 0))
+              (term (if (fx>= compact 0) compact (mapped-term img segs nil 0))))
          (cond
            ((null segs) (r/Err "ELF file has no loadable segments"))
            ((fx< term 0) (r/Err "no BTBL backtrace table found (not an Alien binary?)"))
            (t
             (let* (((m0 (map i64 str)) (map))
-                   (m1 (btbl-loop img segs (fx+ term 24) 0 m0))
+                   (m1 (if (fx>= compact 0)
+                         (btbl2-loop img segs (fx+ term 24) 0 m0)
+                         (btbl-loop img segs (fx+ term 24) 0 m0)))
                    (m2 (exports-loop img segs (fx- term 24) 0 m1))
                    (m3 (seg-ends segs m2)))
               (r/Ok (sym-vec (map-keys m3) m3 nil))))))))))

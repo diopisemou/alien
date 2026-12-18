@@ -162597,8 +162597,16 @@ BJ U2 ^ !BJ0 xA8w
     (and (xa-air-dual-str-mem-p (str k) (list "56" "88" "104" "136" "184" "248")) (fx= (xa-list-len la) 3)
          (pairp (nth 0 la)) (equal (str (nth 1 (nth 0 la))) "i64") (xa-air-opt-licm-var-p (nth 1 la))
          (xa-air-opt-bw-imm-is-p (nth 2 la) -5) (equal (xa-air-opt-bw-unref (nth 1 (nth 1 la)) cx 0) vr))))
+;; The subtag check must guard every first entry into b. Back edges dominated by b
+;; preserve that fact for the same SSA value, including a loop-invariant vector.
+(def- xa-air-opt-bw-guarded-preds-p (ps p b idom seen)
+  (cond
+    ((null ps) seen)
+    ((fx= (car ps) p) (xa-air-opt-bw-guarded-preds-p (cdr ps) p b idom t))
+    ((xa-air-v-dom-p b (car ps) idom) (xa-air-opt-bw-guarded-preds-p (cdr ps) p b idom seen))
+    (t nil)))
 ;; True when a dominator of block `b` (up to `n` steps) ends in a `br` whose true arm is the next block down the
-;; dominator chain, entered from nowhere else, on a subtag test (xa-air-opt-bw-subtag-test-p) of the value rooted `vr`:
+;; dominator chain, entered only from there or via back edges, on a subtag test (xa-air-opt-bw-subtag-test-p) of the value rooted `vr`:
 ;; a value's kind never changes, so it is then a vector at `b`.
 (def- xa-air-opt-bw-kind-dom-p (vr (b i64) cx (n i64))
   (let* ((p (get (vec-ref cx 5) b))
@@ -162608,7 +162616,8 @@ BJ U2 ^ !BJ0 xA8w
       ((or (null tm) (fx<= n 0)) nil)
       ((and (equal (xa-air-opt-licm-opstr (xa-air-term-op tm)) "br") (fx= (xa-list-len as) 3)
             (equal (xa-air-opt-bw-rid (nth 1 as) cx) b) (not (equal (xa-air-opt-bw-rid (nth 2 as) cx) b))
-            (equal (get (vec-ref cx 3) b) (list p)) (xa-air-opt-bw-subtag-test-p (nth 0 as) vr cx))
+            (xa-air-opt-bw-subtag-test-p (nth 0 as) vr cx)
+            (xa-air-opt-bw-guarded-preds-p (get (vec-ref cx 3) b) p b (vec-ref cx 5) nil))
        t)
       (t (xa-air-opt-bw-kind-dom-p vr p cx (fx- n 1))))))
 ;; True when operand `o` names the slow path of an inline packed-vector setter, `rt_fbip_<kind>_vec_set`, whose
@@ -445199,7 +445208,7 @@ BJ U2 ^ !BJ0 xA8w
     ((not (and (pairp hmod) (eq (car hmod) 'air-mod)))
      (error "xa-air-opt-h-mod: expected air-mod record"))
     (t
-     (let* ((hmod0 (if (and cw-p (not no-inline-p)) (xa-air-cwclo-mod hmod) hmod))
+     (let* ((hmod0 (if (and cw-p (not no-inline-p)) (xa-air-cwclo-mod-opts hmod t) hmod))
             (hmod1 (if no-inline-p hmod0 (xa-air-opt-h-inline-mod hmod0)))
             (data-kinds (xa-air-h2l-build-data-kinds (xa-air-mod-data hmod1) (map)))
             (priv-p (xa-air-v-has-attr-p (xa-air-mod-attrs hmod1) "privileged"))
@@ -445427,7 +445436,7 @@ BJ U2 ^ !BJ0 xA8w
          (lr (xa-air-l-lower-mod-cmod-opts cmod top-fn (list "module" t nil))))
     (if (xa-air-err-p lr)
       (error (cdr lr))
-      (->> (if (xa-air-cwclo-cmod-ok-p cmod) (xa-air-cwclo-mod (cdr lr)) (cdr lr))
+      (->> (if (xa-air-cwclo-cmod-ok-p cmod) (xa-air-cwclo-mod-opts (cdr lr) t) (cdr lr))
         (xa-air-opt-verify-hmod (xa-cmod-sandbox-p cmod))
         xa-air-print-mod))))
 
@@ -454744,7 +454753,7 @@ BJ U2 ^ !BJ0 xA8w
          (data-map (xa-air-build-data-map-loop mod-data (map)))
          (hfuncs1 (if inline-p
                     (let* ((dk0 (xa-air-opt-h-inline-build-data-kinds mod-data (map)))
-                           (hf0 (if (xa-air-cwclo-cmod-ok-p cmod0) (xa-air-cwclo-fns hfuncs0 dk0 mod-data) hfuncs0)))
+                           (hf0 (if (xa-air-cwclo-cmod-ok-p cmod0) (xa-air-mod-funcs (xa-air-cwclo-mod-opts hmod t)) hfuncs0)))
                       (xa-air-opt-h-inline-m4b-fns hf0 dk0))
                     hfuncs0))
          (hmod1 (if inline-p
@@ -455986,7 +455995,7 @@ BJ U2 ^ !BJ0 xA8w
 ;; builds (`bench/u64/u64_bench.aln` etc.): uses 1 fused wave at `-O1` (zero `ipa-hrel`, sequential `lpost`), and compact
 ;; `k <= 4` waves at `-O2` while preserving 100% identical function order and ELF bytes. Returns `(lmod . bclo-tbl)`.
 (def- xa-air-m4b-opt-hmod-par-small (hmod no-inline-p o2-p cw-ok chk)
-  (let* ((hmod0 (if (and (not no-inline-p) o2-p cw-ok) (xa-air-cwclo-mod hmod) hmod))
+  (let* ((hmod0 (if (and (not no-inline-p) o2-p cw-ok) (xa-air-cwclo-mod-opts hmod t) hmod))
          (hmod1 (if no-inline-p hmod0 (xa-air-opt-h-inline-mod hmod0)))
          (mod-data (xa-air-mod-data hmod1))
          (dk0 (xa-air-h2l-build-data-kinds mod-data (map)))
@@ -457230,7 +457239,8 @@ BJ U2 ^ !BJ0 xA8w
          (uses-jit-p (xa-air-m4b-mod-uses-jit-p lmod bclo-pre))
          (_jchk (if (and tc-r15-p (not win64-p) (not android-p) uses-jit-p) (error "Target error: --lib-tc=r15 cannot be combined with !jit") t))
          (coff-p (and (not (null tgt-desc)) (xa-tgt-coff-p tgt-desc)))
-         (shake-p (and lib-p (or (pairp exps) (pairp cbs)) (not uses-jit-p) (not coff-p)
+         ;; An internal callback adds a root but cannot close the public API without export-c.
+         (shake-p (and lib-p (pairp exps) (not uses-jit-p) (not coff-p)
                        (not (xa-cmod-sandbox-p cmod0)) (null (xa-cmod-xcmprof cmod0))))
          (shk-pr (if shake-p (xa-obj-shake-user-lmod-pair lmod cmod0 top-fn fn-lbl-map lib-p exps cbs) (list lmod nil nil)))
          (lmod1 (nth 0 shk-pr))
@@ -457401,7 +457411,8 @@ BJ U2 ^ !BJ0 xA8w
          (cbs (xa-ffi-collect-callbacks cmod0))
          (has-ffi (or (not (null exps)) (not (null exts)) (not (null cbs))))
          (uses-jit-p (xa-air-m4b-mod-uses-jit-p lmod bclo-pre))
-         (shake-p (and lib-p (or (pairp exps) (pairp cbs)) (not uses-jit-p)
+         ;; An internal callback adds a root but cannot close the public API without export-c.
+         (shake-p (and lib-p (pairp exps) (not uses-jit-p)
                        (not (xa-cmod-sandbox-p cmod0)) (null (xa-cmod-xcmprof cmod0))))
          (shk-pr (if shake-p (xa-obj-shake-user-lmod-pair lmod cmod0 top-fn fn-lbl-map lib-p exps cbs) (list lmod nil nil)))
          (lmod1 (nth 0 shk-pr))
@@ -465627,7 +465638,7 @@ BJ U2 ^ !BJ0 xA8w
        (not (xa-cmod-lib-mode-p cmod)) (not (xa-cmod-opt-size-p cmod))))
 
 ;; Closed-world AIR-H module wrapper running `xa-air-cwclo-fns` on standalone `-O2` executable modules (`"module"`).
-(def xa-air-cwclo-mod (hmod)
+(def xa-air-cwclo-mod-opts (hmod local-first)
   (if (not (and (pairp hmod) (eq (car hmod) 'air-mod) (equal (str (xa-air-mod-name hmod)) "module")
                 (not (xa-air-v-has-attr-p (xa-air-mod-attrs hmod) "opt-o0"))
                 (not (xa-air-v-has-attr-p (xa-air-mod-attrs hmod) "freestanding"))))
@@ -465635,8 +465646,17 @@ BJ U2 ^ !BJ0 xA8w
     (let* ((funcs (xa-air-mod-funcs hmod))
            (mdata (xa-air-mod-data hmod))
            (dk (xa-air-opt-h-inline-build-data-kinds mdata (map)))
-           (nfuns (xa-air-cwclo-fns funcs dk mdata)))
+           ;; Like M4b, eliminate known closures before devirtualization introduces capture loads.
+           (local-dk (put dk 'keep-frames t))
+           (pre (if local-first
+                  (xa-air-ipa-spec-hof (xa-air-sroa-clo-fns (xa-air-opt-h-known-clo-local funcs) local-dk) local-dk)
+                  funcs))
+           (nfuns (xa-air-cwclo-fns pre dk mdata)))
       (if (eq nfuns funcs) hmod (xa-air-mk-mod (xa-air-mod-name hmod) mdata nfuns (xa-air-mod-attrs hmod))))))
+
+;; Run closed-world specialization alone for direct AIR callers.
+(def xa-air-cwclo-mod (hmod)
+  (xa-air-cwclo-mod-opts hmod nil))
 
 ;;; xa_comp_word.aln -- Word-access and multiply-high builtins: their builtin, purity and runtime-fact tables and
 ;;; their AIR-H -> AIR-L inline lowering. Covers the fixnum string word loads (`bytes-u16-at`, `bytes-u32-at`,

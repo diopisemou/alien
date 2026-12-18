@@ -2617,7 +2617,7 @@
        (not (xa-cmod-lib-mode-p cmod)) (not (xa-cmod-opt-size-p cmod))))
 
 ;; Closed-world AIR-H module wrapper running `xa-air-cwclo-fns` on standalone `-O2` executable modules (`"module"`).
-(def xa-air-cwclo-mod (hmod)
+(def xa-air-cwclo-mod-opts (hmod local-first)
   (if (not (and (pairp hmod) (eq (car hmod) 'air-mod) (equal (str (xa-air-mod-name hmod)) "module")
                 (not (xa-air-v-has-attr-p (xa-air-mod-attrs hmod) "opt-o0"))
                 (not (xa-air-v-has-attr-p (xa-air-mod-attrs hmod) "freestanding"))))
@@ -2625,5 +2625,14 @@
     (let* ((funcs (xa-air-mod-funcs hmod))
            (mdata (xa-air-mod-data hmod))
            (dk (xa-air-opt-h-inline-build-data-kinds mdata (map)))
-           (nfuns (xa-air-cwclo-fns funcs dk mdata)))
+           ;; Like M4b, eliminate known closures before devirtualization introduces capture loads.
+           (local-dk (put dk 'keep-frames t))
+           (pre (if local-first
+                  (xa-air-ipa-spec-hof (xa-air-sroa-clo-fns (xa-air-opt-h-known-clo-local funcs) local-dk) local-dk)
+                  funcs))
+           (nfuns (xa-air-cwclo-fns pre dk mdata)))
       (if (eq nfuns funcs) hmod (xa-air-mk-mod (xa-air-mod-name hmod) mdata nfuns (xa-air-mod-attrs hmod))))))
+
+;; Run closed-world specialization alone for direct AIR callers.
+(def xa-air-cwclo-mod (hmod)
+  (xa-air-cwclo-mod-opts hmod nil))

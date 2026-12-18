@@ -167,6 +167,7 @@
                      "    (fx+ r (i64-vec-ref g1 0))))\n")))
          (a2 (emit-airl alien "-O2" swap-src swap-air))
          (ev2 (if (null a2) "" (func-text a2 "evil-loop")))
+         (ev3 (if (null a2) "" (func-text a2 "evil-loop3")))
          (ev2-ok (and (not (null a2))
                       (fx> (len (func-text a2 "evil-loop__pwf")) 0)
                       (s/contains ev2 "(block ptw_tg_1 ")
@@ -174,9 +175,15 @@
                       (s/contains ev2 "(block ptw_ow_1 ")))
          (f0 (report (and (not (null a2))
                           ev2-ok
-                          (fx= (len (func-text a2 "evil-loop3__pwf")) 0)
+                          (fx> (len (func-text a2 "evil-loop3__pwf")) 0)
+                          (s/contains ev3 "(l.xor ptw_vb_1 ptw_vb)")
+                          (s/contains ev3 "(l.xor ptw_vb_2 ptw_vb)")
+                          (s/contains ev3 "(l.xor ptw_vb_2 ptw_vb_1)")
+                          (s/contains ev3 "(call.rt (sym rt_w1d_vec_writable) ptw_ob)")
+                          (s/contains ev3 "(call.rt (sym rt_w1d_vec_writable) ptw_ob_1)")
+                          (s/contains ev3 "(call.rt (sym rt_w1d_vec_writable) ptw_ob_2)")
                           (fx> (len (func-text a2 "good-loop__pwf")) 0))
-               "PTW 2-param swap guards both writable+distinct; 3-param unproven back-edge rejected; valid loop keeps twin"
+               "PTW 2-param swap guards both writable+distinct; 3-param rotation guards all writable+distinct; valid loop keeps twin"
                (if (null a2) "emit-air-l failed"
                  (cat "evil2_ok=" (cat (str ev2-ok)
                                    (cat " evil3__pwf=" (cat (str (len (func-text a2 "evil-loop3__pwf")))

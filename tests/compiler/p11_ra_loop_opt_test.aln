@@ -203,7 +203,7 @@
 ;; cuts gc-loop from 11 to 6 slot-refs).
 (def- stat-ceilings () -> list
   (list (list "macc" 14 26 2 0 3 0) (list "macc6" 10 1 5 0 3 0) (list "facc" 6 0 2 0 0 0) (list "fir" 31 0 14 0 3 0)
-        (list "stencil" 20 0 8 0 2 0) (list "rstep" 61 0 34 11 3 7) (list "cold-loop" 14 0 7 0 3 2)
+        (list "stencil" 20 0 8 0 2 0) (list "rstep" 36 18 2 0 3 0) (list "cold-loop" 14 0 7 0 3 2)
         (list "gc-loop" 20 6 11 2 3 7) (list "press" 35 17 2 0 3 1) (list "fpress" 21 8 5 0 2 10)
         (list "leaf" 0 0 0 0 0 0)))
 
@@ -231,7 +231,7 @@
   (if (null cs) acc (check-stat-rows st (cdr cs) (fx+ acc (check-stat-row (stat-of st (car (car cs))) (car cs))))))
 
 ;; Emits the -O2 AIR-L dump of the corpus into `dump` and checks its allocation statistics.
-(def- check-stats ((alien str) (comp str) (src str) (dump str)) -> i64 (!io !fs !exec)
+(def- check-stats ((alien str) (src str) (dump str) (rows list)) -> i64 (!io !fs !exec)
   (let ((r (sh/exec-cmd (list alien "-O2" "--emit-air-l" "--file" src "--out" dump) "")))
     (if (not (fx= (at r 0) 0))
       (report nil "emit-air-l -O2" (cat (at r 1) (at r 2)))
@@ -240,7 +240,7 @@
              (p (if (and (vecp tp) (equal (str (at tp 0)) "ok") (pairp (at tp 1))) (car (at tp 1)) nil)))
         (if (not (pairp p))
           (report nil "xa-air-ra-loop-stats" (s/trunc (cat (at q 1) (at q 2)) 600 "..."))
-          (check-stat-rows p (stat-ceilings) 0))))))
+          (check-stat-rows p rows 0))))))
 
 ;; Ceilings `(name regmovs stackrefs)` of the x86-64 -O2 disassembly per function (stack references get two of slack;
 ;; macc/macc6/press reflect both 2x-unrolled and scalar-tail copies; fpress stays within its original 12/42 ceiling).
@@ -320,8 +320,12 @@
 
 ;; A GNU objdump that disassembles AArch64, or nil.
 (def- find-a64-objdump () -> (? str) (!fs-ro !exec)
-  (let ((g (find-gnu-objdump)))
-    (if (and (stringp g) (s/contains (at (sh/exec-cmd (list g "--info") "") 1) "aarch64")) g nil)))
+  (let ((g (find-gnu-objdump))
+        (cross (sh/which "aarch64-linux-gnu-objdump")))
+    (cond
+      ((and (stringp g) (s/contains (at (sh/exec-cmd (list g "--info") "") 1) "aarch64")) g)
+      ((stringp cross) (find-tool-loop (list cross) "--version" "GNU objdump"))
+      (t nil))))
 
 ;; x86-64 -O2 per-function disassembly checks (and the AArch64 image move count), or [SKIP] without a GNU objdump.
 (def- check-dis ((alien str) (src str) (work str)) -> i64 (!io !fs !exec)
@@ -419,9 +423,14 @@
          (_m (sh/mkdir-p work))
          (src (join-path work "corpus.aln"))
          (dump (join-path work "corpus.airl"))
-         (_w (write-file src (cat (src-int) (src-float) (src-rec) (src-press) (src-main))))
+         (corpus (cat (src-int) (src-float) (src-rec) (src-press) (src-main)))
+         (_w (write-file src corpus))
+         ;; Raw i64 fields now generate checked boxing paths. Keep the no-spill gate on tagged fields too.
+         (boxed (join-path work "boxed.aln"))
+         (_b (write-file boxed (s/replace-all corpus "(struct pt (x i64) (y i64))" "(struct pt (x any) (y any))")))
+         (boxed-fails (check-stats alien boxed (join-path work "boxed.airl") (list (list "rstep" 25 0 0 0 3 0))))
          (fails (fx+ (fx+ (check-suite comp) (check-runs alien qemu src work))
-                     (fx+ (fx+ (check-stats alien comp src dump) (check-irv irv src dump))
+                     (fx+ (fx+ (fx+ boxed-fails (check-stats alien src dump (stat-ceilings))) (check-irv irv src dump))
                           (fx+ (check-dis alien src work) (fx+ (check-hello alien work) (check-bench work)))))))
     (print (if (fx= fails 0) "p11_ra_loop_opt_test: PASS" (cat "p11_ra_loop_opt_test: FAIL (" (cat (str fails) " check(s))"))))
     (if (fx= fails 0) 0 1)))

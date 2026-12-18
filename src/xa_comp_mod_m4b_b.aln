@@ -1465,7 +1465,7 @@
          (data-map (xa-air-build-data-map-loop mod-data (map)))
          (hfuncs1 (if inline-p
                     (let* ((dk0 (xa-air-opt-h-inline-build-data-kinds mod-data (map)))
-                           (hf0 (if (xa-air-cwclo-cmod-ok-p cmod0) (xa-air-cwclo-fns hfuncs0 dk0 mod-data) hfuncs0)))
+                           (hf0 (if (xa-air-cwclo-cmod-ok-p cmod0) (xa-air-mod-funcs (xa-air-cwclo-mod-opts hmod t)) hfuncs0)))
                       (xa-air-opt-h-inline-m4b-fns hf0 dk0))
                     hfuncs0))
          (hmod1 (if inline-p
@@ -2707,7 +2707,7 @@
 ;; builds (`bench/u64/u64_bench.aln` etc.): uses 1 fused wave at `-O1` (zero `ipa-hrel`, sequential `lpost`), and compact
 ;; `k <= 4` waves at `-O2` while preserving 100% identical function order and ELF bytes. Returns `(lmod . bclo-tbl)`.
 (def- xa-air-m4b-opt-hmod-par-small (hmod no-inline-p o2-p cw-ok chk)
-  (let* ((hmod0 (if (and (not no-inline-p) o2-p cw-ok) (xa-air-cwclo-mod hmod) hmod))
+  (let* ((hmod0 (if (and (not no-inline-p) o2-p cw-ok) (xa-air-cwclo-mod-opts hmod t) hmod))
          (hmod1 (if no-inline-p hmod0 (xa-air-opt-h-inline-mod hmod0)))
          (mod-data (xa-air-mod-data hmod1))
          (dk0 (xa-air-h2l-build-data-kinds mod-data (map)))

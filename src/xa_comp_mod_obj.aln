@@ -1183,7 +1183,8 @@
          (uses-jit-p (xa-air-m4b-mod-uses-jit-p lmod bclo-pre))
          (_jchk (if (and tc-r15-p (not win64-p) (not android-p) uses-jit-p) (error "Target error: --lib-tc=r15 cannot be combined with !jit") t))
          (coff-p (and (not (null tgt-desc)) (xa-tgt-coff-p tgt-desc)))
-         (shake-p (and lib-p (or (pairp exps) (pairp cbs)) (not uses-jit-p) (not coff-p)
+         ;; An internal callback adds a root but cannot close the public API without export-c.
+         (shake-p (and lib-p (pairp exps) (not uses-jit-p) (not coff-p)
                        (not (xa-cmod-sandbox-p cmod0)) (null (xa-cmod-xcmprof cmod0))))
          (shk-pr (if shake-p (xa-obj-shake-user-lmod-pair lmod cmod0 top-fn fn-lbl-map lib-p exps cbs) (list lmod nil nil)))
          (lmod1 (nth 0 shk-pr))
@@ -1354,7 +1355,8 @@
          (cbs (xa-ffi-collect-callbacks cmod0))
          (has-ffi (or (not (null exps)) (not (null exts)) (not (null cbs))))
          (uses-jit-p (xa-air-m4b-mod-uses-jit-p lmod bclo-pre))
-         (shake-p (and lib-p (or (pairp exps) (pairp cbs)) (not uses-jit-p)
+         ;; An internal callback adds a root but cannot close the public API without export-c.
+         (shake-p (and lib-p (pairp exps) (not uses-jit-p)
                        (not (xa-cmod-sandbox-p cmod0)) (null (xa-cmod-xcmprof cmod0))))
          (shk-pr (if shake-p (xa-obj-shake-user-lmod-pair lmod cmod0 top-fn fn-lbl-map lib-p exps cbs) (list lmod nil nil)))
          (lmod1 (nth 0 shk-pr))
