@@ -132,7 +132,7 @@
   (let* ((d (cat dir "/t3_runtime_leaves"))
          (out-p (cat d "/ExtractedRuntimeLeaves.lean"))
          (base (list alien "--lean" "--alien-s" "--standalone-leaves"
-                     "--source" "src/xa_air_rt_w1_data_hamt_a.aln:xa-air-rt-w1d-cmp-bytes-routine,xa-air-rt-w1d-eq-bytes-raw-portable"
+                     "--source" "src/xa_air_rt_w1_data_hamt_a.aln:xa-air-rt-w1d-cmp-bytes-portable,xa-air-rt-w1d-eq-bytes-raw-portable"
                      "--source" "src/xa_air_rt_w1_data_pvec.aln:xa-air-rt-w1d-find-byte-raw-routine"
                      "--source" "src/xa_air_rt_w1_num.aln:xa-air-rt-w1n-scan-dec-exp-routine"
                      "--module" "ExtractedRuntimeLeaves" "--import-prelude"
