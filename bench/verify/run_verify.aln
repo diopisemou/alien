@@ -3545,7 +3545,7 @@
     (vec "ExtractedRuntimeLeaves" 'alien-s-extracted "bench/verify/alien_s/ExtractedRuntimeLeaves.lean"
          "src/xa_air_rt_w1_data_hamt_a.aln,src/xa_air_rt_w1_data_pvec.aln,src/xa_air_rt_w1_num.aln"
          (list "--standalone-leaves"
-               "--source" "src/xa_air_rt_w1_data_hamt_a.aln:xa-air-rt-w1d-cmp-bytes-routine,xa-air-rt-w1d-eq-bytes-raw-portable"
+               "--source" "src/xa_air_rt_w1_data_hamt_a.aln:xa-air-rt-w1d-cmp-bytes-portable,xa-air-rt-w1d-eq-bytes-raw-portable"
                "--source" "src/xa_air_rt_w1_data_pvec.aln:xa-air-rt-w1d-find-byte-raw-routine"
                "--source" "src/xa_air_rt_w1_num.aln:xa-air-rt-w1n-scan-dec-exp-routine"
                "--import-prelude" "--module" "AlienRuntime.ExtractedLeaves"))
@@ -5192,15 +5192,34 @@
 (def rv-bpf-tokens (text)
   (s/split-ws (s/replace-all (s/replace-all text "(" " ( ") ")" " ) ")))
 
-;; Collect the x86-64 arm of every `(NAME i64 (if a64 A64 X64))` binding into name -> value.
+;; Decode a grouped runtime i64 binding ($x2 NAME (if a64 A64 X64) ...).
+;; Reject the entire group on a malformed arm or duplicate instead of accepting a partial environment.
+(def rv-bpf-group-bindings (xs env)
+  (cond
+    ((null xs) nil)
+    ((equal (car xs) ")") (cons env (cdr xs)))
+    ((and (fx>= (len xs) 8) (not (has env (car xs)))
+          (equal (nth 1 xs) "(") (equal (nth 2 xs) "if") (equal (nth 3 xs) "a64")
+          (not (null (rv-parse-nat-auto (nth 4 xs)))) (equal (nth 6 xs) ")"))
+     (let ((v (rv-parse-nat-auto (nth 5 xs))))
+       (if (null v) nil
+         (rv-bpf-group-bindings (cdr (cddr (cddr (cddr xs)))) (put env (car xs) v)))))
+    (t nil)))
+
+;; Collect the x86-64 arm of explicit i64 bindings and their grouped shorthand.
 (def rv-bpf-x64-bindings (toks env)
   (cond
     ((null toks) env)
+    ((and (equal (car toks) "(") (pairp (cdr toks)) (equal (nth 1 toks) "$x2"))
+     (let ((group (rv-bpf-group-bindings (cddr toks) env)))
+       (if (null group) nil (rv-bpf-x64-bindings (cdr group) (car group)))))
     ((and (equal (car toks) "(") (pairp (cdr toks)) (pairp (cddr toks))
           (equal (nth 2 toks) "i64") (equal (nth 3 toks) "(") (equal (nth 4 toks) "if")
-          (equal (nth 5 toks) "a64") (equal (nth 8 toks) ")"))
+          (equal (nth 5 toks) "a64"))
      (let ((v (rv-parse-nat-auto (nth 7 toks))))
-       (rv-bpf-x64-bindings (cdr toks) (if (null v) env (put env (nth 1 toks) v)))))
+       (if (or (null v) (has env (nth 1 toks)) (null (rv-parse-nat-auto (nth 6 toks)))
+               (not (equal (nth 8 toks) ")")) (not (equal (nth 9 toks) ")"))) nil
+         (rv-bpf-x64-bindings (cdr toks) (put env (nth 1 toks) v)))))
     (t (rv-bpf-x64-bindings (cdr toks) env))))
 
 ;; Resolve one emitted BPF operand: a numeric literal or an x86-64-bound variable (nil when unresolvable).
@@ -5352,9 +5371,12 @@
       (cons 'err (cat "Live seccomp-bpf parity gate: cannot read src/xa_air_rt_w2_sb.aln: " (cdr rt-rd)))
       (let* ((rt-text (rv-rt-bpf-routine-text (rv-strip-lisp-line-comments (cdr rt-rd))))
              (toks (if (null rt-text) nil (rv-bpf-tokens rt-text)))
-             (rt-r (if (null rt-text)
-                     (cons 'err "Live seccomp-bpf parity gate: missing rt_build_seccomp_bpf in src/xa_air_rt_w2_sb.aln!")
-                     (rv-extract-rt-bpf-loop toks (rv-bpf-x64-bindings toks (map)) 0 nil)))
+             (bindings (rv-bpf-x64-bindings toks (map)))
+             (rt-r (cond
+                     ((null rt-text)
+                      (cons 'err "Live seccomp-bpf parity gate: missing rt_build_seccomp_bpf in src/xa_air_rt_w2_sb.aln!"))
+                     ((null bindings) (cons 'err "Live seccomp-bpf parity gate: invalid runtime i64 bindings"))
+                     (t (rv-extract-rt-bpf-loop toks bindings 0 nil))))
              (rt-bpf (if (eq (car rt-r) 'ok) (cdr rt-r) nil))
              (cmap (rv-extract-lean-nat-consts (s/split-lines sec-inv-stripped) (map)))
              (body (rv-extract-lean-bpf-body sec-inv-stripped)))
@@ -5376,33 +5398,23 @@
                                    (string-join (rv-diff-bpf-lists rt-bpf lean-bpf 0 nil) "\n"))))
                   (t (cons 'ok (cons (length lean-bpf) (length rt-bpf))))))))))))))
 
-;; Find `(def <fn-name><ws>` starting at or after pos, requiring whitespace after fn-name so prefix names never shadow.
+;; Match the exact definition name before whitespace or a compact argument list.
 (def rv-find-def-header (code pos n needle nl)
   (let ((hit (string-find code needle pos)))
     (if (fx< hit 0)
       -1
       (let ((after (fx+ hit nl)))
-        (if (and (fx< after n) (rv-ws-p (byte code after)))
+        (if (and (fx< after n) (or (rv-ws-p (byte code after)) (fx= (byte code after) 40)))
           hit
           (rv-find-def-header code (fx+ hit 1) n needle nl))))))
 
-;; Extract a `(def <fn-name> ...)` block up to the next `\n(def ` boundary, or nil if absent.
-(def rv-extract-def-block (code fn-name)
-  (let* ((needle (cat "(def " fn-name))
-         (st (rv-find-def-header code 0 (len code) needle (len needle))))
+;; Bound each scan at the next definition, including compact definitions embedded on a single line.
+(def rv-extract-def-block (code needle)
+  (let ((st (rv-find-def-header code 0 (len code) needle (len needle))))
     (if (fx< st 0)
       nil
-      (let ((nx (string-find code "\n(def " (fx+ st (len needle)))))
+      (let ((nx (string-find code "(def" (fx+ st (len needle)))))
         (if (fx< nx 0) (sub code st (len code)) (sub code st nx))))))
-
-;; Extract the single line containing `(def <fn-name><ws>`, or nil if absent.
-(def rv-extract-def-line (code fn-name)
-  (let* ((needle (cat "(def " fn-name))
-         (st (rv-find-def-header code 0 (len code) needle (len needle))))
-    (if (fx< st 0)
-      nil
-      (let ((nl (bytes-find-byte code st 10)))
-        (if (fx< nl 0) (sub code st (len code)) (sub code st nl))))))
 
 ;; Verify that every required substring in reqs occurs inside code, returning nil on success or first missing token.
 (def rv-first-missing-substr (code reqs)
@@ -5446,9 +5458,10 @@
        (let* ((comp-mod-code (rv-strip-lisp-line-comments (cdr cm-rd)))
               (linker-code (rv-strip-lisp-line-comments (cdr lk-rd)))
               (cmap (rv-extract-lean-nat-consts (s/split-lines macro-proofs-stripped) (map)))
-              (parse-mg (rv-extract-def-block comp-mod-code "xa-umac-parse-mg-id-loop"))
-              (max-mg (rv-extract-def-block comp-mod-code "xa-umac-max-mg-loop"))
-              (chk-out (rv-extract-def-line comp-mod-code "__xam_chk_out_l"))
+              (parse-mg (rv-extract-def-block comp-mod-code "(def xa-umac-parse-mg-id-loop"))
+              (max-mg (rv-extract-def-block comp-mod-code "(def xa-umac-max-mg-loop"))
+              (spine (rv-extract-def-block comp-mod-code "(def- xa-umac-max-mg-spine"))
+              (chk-out (rv-extract-def-block comp-mod-code "(def __xam_chk_out_l"))
               (miss-cm (rv-first-missing-substr comp-mod-code
                          (list "(def xa-umac-xam-pre-digits-p "
                                "(def xa-xao-macro-prelude-srcs "
@@ -5473,8 +5486,11 @@
             (cons 'err "Live macro parity gate: missing (fx>= (car tot) 200000) expansion cap in src/xa_comp_mod*.aln!"))
            ((or (null parse-mg) (s/contains parse-mg "100000000000000"))
             (cons 'err "Live macro parity gate: xa-umac-parse-mg-id-loop still has 10^14 cutoff (diverges from Lean unbounded Nat)!"))
-           ((or (null max-mg) (not (s/contains max-mg "(vecp x)")))
-            (cons 'err "Live macro parity gate: xa-umac-max-mg-loop missing (vecp x) scanning!"))
+           ((or (null max-mg) (null spine)
+                (not (s/contains max-mg "(xa-umac-max-mg-spine (car stk) (cdr stk) best)"))
+                (not (s/contains spine "((vecp x) (xa-umac-max-mg-loop (xa-umac-push-vec x 0 (len x) rem) best))"))
+                (not (s/contains spine "((vecp a) (xa-umac-max-mg-spine (cdr x) (xa-umac-push-vec a 0 (len a) rem) best))")))
+            (cons 'err "Live macro parity gate: missing vector scan in xa-umac-max-mg-loop or its spine walker!"))
            ((or (null chk-out) (not (s/contains chk-out "(vecp x)")) (not (s/contains chk-out "__xam_push_vec")))
             (cons 'err "Live macro parity gate: __xam_chk_out_l missing (vecp x) / __xam_push_vec scanning!"))
            ((not (null miss-cm))
@@ -6329,6 +6345,23 @@
                "static gate must reject _root_._ContractCheck.* declarations")))
     ok))
 
+;; Exercise both runtime spellings and reject partial or ambiguous parity environments.
+(def rv-st-bpf-bindings (ok) (!io)
+  (let* ((mixed "(a i64 (if a64 1 2)) ($x2 b (if a64 3 0) c (if a64 4 5))")
+         (env (rv-bpf-x64-bindings (rv-bpf-tokens mixed) (map)))
+         (ok (rv-st-check ok (and (not (null env)) (equal (get env "a") 2)
+                               (equal (get env "b") 0) (equal (get env "c") 5))
+               "seccomp parity must decode explicit and grouped x86-64 operands, including zero"))
+         (bad "($x2 x (if a64 1 2) y (if a64 3))")
+         (ok (rv-st-check ok (null (rv-bpf-x64-bindings (rv-bpf-tokens bad) (map)))
+               "seccomp parity must reject malformed grouped arms"))
+         (bad-explicit "(x i64 (if a64 abc 2))")
+         (ok (rv-st-check ok (null (rv-bpf-x64-bindings (rv-bpf-tokens bad-explicit) (map)))
+               "seccomp parity must reject malformed explicit arms"))
+         (dup (cat mixed " (b i64 (if a64 3 7))")))
+    (rv-st-check ok (null (rv-bpf-x64-bindings (rv-bpf-tokens dup) (map)))
+      "seccomp parity must reject duplicate operands across binding forms")))
+
 ;; Run the complete --summary-selftest suite covering headlines, fail-closed log validation, and CLI exit-2 regressions.
 (def rv-run-summary-selftest (self-exe) (!io !fs !exec !try)
   (let ((tdir (sh/mktemp-dir "verify-selftest")))
@@ -6355,7 +6388,7 @@
              (o4 (cdr h4))
              (o5 (cdr h5))
              (o6 (cdr h6))
-             (ok t)
+             (ok (rv-st-bpf-bindings t))
              (ok (rv-st-check ok (and (fx= (car h1) 0) (s/starts-with o1 "[PASS] WORKLOAD 5 ") (s/contains o1 "0 checks skipped"))
                    "clean run must be plain PASS"))
              (ok (rv-st-check ok (and (fx= (car h2) 0) (s/contains o2 "[PASS-WITH-SKIPS]") (s/contains o2 "1 skipped check(s): objdump"))
