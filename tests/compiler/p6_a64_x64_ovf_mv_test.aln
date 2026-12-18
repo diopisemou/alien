@@ -141,8 +141,9 @@
     "       (fx= a14 a15) (fx= a16 a17) (fx= a18 a19) (id-ok a20) (fx= a20 a21)\n"
     "       (fx= a22 a23) (fx= a24 a25) (fx= a26 a27) (fx= a28 a29) (fx= a30 a31)\n"
     "       (fx= a32 a33) (fx= a34 0)))\n"
+    "  ;; Keep allocation reachable so the library links the mmap trampoline under tree shaking.\n"
     "(def api-entry ((x i64)) -> i64\n"
-    "  (if (priv-leaf35 1 1 1 x x 3 3 1 1 0 0 0 1000 50000 13 13 5 5 6 6 x x 1 1 4 4 5 5 2 2 7 7 1 1 0) 1 0))\n"
+    "  (fx+ (len (str x)) (if (priv-leaf35 1 1 1 x x 3 3 1 1 0 0 0 1000 50000 13 13 5 5 6 6 x x 1 1 4 4 5 5 2 2 7 7 1 1 0) 1 0)))\n"
     "(export-c \"p6_api_entry\" api-entry ((x i64)) -> i64)\n"))
 
 ;; Disassembly & readable-symbol kernel: non-inlined 35-arg public & private leaves called from runtime-varying & constant loops.
@@ -165,10 +166,10 @@
     "                   (a21 i64) (a22 i64) (a23 i64) (a24 i64) (a25 i64) (a26 i64) (a27 i64)\n"
     "                   (a28 i64) (a29 i64) (a30 i64) (a31 i64) (a32 i64) (a33 i64) (a34 i64)) -> bool\n"
     "  (and (fx= a0 1) (id-ok a1) (fx= a1 a2) (id-ok a3) (fx= a3 a4) (fx= a5 a6) (fx= a7 1)\n"
-    "       (fx= a8 1) (fx= a9 0) (fx= a10 0) (fx= a11 0) (id-ok a12) (fx<= a12 a13)\n"
+    "       (fx= a8 1) (id-ok a12) (fx<= a12 a13)\n"
     "       (fx= a14 a15) (fx= a16 a17) (fx= a18 a19) (id-ok a20) (fx= a20 a21)\n"
     "       (fx= a22 a23) (fx= a24 a25) (fx= a26 a27) (fx= a28 a29) (fx= a30 a31)\n"
-    "       (fx= a32 a33) (fx= a34 0)))\n"
+    "       (fx= a32 a33) (fx= a34 0) (fx= a9 0) (fx= a10 0) (fx= a11 0)))\n"
     "(def- caller-var ((i i64) (n i64) (acc i64)) -> i64\n"
     "  (if (fx>= i n) acc\n"
     "    (let* ((v (fx+ i 1)) (w (fx+ i 2)) (x (fx+ i 3))\n"

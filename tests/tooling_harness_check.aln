@@ -250,8 +250,8 @@
                       "rm -f \"$t/tools/cli/xa_r0_big.aln\" \"$t/tools/sub/deep/xa_r0_deep.aln\" \"$t/tools/size_ratchet.sexp\""
                       "p0; [ \"$rc\" != 0 ] || fail 'a checkout without tools/size_ratchet.sexp passed'"
                       "grep -qF 'tools/size_ratchet.sexp is missing from a checkout' \"$log\" || fail 'missing ratchet did not fail closed'"
-                      "rm -f \"$t/Makefile\"; p0; [ \"$rc\" = 0 ] || fail 'a scratch root without a Makefile failed'"
-                      "grep -qF 'size ratchet skipped (scratch --dir' \"$log\" || fail 'scratch root did not report the skip'"
+                      "rm -f \"$t/Makefile\"; p0; [ \"$rc\" != 0 ] || fail 'module parity accepted a missing Makefile'"
+                      "grep -qF 'Phase 0 compiler module-list parity: Makefile: missing' \"$log\" || fail 'missing Makefile diagnostic not found'"
                       "echo 'size lint fixtures OK'")
                 "\n"))
          (r (sh/exec-cmd (list "/bin/sh" "-c" cmd "sh" root work) "")))

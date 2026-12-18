@@ -662,13 +662,16 @@
 ;; Run Section 1 linker unit self-tests (x64, aarch64, and bogus-arch rejection).
 (def run-section-1 (cfg pass-cnt) !exec
   (let ((link (at cfg 2)))
-    (let-ok ((_1 (run-ok "alien-link --self-test" (list link "--self-test")))
-             (_2 (run-ok "alien-link --self-test --target aarch64-linux"
-                         (list link "--self-test" "--target" "aarch64-linux"))))
-      (let ((bad (sh/exec-cmd (list link "--target" "bogus-arch" "--self-test") "")))
-        (if (fx= (at bad 0) 0)
-          (cons nil "alien-link accepted bogus --target")
-          (cons t (fx+ pass-cnt 3)))))))
+    (let-ok ((suite (run-ok "alien-link --self-test" (list link "--self-test"))))
+      (let ((extra (sh/exec-cmd (list link "--self-test" "--target" "aarch64-linux") ""))
+            (bad (sh/exec-cmd (list link "--target" "bogus-arch" "--self-test") "")))
+        (cond
+          ((fx< (string-find (at suite 1) "AArch64 XAO7/BTBL/relocs/veneers" 0) 0)
+           (cons nil "missing AArch64 linker self-test results"))
+          ((not (and (fx= (at extra 0) 1) (fx>= (string-find (at extra 1) "--target cannot be combined with --self-test" 0) 0)))
+           (cons nil "alien-link failed to reject --target with --self-test"))
+          ((fx= (at bad 0) 0) (cons nil "alien-link accepted bogus --target"))
+          (t (cons t (fx+ pass-cnt 3))))))))
 
 ;; ---------------------------------------------------------------------------
 ;; Section 2: Multi-Module AArch64 XAO6 Linking, Cache & CLI (+4 / +6 with qemu)

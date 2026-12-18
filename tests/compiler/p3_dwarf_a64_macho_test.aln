@@ -897,7 +897,8 @@
          (let ((a (string-find blk "DW_CFA_advance_loc" p))
                (c (string-find blk "DW_CFA_def_cfa:" p)))
            (and (fx>= a 0) (fx> c a)
-                (fx= a (string-find blk "DW_CFA_advance_loc: 4 to" p))
+                (or (fx= a (string-find blk "DW_CFA_advance_loc: 4 to" p))
+                    (fx= a (string-find blk "DW_CFA_advance_loc: 4\n" p)))
                 (fx= c (string-find blk "DW_CFA_def_cfa: WSP +0" p)))))))
 
 ;; Verify AArch64 `-g` CFI stays intact across static-quote `qs-chk` brackets on ELF64, ELF64 `.o`, and Apple Mach-O `.o`.

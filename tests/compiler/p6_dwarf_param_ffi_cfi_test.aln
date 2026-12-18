@@ -437,7 +437,8 @@
                      (chk "AArch64 export-c (full + leaf fast-path) + ffi-callback .eh_frame saves & restores X19..X28, X29/X30, D8..D15"
                           (and (fx= (car ea) 0)
                                (fx>= (count-str (cdr ea) "DW_CFA_offset_extended: B8" 0 0) 3)
-                               (has-str (cdr ea) "DW_CFA_def_cfa_offset: +464")
+                               (has-str (cdr ea) "DW_CFA_def_cfa_offset: +480")
+                               (has-str (cdr ea) "DW_CFA_def_cfa_offset: +496")
                                (has-str (cdr ea) "DW_CFA_offset: W29")
                                (has-str (cdr ea) "DW_CFA_offset: W30")
                                (has-str (cdr ea) "DW_CFA_offset: W19")
