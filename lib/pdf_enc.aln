@@ -306,9 +306,16 @@
         (or (and (fx= a 254) (fx= b 255)) (and (fx= a 255) (fx= b 254))
             (and (fx= a 239) (fx= b 187) (fx< j (len s)) (bind ((c i64) (_k i64)) (utf8-next s j) (fx= c 191)))))))
 
+  ;; Start at a UTF-8 boundary after a long prefix of printable ASCII, HT, LF or CR, all PDFDocEncoding bytes.
+  ;; If the prefix scan cannot certify every byte, keep the full scalar check (including NUL and DEL).
+  (def- pdfdoc-start ((s str)) -> i64
+    (if (fx< (len s) 32) 0
+      (let ((end (bytes-find-non-ascii s 0)))
+        (if (and (fx>= end 32) (winansi-ascii-id? s 0 end 0)) end 0))))
+
   ;; True when encode-text-string writes s as UTF-16BE: some character has no PDFDocEncoding byte, or the
   ;; PDFDocEncoding bytes would read back as a byte-order mark.
-  (def text-string-utf16? ((s str)) -> bool (or (not (all-pdfdoc? s 0)) (bom-prefix? s)))
+  (def text-string-utf16? ((s str)) -> bool (or (not (all-pdfdoc? s (pdfdoc-start s))) (bom-prefix? s)))
 
   ;; Encodes UTF-8 text as a PDF text string: PDFDocEncoding when every character fits and the bytes cannot be taken
   ;; for a byte-order mark, else UTF-16BE with a BOM.
