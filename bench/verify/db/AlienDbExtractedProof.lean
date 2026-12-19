@@ -311,6 +311,7 @@ theorem db_u60_valid_iff (n : Int) :
 theorem db_i61_valid_iff (n : Int) :
     db_i61_valid_p_typed n = true ↔ -1152921504606846976 ≤ n ∧ n ≤ 1152921504606846975 := by
   unfold db_i61_valid_p_typed db_i61_min_typed db_i61_max_typed
+  rw [show aFxSubInt (-1152921504606846975) 1 = -1152921504606846976 from rfl]
   split
   · simp only [decide_eq_true_eq]; constructor <;> intro h <;> omega
   · simp only [Bool.false_eq_true, false_iff]; omega

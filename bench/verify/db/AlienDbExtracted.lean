@@ -186,13 +186,13 @@ def db_i61_max_int : Int :=
 
 /-- Alien type: Int -/
 def db_i61_min : AVal :=
-  (aRet61 (aSub (AVal.int (-1152921504606846975)) (AVal.int 1)))
+  (aRet61 (aFxSub (AVal.int (-1152921504606846975)) (AVal.int 1)))
 
 def db_i61_min_int : Int :=
-  ((-1152921504606846975) - 1)
+  (aFxSubInt (-1152921504606846975) 1)
 
 @[simp] def db_i61_min_typed : Int :=
-  ((-1152921504606846975) - 1)
+  (aFxSubInt (-1152921504606846975) 1)
 
 /-- Alien type: Int -/
 def db_max_row_bytes : AVal :=
