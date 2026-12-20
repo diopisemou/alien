@@ -13,9 +13,10 @@
   (let ((s (read-file "/proc/self/maps")))
     (count-nl s 0 (len s) 0)))
 
+;; Give workers a synchronization point after each force to limit queued references during VMA sampling.
 ;; Force one fresh future per index in [i, n), summing their values.
 (def- spin ((i i64) (n i64) (acc i64)) -> i64
-  (if (>= i n) acc (spin (+ i 1) n (+ acc (force (future (+ i 1)))))))
+  (if (>= i n) acc (let ((v (force (future (+ i 1))))) (par-let ((a v) (b acc)) (spin (+ i 1) n (+ a b))))))
 
 ;; Warm up 200 futures, then require the next 400 to add at most 4 mappings (the leak added about 300).
 (def main () !fs-ro
