@@ -1,6 +1,4 @@
-;;; src/xa_air_ra_live.aln -- AIR RA Liveness, Arena Regions, Must-Spill & Live Interval Builder (sections 4-5)
-;;; Shard of the shared AIR MIR register allocator (src/xa_air_ra.aln holds the module overview and shard list);
-;;; pure Stage-0, xa-air-ra- namespace.
+;;; Stage-0 AIR liveness, arenas, spills and live intervals. See src/xa_air_ra.aln, sections 4 and 5.
 
 ;;; ============================================================================
 ;;; 4. Backward Liveness Worklist (FIFO queue, bounded by max-iters)

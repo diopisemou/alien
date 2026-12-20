@@ -34147,12 +34147,8 @@
 ;;; ----------------------------------------------------------------------------
 ;;; 7a. Closed-World `def-` Parameter Guard Elision (xa-air-l-cw-*)
 ;;; ----------------------------------------------------------------------------
-;;; A `def-` function is never resolvable by name from outside its unit (`--call`, JIT/sandbox entries and
-;;; cross-unit calls see only exported/public names). If it is also never used as a first-class value, every call
-;;; to it is one of the direct calls in this module's ASTs. When each of those calls passes an argument whose AST
-;;; kind satisfies a parameter's scalar runtime guard, that `h.check` can never fail, so it is dropped and the
-;;; parameter carries the guard kind as an imported fact; a proven struct parameter loses its body-wrapping struct
-;;; guard the same way, and a single return guard its body provably satisfies is dropped too. Kinds are AIR kind
+;;; A private def- that never escapes has only local direct calls. Drop scalar and struct guards when
+;;; every argument proves the guard, importing the scalar kind. Drop a provable return guard too. Kinds are AIR kind
 ;;; strings, `'none` (unknown), `'bot` (no value: `error`, `return-val`), `(mv k0 k1 ...)` for multiple values, or the
 ;;; struct kinds `(S . desc)` / `(R lo hi)` (see `xa-air-l-cw-st-p`). Calls to unguarded functions get the kinds their
 ;;; bodies return (a least fixpoint). Soundness is the usual induction over the dynamic call sequence: a body may
@@ -146992,12 +146988,8 @@ BJ U2 ^ !BJ0 xA8w
 (def xa-air-opt-l-sc-imm-ok-p (pname root-nm ve valtbl orig-blocks mut-m)
   (car (xa-air-opt-l-sc-imm-ok-lazy pname root-nm ve valtbl orig-blocks nil (if (null mut-m) (map) mut-m))))
 ;;; =====================================================================
-;;; Wave 3 Compiler-Gap Closure Passes:
-;;;   1. Closed-World AIR-H Proper-List (`plist`) GFP (`xa-air-ipa-plist-mod`)
-;;;   2. Closed-World AIR-L Exact Vector Length `(len-is K)` + Interval `(range lo hi)` IPA
-;;;   3. Dom-Prop `(len-is K)` Length-Load Folding & Fixnum `l.val.bits` CSE (`xa-air-opt-dp-fast-sub`)
-;;;   4. Store-Indexed Offset Folding (`xa-word-l-fold-storex-add`)
-;;;   5. Callee-Clean x86-64 `"sv-nomv"` Promotion (`xa-air-ipa-svnm-x64-clean`)
+;;; Wave 3 covers closed-world proper lists, vector lengths and intervals, dominated length loads,
+;;; fixnum bit CSE, indexed store folding and x86-64 callee-clean sv-nomv promotion.
 ;;; =====================================================================
 ;; Fold `(l.storex (type T) base (l.add idx (i k)) (i sc) [(i d)] val)` to `(l.storex (type T) base idx (i sc) (i k*sc+d) val)`.
 ;; Requires null `facts`/`attrs` so no index-dependent attribute can become stale.
@@ -180139,9 +180131,7 @@ BJ U2 ^ !BJ0 xA8w
                 (r (if (not (null sr)) sr (xa-air-opt-loop-emit ms "lv_vr" vty vop (list va vb) fx))))
            (xa-air-opt-lv-i32t-eval (cdr ops) mdst msrcs vscs off iv-v mul-id sc-imm w vty (cdr r) (put env id (car r)) (car r) fx)))))))
 
-;;; src/xa_air_ra_live.aln -- AIR RA Liveness, Arena Regions, Must-Spill & Live Interval Builder (sections 4-5)
-;;; Shard of the shared AIR MIR register allocator (src/xa_air_ra.aln holds the module overview and shard list);
-;;; pure Stage-0, xa-air-ra- namespace.
+;;; Stage-0 AIR liveness, arenas, spills and live intervals. See src/xa_air_ra.aln, sections 4 and 5.
 
 ;;; ============================================================================
 ;;; 4. Backward Liveness Worklist (FIFO queue, bounded by max-iters)
@@ -223721,7 +223711,10 @@ BJ U2 ^ !BJ0 xA8w
          (mod1r (xa-scan-top-loop-pre mforms mod0))
          (_ffi (xa-ffi-validate-mod mod1r))
          (mod1 (xa-rstl-lower-cmod mod1r))
-         (mod1s (xa-shake-mod (xa-check-unique-mod (xa-check-fn-caps-mod (xa-check-jit-export-uniq mod1) nil)) nil))
+         (mod1u (xa-check-unique-mod (xa-check-fn-caps-mod (xa-check-jit-export-uniq mod1) nil)))
+         ;; Match the demand JIT, including full-program token validation and post-erasure caps.
+         (mod1o (xa-otel-frontend-stage mod1u nil nil))
+         (mod1s (xa-otel-check-post-shake-caps (xa-shake-mod mod1o nil)))
          (mod1f (xa-infer-fixparams mod1s))
          (mod1ty (xa-infer-types-mod mod1f)))
     (cons mod1ty uforms)))
@@ -286151,7 +286144,10 @@ BJ U2 ^ !BJ0 xA8w
          (mod1r (xa-scan-top-loop-pre mforms mod0))
          (_ffi (xa-ffi-validate-mod mod1r))
          (mod1 (xa-rstl-lower-cmod mod1r))
-         (mod1s (xa-shake-mod (xa-check-unique-mod (xa-check-fn-caps-mod (xa-check-jit-export-uniq mod1) nil)) nil))
+         (mod1u (xa-check-unique-mod (xa-check-fn-caps-mod (xa-check-jit-export-uniq mod1) nil)))
+         ;; Validate OTel tokens before erasure, then recheck capabilities on the retained functions.
+         (mod1o (xa-otel-frontend-stage mod1u nil nil))
+         (mod1s (xa-otel-check-post-shake-caps (xa-shake-mod mod1o nil)))
          (mod1f (xa-infer-fixparams mod1s))
          (mod1ty (xa-infer-types-mod mod1f)))
     (xa-be-a64-compile-jit-from-cmod mod1ty symalist jitvbase)))
@@ -294130,11 +294126,7 @@ BJ U2 ^ !BJ0 xA8w
           (cons 'cmod cmod0))))))
 
 ;;; src/xa_be_wasm.aln -- Verified Post-H2L AIR-L to WebAssembly (wasm32-unknown-unknown / wasm32-wasi) Backend
-;;;
-;;; Input boundary: ONLY verified post-H2L AIR-L (the user `lmod` handed to every object backend by
-;;; `xa-compile-air-obj`) plus the shaken portable runtime AIR-L (`xa-air-rt-shaken-mod-and-lbl-map-opts`).
-;;; Output: a binary .wasm module (forward byte list) encoded by src/xa_obj_wasm.aln.
-;;;
+;;; Encode verified post-H2L AIR-L and the shaken runtime via src/xa_obj_wasm.aln as a forward byte list.
 ;;; Model (docs/MULTI-TARGET-PHASE2B-3-DESIGN.md section 4):
 ;;; - Every integer-like AIR type (val, i64, i32, i16, i8, ptr) is a wasm i64 local; narrow integers are kept
 ;;;   sign-extended (the AArch64 kit's canonical form); b1 is i32; f64/f32 are f64/f32.
@@ -425039,24 +425031,9 @@ BJ U2 ^ !BJ0 xA8w
 
 ;;; ============================================================================
 ;;; xa_comp_rec_ty.aln -- Wave-T15 Feature B: typed structural record maps, checker half.
-;;;
-;;; A record is a generic-checker term `("g" " rec:<shape>" (T1 ... Tn ROW MODE))`: the existing application
-;;; shape with a reserved, injective, length-prefixed name (a leading space no user constructor can spell), so
-;;; every generic walker traverses the field types. ROW is `" rec-nil"` or a row variable term (`("tp" r)` in its
-;;; own body, an instantiated unification variable at a call site); MODE is `" rec-rigid"` (from an annotation)
-;;; or `" rec-lit"` (inferred from a literal), a leaf every equality and subtyping test ignores.
-;;;
-;;; Rows carry their lacks sets implicitly: a row variable only ever occurs in the ROW slot of a record term whose
-;;; shape names its explicit labels, so binding it checks those labels and flattening (`xa-gtrec-flat`) rejects
-;;; any duplicate label a shared row could still introduce.
-;;;
-;;; Section 1: term encoding, views and flattening.
-;;; Section 2: raw annotation evaluation (`(record ...)` / `(!record ...)` surface types).
-;;; Section 3: subtyping / unification, invariant equality and the unguarded-cast rules.
-;;; Section 4: joins.
-;;; Section 5: literal inference and operation typing (`get`, `get-or`, `has`, `put`, `del`, `len`, `map-keys`,
-;;;            `map-merge`), `has` narrowing.
-;;; Section 6: diagnostics (formatting and mismatch explanations).
+;;; Generic record terms encode sorted field types, ROW and MODE under an injective length-prefixed shape.
+;;; Rows inherit excluded labels from explicit fields. Binding and flattening reject duplicate labels.
+;;; Equality and subtyping ignore whether MODE came from an annotation or a literal.
 ;;; ============================================================================
 
 ;;; ---------------------------------------------------------------------------
@@ -425085,8 +425062,7 @@ BJ U2 ^ !BJ0 xA8w
       (xa-gtrec-shape-loop (cdr fields)
         (cat acc (cat ":" (cat (str (len k)) (cat ":" (cat k (xa-gtrec-req-tag (nth 1 (car fields))))))))))))
 
-;; Shape tag of a field's requiredness: `:r` required, `:h` required only by `has` narrowing (still deletable),
-;; `:o` optional.
+;; Field tags distinguish required (:r), optional (:o) and deletable fields narrowed by has (:h).
 (def- xa-gtrec-req-tag (rq)
   (cond
     ((eq rq 'has) ":h")
@@ -425103,8 +425079,7 @@ BJ U2 ^ !BJ0 xA8w
     (reverse acc)
     (xa-gtrec-field-types (cdr fields) (cons (nth 2 (car fields)) acc))))
 
-;; Builds a record term from sorted fields `((key req type) ...)`, the open flag, the row (nil when none) and
-;; the mode leaf. A row variable makes the record open.
+;; Build a term from sorted fields and a mode. An explicit row variable always opens the record.
 (def xa-gtrec-mk (fields open-p row mode)
   (list "g" (xa-gtrec-shape fields (or open-p (not (null row))))
     (xa-append-fast (xa-gtrec-field-types fields nil) (list (if (null row) " rec-nil" row) mode))))
@@ -425153,8 +425128,7 @@ BJ U2 ^ !BJ0 xA8w
     fields
     (xa-gtrec-merge-fields (xa-gtrec-merge-one (car extra) fields nil row) (cdr extra) row)))
 
-;; Flattening worker: follows bound rows, merging their fields, until an unbound row variable, a rigid row, an
-;; anonymous open tail (`any`), or the end of a closed record.
+;; Merge bound row fields until reaching a rigid or unbound row, an anonymous tail, or a closed end.
 (def- xa-gtrec-flat-loop (fields open-p row mode subst n)
   (if (null row)
     (list fields open-p nil mode)
@@ -425167,8 +425141,7 @@ BJ U2 ^ !BJ0 xA8w
         ((or (null d) (stringp d)) (list fields t nil mode))
         (t (list fields t d mode))))))
 
-;; Flattened view `(fields open-p row mode)` of a record term under `subst`: bound rows are merged in, so `row` is
-;; nil (closed or anonymous open) or an unbound / rigid row variable.
+;; Return (fields open-p row mode) after substitution. Only rigid or unbound rows survive flattening.
 (def xa-gtrec-flat (t0 subst)
   (let ((v (xa-gtrec-view t0)))
     (xa-gtrec-flat-loop (nth 0 v) (nth 1 v) (nth 2 v) (nth 3 v) subst 0)))
@@ -425189,8 +425162,7 @@ BJ U2 ^ !BJ0 xA8w
 (def- xa-gtrec-of-flat (fv)
   (xa-gtrec-mk (nth 0 fv) (nth 1 fv) (nth 2 fv) (nth 3 fv)))
 
-;; Normalizes a resolved record term (every row already substituted) into one flat term, so `xa-gtyp-resolve-eval`
-;; never leaves a record nested in another's row slot; any other term is returned unchanged.
+;; Flatten resolved record rows for xa-gtyp-resolve-eval and return other terms unchanged.
 (def xa-gtrec-resolved-fix (t0)
   (if (and (xa-gtrec-term-p t0) (xa-gtrec-term-p (nth 2 (xa-gtrec-view t0))))
     (xa-gtrec-of-flat (xa-gtrec-flat t0 nil))
@@ -425215,8 +425187,7 @@ BJ U2 ^ !BJ0 xA8w
 ;;; Section 2: raw annotation evaluation
 ;;; ---------------------------------------------------------------------------
 
-;; Row term of a raw row variable name: its binding in `tmap` (an instantiated variable at a call site, a skolem in
-;; its own body, `xa-gtyp-lr-get`), else a rigid `("tp" r)` when it is a declared type parameter, else nil (anonymous).
+;; Prefer a row binding in tmap, then a rigid declared parameter, otherwise an anonymous tail.
 (def- xa-gtrec-raw-row (rv tmap st0)
   (if (null rv)
     nil
@@ -425226,8 +425197,7 @@ BJ U2 ^ !BJ0 xA8w
         ((xa-sb-has-p rv (xa-sb-get-val " ?all_tparams" st0)) (list "tp" rv))
         (t nil)))))
 
-;; Starts evaluating a raw record annotation: parses it, then evaluates each field type through the raw
-;; evaluator's frame kind 11 (`xa-gtrec-raw-cont`), building `("g" " rec:<shape>" ...)` in rigid mode.
+;; Parse a record annotation and evaluate its fields with frame 11 to build a rigid record term.
 (def xa-gtrec-raw-start (rawt tmap st0 kstk)
   (let* ((pr (xa-rec-parse rawt))
          (fields (xa-rec-p-fields pr))
@@ -425238,8 +425208,7 @@ BJ U2 ^ !BJ0 xA8w
       (xa-gtyp-raw-eval (nth 2 (car fields)) tmap st0
         (cons (list 11 fields nil (cdr fields) open-p row) kstk)))))
 
-;; Frame kind 11 of `xa-gtyp-raw-cont`: records the evaluated type of the current field and either evaluates the
-;; next field type or assembles the record term.
+;; Frame 11 stores the evaluated field type before advancing or assembling the complete record.
 (def xa-gtrec-raw-cont (val tmap st0 fr rem)
   (let ((done (cons val (nth 2 fr)))
         (todo (nth 3 fr)))
@@ -433243,7 +433212,10 @@ BJ U2 ^ !BJ0 xA8w
   (let* ((pr (xa-jit-aln-prep-fast uforms embed pm))
          (rchk (cdr pr))
          (mod1c (xa-jit-aln-fe-mod (car pr)))
-         (tr (xa-infer-types-mod-core (xa-infer-fixparams (xa-shake-mod mod1c nil)) t t t))
+         ;; Validate lexical OTel tokens before shaking, even when the default JIT erases tracing.
+         (mod1o (xa-otel-frontend-stage mod1c nil nil))
+         (mod1s (xa-otel-check-post-shake-caps (xa-shake-mod mod1o nil)))
+         (tr (xa-infer-types-mod-core (xa-infer-fixparams mod1s) t t t))
          (full (car tr))
          (gchk (cdr tr))
          (kept (xa-jit-aln-demand-shake full uforms entry))
@@ -457719,7 +457691,6 @@ BJ U2 ^ !BJ0 xA8w
          (cbs (xa-ffi-collect-callbacks cmod0))
          (has-ffi (or (not (null exps)) (not (null exts)) (not (null cbs))))
          (uses-jit-p (xa-air-m4b-mod-uses-jit-p lmod bclo-pre))
-         ;; An internal callback adds a root but cannot close the public API without export-c.
          (shake-p (and lib-p (pairp exps) (not uses-jit-p)
                        (not (xa-cmod-sandbox-p cmod0)) (null (xa-cmod-xcmprof cmod0))))
          (shk-pr (if shake-p (xa-obj-shake-user-lmod-pair lmod cmod0 top-fn fn-lbl-map lib-p exps cbs) (list lmod nil nil)))

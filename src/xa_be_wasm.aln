@@ -1,9 +1,5 @@
 ;;; src/xa_be_wasm.aln -- Verified Post-H2L AIR-L to WebAssembly (wasm32-unknown-unknown / wasm32-wasi) Backend
-;;;
-;;; Input boundary: ONLY verified post-H2L AIR-L (the user `lmod` handed to every object backend by
-;;; `xa-compile-air-obj`) plus the shaken portable runtime AIR-L (`xa-air-rt-shaken-mod-and-lbl-map-opts`).
-;;; Output: a binary .wasm module (forward byte list) encoded by src/xa_obj_wasm.aln.
-;;;
+;;; Encode verified post-H2L AIR-L and the shaken runtime via src/xa_obj_wasm.aln as a forward byte list.
 ;;; Model (docs/MULTI-TARGET-PHASE2B-3-DESIGN.md section 4):
 ;;; - Every integer-like AIR type (val, i64, i32, i16, i8, ptr) is a wasm i64 local; narrow integers are kept
 ;;;   sign-extended (the AArch64 kit's canonical form); b1 is i32; f64/f32 are f64/f32.

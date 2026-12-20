@@ -1,23 +1,8 @@
 ;;; ============================================================================
 ;;; xa_comp_rec_ty.aln -- Wave-T15 Feature B: typed structural record maps, checker half.
-;;;
-;;; A record is a generic-checker term `("g" " rec:<shape>" (T1 ... Tn ROW MODE))`: the existing application
-;;; shape with a reserved, injective, length-prefixed name (a leading space no user constructor can spell), so
-;;; every generic walker traverses the field types. ROW is `" rec-nil"` or a row variable term (`("tp" r)` in its
-;;; own body, an instantiated unification variable at a call site); MODE is `" rec-rigid"` (from an annotation)
-;;; or `" rec-lit"` (inferred from a literal), a leaf every equality and subtyping test ignores.
-;;;
-;;; Rows carry their lacks sets implicitly: a row variable only ever occurs in the ROW slot of a record term whose
-;;; shape names its explicit labels, so binding it checks those labels and flattening (`xa-gtrec-flat`) rejects
-;;; any duplicate label a shared row could still introduce.
-;;;
-;;; Section 1: term encoding, views and flattening.
-;;; Section 2: raw annotation evaluation (`(record ...)` / `(!record ...)` surface types).
-;;; Section 3: subtyping / unification, invariant equality and the unguarded-cast rules.
-;;; Section 4: joins.
-;;; Section 5: literal inference and operation typing (`get`, `get-or`, `has`, `put`, `del`, `len`, `map-keys`,
-;;;            `map-merge`), `has` narrowing.
-;;; Section 6: diagnostics (formatting and mismatch explanations).
+;;; Generic record terms encode sorted field types, ROW and MODE under an injective length-prefixed shape.
+;;; Rows inherit excluded labels from explicit fields. Binding and flattening reject duplicate labels.
+;;; Equality and subtyping ignore whether MODE came from an annotation or a literal.
 ;;; ============================================================================
 
 ;;; ---------------------------------------------------------------------------
@@ -46,8 +31,7 @@
       (xa-gtrec-shape-loop (cdr fields)
         (cat acc (cat ":" (cat (str (len k)) (cat ":" (cat k (xa-gtrec-req-tag (nth 1 (car fields))))))))))))
 
-;; Shape tag of a field's requiredness: `:r` required, `:h` required only by `has` narrowing (still deletable),
-;; `:o` optional.
+;; Field tags distinguish required (:r), optional (:o) and deletable fields narrowed by has (:h).
 (def- xa-gtrec-req-tag (rq)
   (cond
     ((eq rq 'has) ":h")
@@ -64,8 +48,7 @@
     (reverse acc)
     (xa-gtrec-field-types (cdr fields) (cons (nth 2 (car fields)) acc))))
 
-;; Builds a record term from sorted fields `((key req type) ...)`, the open flag, the row (nil when none) and
-;; the mode leaf. A row variable makes the record open.
+;; Build a term from sorted fields and a mode. An explicit row variable always opens the record.
 (def xa-gtrec-mk (fields open-p row mode)
   (list "g" (xa-gtrec-shape fields (or open-p (not (null row))))
     (xa-append-fast (xa-gtrec-field-types fields nil) (list (if (null row) " rec-nil" row) mode))))
@@ -114,8 +97,7 @@
     fields
     (xa-gtrec-merge-fields (xa-gtrec-merge-one (car extra) fields nil row) (cdr extra) row)))
 
-;; Flattening worker: follows bound rows, merging their fields, until an unbound row variable, a rigid row, an
-;; anonymous open tail (`any`), or the end of a closed record.
+;; Merge bound row fields until reaching a rigid or unbound row, an anonymous tail, or a closed end.
 (def- xa-gtrec-flat-loop (fields open-p row mode subst n)
   (if (null row)
     (list fields open-p nil mode)
@@ -128,8 +110,7 @@
         ((or (null d) (stringp d)) (list fields t nil mode))
         (t (list fields t d mode))))))
 
-;; Flattened view `(fields open-p row mode)` of a record term under `subst`: bound rows are merged in, so `row` is
-;; nil (closed or anonymous open) or an unbound / rigid row variable.
+;; Return (fields open-p row mode) after substitution. Only rigid or unbound rows survive flattening.
 (def xa-gtrec-flat (t0 subst)
   (let ((v (xa-gtrec-view t0)))
     (xa-gtrec-flat-loop (nth 0 v) (nth 1 v) (nth 2 v) (nth 3 v) subst 0)))
@@ -150,8 +131,7 @@
 (def- xa-gtrec-of-flat (fv)
   (xa-gtrec-mk (nth 0 fv) (nth 1 fv) (nth 2 fv) (nth 3 fv)))
 
-;; Normalizes a resolved record term (every row already substituted) into one flat term, so `xa-gtyp-resolve-eval`
-;; never leaves a record nested in another's row slot; any other term is returned unchanged.
+;; Flatten resolved record rows for xa-gtyp-resolve-eval and return other terms unchanged.
 (def xa-gtrec-resolved-fix (t0)
   (if (and (xa-gtrec-term-p t0) (xa-gtrec-term-p (nth 2 (xa-gtrec-view t0))))
     (xa-gtrec-of-flat (xa-gtrec-flat t0 nil))
@@ -176,8 +156,7 @@
 ;;; Section 2: raw annotation evaluation
 ;;; ---------------------------------------------------------------------------
 
-;; Row term of a raw row variable name: its binding in `tmap` (an instantiated variable at a call site, a skolem in
-;; its own body, `xa-gtyp-lr-get`), else a rigid `("tp" r)` when it is a declared type parameter, else nil (anonymous).
+;; Prefer a row binding in tmap, then a rigid declared parameter, otherwise an anonymous tail.
 (def- xa-gtrec-raw-row (rv tmap st0)
   (if (null rv)
     nil
@@ -187,8 +166,7 @@
         ((xa-sb-has-p rv (xa-sb-get-val " ?all_tparams" st0)) (list "tp" rv))
         (t nil)))))
 
-;; Starts evaluating a raw record annotation: parses it, then evaluates each field type through the raw
-;; evaluator's frame kind 11 (`xa-gtrec-raw-cont`), building `("g" " rec:<shape>" ...)` in rigid mode.
+;; Parse a record annotation and evaluate its fields with frame 11 to build a rigid record term.
 (def xa-gtrec-raw-start (rawt tmap st0 kstk)
   (let* ((pr (xa-rec-parse rawt))
          (fields (xa-rec-p-fields pr))
@@ -199,8 +177,7 @@
       (xa-gtyp-raw-eval (nth 2 (car fields)) tmap st0
         (cons (list 11 fields nil (cdr fields) open-p row) kstk)))))
 
-;; Frame kind 11 of `xa-gtyp-raw-cont`: records the evaluated type of the current field and either evaluates the
-;; next field type or assembles the record term.
+;; Frame 11 stores the evaluated field type before advancing or assembling the complete record.
 (def xa-gtrec-raw-cont (val tmap st0 fr rem)
   (let ((done (cons val (nth 2 fr)))
         (todo (nth 3 fr)))

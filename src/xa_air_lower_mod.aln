@@ -704,12 +704,8 @@
 ;;; ----------------------------------------------------------------------------
 ;;; 7a. Closed-World `def-` Parameter Guard Elision (xa-air-l-cw-*)
 ;;; ----------------------------------------------------------------------------
-;;; A `def-` function is never resolvable by name from outside its unit (`--call`, JIT/sandbox entries and
-;;; cross-unit calls see only exported/public names). If it is also never used as a first-class value, every call
-;;; to it is one of the direct calls in this module's ASTs. When each of those calls passes an argument whose AST
-;;; kind satisfies a parameter's scalar runtime guard, that `h.check` can never fail, so it is dropped and the
-;;; parameter carries the guard kind as an imported fact; a proven struct parameter loses its body-wrapping struct
-;;; guard the same way, and a single return guard its body provably satisfies is dropped too. Kinds are AIR kind
+;;; A private def- that never escapes has only local direct calls. Drop scalar and struct guards when
+;;; every argument proves the guard, importing the scalar kind. Drop a provable return guard too. Kinds are AIR kind
 ;;; strings, `'none` (unknown), `'bot` (no value: `error`, `return-val`), `(mv k0 k1 ...)` for multiple values, or the
 ;;; struct kinds `(S . desc)` / `(R lo hi)` (see `xa-air-l-cw-st-p`). Calls to unguarded functions get the kinds their
 ;;; bodies return (a least fixpoint). Soundness is the usual induction over the dynamic call sequence: a body may

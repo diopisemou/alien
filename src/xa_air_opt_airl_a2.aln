@@ -1421,12 +1421,8 @@
 (def xa-air-opt-l-sc-imm-ok-p (pname root-nm ve valtbl orig-blocks mut-m)
   (car (xa-air-opt-l-sc-imm-ok-lazy pname root-nm ve valtbl orig-blocks nil (if (null mut-m) (map) mut-m))))
 ;;; =====================================================================
-;;; Wave 3 Compiler-Gap Closure Passes:
-;;;   1. Closed-World AIR-H Proper-List (`plist`) GFP (`xa-air-ipa-plist-mod`)
-;;;   2. Closed-World AIR-L Exact Vector Length `(len-is K)` + Interval `(range lo hi)` IPA
-;;;   3. Dom-Prop `(len-is K)` Length-Load Folding & Fixnum `l.val.bits` CSE (`xa-air-opt-dp-fast-sub`)
-;;;   4. Store-Indexed Offset Folding (`xa-word-l-fold-storex-add`)
-;;;   5. Callee-Clean x86-64 `"sv-nomv"` Promotion (`xa-air-ipa-svnm-x64-clean`)
+;;; Wave 3 covers closed-world proper lists, vector lengths and intervals, dominated length loads,
+;;; fixnum bit CSE, indexed store folding and x86-64 callee-clean sv-nomv promotion.
 ;;; =====================================================================
 ;; Fold `(l.storex (type T) base (l.add idx (i k)) (i sc) [(i d)] val)` to `(l.storex (type T) base idx (i sc) (i k*sc+d) val)`.
 ;; Requires null `facts`/`attrs` so no index-dependent attribute can become stale.
